@@ -1,0 +1,13 @@
+{
+  "name": "@orbitdesk/protocol",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Isomorphic (browser + Node + Electron) OrbitDesk session protocol: E2E secure pipe, channel mux, API client.",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./node": "./src/node/index.js",
+    "./*": "./src/*"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "@orbitdesk/client-desktop",
+  "productName": "OrbitDesk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OrbitDesk for Windows — control your PCs, open terminals, move files and run SSH/SFTP/RDP tunnels.",
+  "author": "OrbitDesk",
+  "main": "main.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "dependencies": {
+    "@orbitdesk/protocol": "1.0.0"
+  },
+  "devDependencies": {
+    "electron": "^44.4.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "dev.orbitdesk.client",
+    "productName": "OrbitDesk",
+    "artifactName": "OrbitDesk-Client-Setup-${version}.${ext}",
+    "directories": { "output": "dist", "buildResources": "assets" },
+    "files": ["main.js", "preload.js", "tunnels.mjs", "app/**", "assets/**", "package.json"],
+    "win": { "target": ["nsis"], "icon": "assets/icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "createDesktopShortcut": true, "shortcutName": "OrbitDesk" }
+  }
+}

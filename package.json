@@ -1,0 +1,33 @@
+{
+  "name": "orbitdesk",
+  "private": true,
+  "version": "1.0.0",
+  "description": "OrbitDesk — self-hosted remote desktop & remote shell infrastructure (host agent, relay server, desktop/mobile/web clients, CLI).",
+  "license": "MIT",
+  "workspaces": [
+    "packages/protocol",
+    "server",
+    "host",
+    "client-desktop",
+    "cli"
+  ],
+  "scripts": {
+    "sync": "node scripts/sync-web.mjs",
+    "postinstall": "node scripts/sync-web.mjs",
+    "server": "npm run start -w server",
+    "host": "npm run start -w host",
+    "client": "npm run start -w client-desktop",
+    "test": "node --test \"packages/protocol/test/*.test.js\" \"server/test/*.test.js\"",
+    "icons": "node scripts/make-icons.mjs",
+    "build:host": "npm run sync && npm run dist -w host",
+    "build:client": "npm run sync && npm run dist -w client-desktop",
+    "build:all": "npm run build:host && npm run build:client && node scripts/publish-downloads.mjs"
+  },
+  "devDependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@orbitdesk/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OrbitDesk relay, signaling & account server. Also serves the website, the web/mobile app and downloads.",
+  "main": "src/index.js",
+  "bin": { "orbitdesk-server": "src/index.js" },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "invite": "node src/cli.js invite"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  }
+}

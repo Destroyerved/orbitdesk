@@ -1,0 +1,11 @@
+{
+  "name": "@orbitdesk/cli",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "orbit — OrbitDesk command line: devices, ssh/sftp/scp via ProxyCommand, TCP tunnels, remote shells.",
+  "bin": { "orbit": "bin/orbit.js" },
+  "dependencies": {
+    "@orbitdesk/protocol": "1.0.0"
+  }
+}
