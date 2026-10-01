@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Incoming Connection Request</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: #0b0e14;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 12px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.8);
+      overflow: hidden;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .icon-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(168, 85, 247, 0.2));
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #38bdf8;
+      font-size: 20px;
+    }
+    .title-group {
+      flex: 1;
+    }
+    .title {
+      font-size: 15px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+    .subtitle {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .card {
+      background: rgba(30, 41, 59, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      font-size: 13px;
+    }
+    .card-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .card-row:last-child {
+      margin-bottom: 0;
+    }
+    .label {
+      color: #64748b;
+    }
+    .value {
+      color: #e2e8f0;
+      font-weight: 500;
+    }
+    .countdown-bar-container {
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+      margin-bottom: 16px;
+      overflow: hidden;
+    }
+    .countdown-bar {
+      height: 100%;
+      width: 100%;
+      background: #38bdf8;
+      transition: width 1s linear;
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: auto;
+    }
+    .btn {
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-allow {
+      background: #0284c7;
+      color: #ffffff;
+      grid-column: span 2;
+    }
+    .btn-allow:hover {
+      background: #0369a1;
+    }
+    .btn-view {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .btn-view:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+    .btn-reject {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+    .btn-reject:hover {
+      background: #ef4444;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="icon-box">⚡</div>
+    <div class="title-group">
+      <div class="title">Connection Request</div>
+      <div class="subtitle" id="timeRemaining">Auto-rejecting in 30s</div>
+    </div>
+  </div>
+
+  <div class="countdown-bar-container">
+    <div id="bar" class="countdown-bar"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-row">
+      <span class="label">User</span>
+      <span id="userVal" class="value">Unknown</span>
+    </div>
+    <div class="card-row">
+      <span class="label">Purpose</span>
+      <span id="purposeVal" class="value" style="text-transform: capitalize;">Desktop</span>
+    </div>
+    <div class="card-row">
+      <span class="label">Remote IP</span>
+      <span id="ipVal" class="value">Unknown</span>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button id="btnAllow" class="btn btn-allow">Allow Full Control</button>
+    <button id="btnView" class="btn btn-view">View Only</button>
+    <button id="btnReject" class="btn btn-reject">Reject</button>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('id');
+    let data = {};
+    try { data = JSON.parse(params.get('data') || '{}'); } catch {}
+
+    const userVal = document.getElementById('userVal');
+    const purposeVal = document.getElementById('purposeVal');
+    const ipVal = document.getElementById('ipVal');
+    const timeRemaining = document.getElementById('timeRemaining');
+    const bar = document.getElementById('bar');
+
+    userVal.textContent = data.email || data.name || 'Remote User';
+    purposeVal.textContent = data.purpose || 'Remote Desktop';
+    ipVal.textContent = data.ip || 'Direct';
+
+    let totalSec = data.timeout || 30;
+    let secLeft = totalSec;
+
+    const timer = setInterval(() => {
+      secLeft--;
+      if (secLeft <= 0) {
+        clearInterval(timer);
+        window.host?.answerApproval(id, { accept: false });
+        return;
+      }
+      timeRemaining.textContent = `Auto-rejecting in ${secLeft}s`;
+      bar.style.width = `${(secLeft / totalSec) * 100}%`;
+    }, 1000);
+
+    document.getElementById('btnAllow').addEventListener('click', () => {
+      clearInterval(timer);
+      window.host?.answerApproval(id, { accept: true, viewOnly: false });
+    });
+
+    document.getElementById('btnView').addEventListener('click', () => {
+      clearInterval(timer);
+      window.host?.answerApproval(id, { accept: true, viewOnly: true });
+    });
+
+    document.getElementById('btnReject').addEventListener('click', () => {
+      clearInterval(timer);
+      window.host?.answerApproval(id, { accept: false });
+    });
+  </script>
+</body>
+</html>

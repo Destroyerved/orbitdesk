@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>OrbitDesk Host</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card-bg: rgba(18, 24, 38, 0.7);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-accent: rgba(56, 189, 248, 0.3);
+      --primary: #0ea5e9;
+      --primary-hover: #0284c7;
+      --primary-glow: rgba(14, 165, 233, 0.25);
+      --accent: #a855f7;
+      --success: #10b981;
+      --danger: #ef4444;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    /* App Layout */
+    .app-container {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+    .sidebar {
+      width: 240px;
+      background: rgba(13, 17, 28, 0.95);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 20px 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 28px;
+      padding: 0 8px;
+    }
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      object-fit: cover;
+    }
+    .brand-text {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      background: linear-gradient(135deg, #38bdf8, #c084fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      list-style: none;
+      flex: 1;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .nav-item:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: #fff;
+    }
+    .nav-item.active {
+      background: var(--primary-glow);
+      color: #38bdf8;
+      font-weight: 600;
+    }
+    .sidebar-footer {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 9999px;
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .main-content {
+      flex: 1;
+      padding: 28px 36px;
+      overflow-y: auto;
+      background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.04), transparent 60%);
+    }
+    .page-title {
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .page-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 24px;
+    }
+    .section-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+      backdrop-filter: blur(10px);
+    }
+    .card-header {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .form-group {
+      margin-bottom: 16px;
+    }
+    .form-group:last-child {
+      margin-bottom: 0;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    input[type="text"], input[type="password"], input[type="number"], select {
+      width: 100%;
+      background: rgba(11, 14, 20, 0.8);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 9px 12px;
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    input:focus, select:focus {
+      border-color: var(--primary);
+    }
+    .btn {
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover {
+      background: var(--primary-hover);
+    }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+    .btn-danger:hover {
+      background: #ef4444;
+      color: #fff;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .checkbox-row input {
+      cursor: pointer;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--primary);
+    }
+    .badge-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .tab-content {
+      display: none;
+    }
+    .tab-content.active {
+      display: block;
+    }
+    .banner {
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .banner-warning {
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: #fcd34d;
+    }
+    .log-box {
+      background: #06080d;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: #94a3b8;
+      max-height: 180px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <div class="sidebar">
+      <div class="brand">
+        <img class="brand-logo" src="../assets/icon.png" alt="OrbitDesk">
+        <span class="brand-text">OrbitDesk Host</span>
+      </div>
+      <ul class="nav-list">
+        <li class="nav-item active" data-tab="tab-overview">💻 Device & Link</li>
+        <li class="nav-item" data-tab="tab-security">🛡️ Security & Access</li>
+        <li class="nav-item" data-tab="tab-server">🌐 Embedded Server</li>
+        <li class="nav-item" data-tab="tab-services">⚡ SSH & Tunnels</li>
+        <li class="nav-item" data-tab="tab-history">📋 Session History</li>
+      </ul>
+      <div class="sidebar-footer">
+        <span id="hostStatusBadge" class="status-badge">
+          <span class="status-dot"></span> <span id="hostStatusText">Online</span>
+        </span>
+        <span id="versionText">v1.0.0</span>
+      </div>
+    </div>
+
+    <div class="main-content">
+      <!-- TAB 1: OVERVIEW / LINK -->
+      <div id="tab-overview" class="tab-content active">
+        <h1 class="page-title">Device & Link Status</h1>
+        <p class="page-subtitle">Configure how this host computer connects to your OrbitDesk network.</p>
+
+        <div id="unlinkedBanner" class="banner banner-warning" style="display: none;">
+          ⚠️ This computer is not yet linked to an OrbitDesk account or server. Link it below or start the embedded server.
+        </div>
+
+        <div class="section-card">
+          <div class="card-header">
+            <span>Machine Profile</span>
+            <button id="btnSaveProfile" class="btn btn-secondary">Save Changes</button>
+          </div>
+          <div class="form-group">
+            <label>Device Name (as seen by clients)</label>
+            <input type="text" id="inputDeviceName" placeholder="My Desktop PC">
+          </div>
+          <div class="form-group">
+            <label>OrbitDesk Server Address</label>
+            <input type="text" id="inputServerUrl" placeholder="https://orbit.example.com:7443">
+          </div>
+          <div class="form-group" id="ownerGroup" style="display: none;">
+            <label>Linked Account</label>
+            <input type="text" id="inputOwnerEmail" disabled style="opacity: 0.7;">
+          </div>
+        </div>
+
+        <!-- LINK ACTIONS -->
+        <div id="linkSection" class="section-card">
+          <div class="card-header">Account Linking</div>
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+            Link this PC using your OrbitDesk account credentials or an enrollment code.
+          </p>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+            <div class="form-group">
+              <label>Account Email</label>
+              <input type="text" id="inputLinkEmail" placeholder="admin@example.com">
+            </div>
+            <div class="form-group">
+              <label>Password</label>
+              <input type="password" id="inputLinkPassword" placeholder="••••••••••••">
+            </div>
+          </div>
+          <div class="form-group" id="totpGroup" style="display: none; margin-top: 10px;">
+            <label>Two-Factor Authentication (TOTP Code)</label>
+            <input type="text" id="inputLinkTotp" placeholder="123456" maxlength="6">
+          </div>
+          <div style="margin-top: 16px; display: flex; gap: 10px;">
+            <button id="btnLinkAccount" class="btn btn-primary">Link to Account</button>
+            <button id="btnUnlinkAccount" class="btn btn-danger" style="display: none;">Unlink This Device</button>
+          </div>
+        </div>
+
+        <!-- ONE-CLICK ALL-IN-ONE SETUP -->
+        <div id="allInOneSection" class="section-card" style="display: none;">
+          <div class="card-header">One-Click Setup (Standalone PC)</div>
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">
+            Don't have a dedicated OrbitDesk server? Start the built-in server and admin account right on this machine!
+          </p>
+          <button id="btnSetupAllInOne" class="btn btn-primary">Run All-in-One Local Setup</button>
+        </div>
+      </div>
+
+      <!-- TAB 2: SECURITY & PERMISSIONS -->
+      <div id="tab-security" class="tab-content">
+        <h1 class="page-title">Security & Remote Access</h1>
+        <p class="page-subtitle">Control unattended access, confirmation prompts, and allowed permissions.</p>
+
+        <div class="section-card">
+          <div class="card-header">Unattended Access</div>
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+            Allow connections when no one is physically present by setting a strong host access password.
+          </p>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
+            <div class="form-group">
+              <label>New Host Password (minimum 8 characters)</label>
+              <input type="password" id="inputPin" placeholder="Enter secure password">
+            </div>
+            <div class="form-group" style="display: flex; align-items: flex-end;">
+              <button id="btnSetPin" class="btn btn-primary">Update Password</button>
+            </div>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="checkUnattended"> Enable unattended access with this password
+          </label>
+        </div>
+
+        <div class="section-card">
+          <div class="card-header">Remote Session Permissions</div>
+          <div class="badge-grid" id="permissionsGrid">
+            <label class="checkbox-row"><input type="checkbox" data-perm="view"> View Screen</label>
+            <label class="checkbox-row"><input type="checkbox" data-perm="control"> Mouse & Keyboard Control</label>
+            <label class="checkbox-row"><input type="checkbox" data-perm="clipboard"> Clipboard Synchronization</label>
+            <label class="checkbox-row"><input type="checkbox" data-perm="terminal"> Remote Terminal Shells</label>
+            <label class="checkbox-row"><input type="checkbox" data-perm="files"> File Manager & Transfers</label>
+            <label class="checkbox-row"><input type="checkbox" data-perm="tunnels"> TCP Tunnels (SSH, RDP)</label>
+            <label class="checkbox-row"><input type="checkbox" data-perm="power"> Power Control (Lock, Restart)</label>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="card-header">Host UI & Indicators</div>
+          <label class="checkbox-row"><input type="checkbox" id="checkShowBorder"> Show floating on-screen indicator when remote user is connected</label>
+          <label class="checkbox-row"><input type="checkbox" id="checkNotify"> Show desktop notifications on remote connect</label>
+          <label class="checkbox-row"><input type="checkbox" id="checkAutoStart"> Launch OrbitDesk Host on Windows startup</label>
+          <label class="checkbox-row"><input type="checkbox" id="checkPaused" style="accent-color: var(--danger);"> Pause host (reject all incoming connections)</label>
+        </div>
+      </div>
+
+      <!-- TAB 3: EMBEDDED SERVER -->
+      <div id="tab-server" class="tab-content">
+        <h1 class="page-title">Embedded OrbitDesk Server</h1>
+        <p class="page-subtitle">Run the OrbitDesk account relay directly on this computer.</p>
+
+        <div class="section-card">
+          <div class="card-header">
+            <span>Server State</span>
+            <button id="btnToggleServer" class="btn btn-primary">Start Server</button>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
+            <div class="form-group">
+              <label>Listen Port</label>
+              <input type="number" id="inputServerPort" value="7443">
+            </div>
+            <div class="form-group">
+              <label>Local Address</label>
+              <input type="text" id="inputLocalUrl" disabled value="http://127.0.0.1:7443">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Public Internet Exposure</label>
+            <select id="selectExposure">
+              <option value="none">Local Only (LAN / VPN)</option>
+              <option value="cloudflare">Cloudflare Tunnel (Instant HTTPS)</option>
+              <option value="funnel">Tailscale Funnel</option>
+              <option value="custom">Custom Public URL</option>
+            </select>
+          </div>
+          <div class="form-group" id="customUrlGroup" style="display: none;">
+            <label>Custom Public URL</label>
+            <input type="text" id="inputCustomUrl" placeholder="https://remote.mydomain.com">
+          </div>
+          <button id="btnApplyExposure" class="btn btn-secondary" style="margin-top: 10px;">Apply Exposure</button>
+        </div>
+
+        <div class="section-card">
+          <div class="card-header">Server Console Logs</div>
+          <div id="serverLogs" class="log-box">Server is stopped.</div>
+        </div>
+      </div>
+
+      <!-- TAB 4: SERVICES & TUNNELS -->
+      <div id="tab-services" class="tab-content">
+        <h1 class="page-title">SSH & Network Tunnels</h1>
+        <p class="page-subtitle">Configure OpenSSH server integration and allowed port-forwarding targets.</p>
+
+        <div class="section-card">
+          <div class="card-header">
+            <span>Windows OpenSSH Server</span>
+            <span id="sshStatusBadge" class="status-badge" style="background: rgba(239, 68, 68, 0.2); color: #fca5a5;">Stopped</span>
+          </div>
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+            Enables secure terminal & SFTP access through OrbitDesk encrypted tunnels without opening firewall ports.
+          </p>
+          <button id="btnEnableSsh" class="btn btn-primary">Enable OpenSSH Server (Localhost Only)</button>
+        </div>
+
+        <div class="section-card">
+          <div class="card-header">Whitelisted Port-Forwarding Targets</div>
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
+            Comma-separated IP:Port destinations that remote clients are permitted to tunnel to:
+          </p>
+          <input type="text" id="inputTunnelTargets" value="127.0.0.1:22, 127.0.0.1:3389, 127.0.0.1:5900">
+          <button id="btnSaveTunnels" class="btn btn-secondary" style="margin-top: 14px;">Save Whitelist</button>
+        </div>
+      </div>
+
+      <!-- TAB 5: HISTORY -->
+      <div id="tab-history" class="tab-content">
+        <h1 class="page-title">Connection History & Sessions</h1>
+        <p class="page-subtitle">Monitor active connections and recent remote access audit logs.</p>
+
+        <div class="section-card">
+          <div class="card-header">Active Remote Sessions</div>
+          <div id="activeSessionsList" style="font-size: 13px; color: var(--text-muted);">
+            No active remote connections.
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="card-header">Recent Audit History</div>
+          <div id="historyList" class="log-box" style="max-height: 280px;">No history recorded yet.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Navigation
+    document.querySelectorAll('.nav-item').forEach((item) => {
+      item.addEventListener('click', () => {
+        document.querySelectorAll('.nav-item').forEach((i) => i.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach((c) => c.classList.remove('active'));
+        item.classList.add('active');
+        document.getElementById(item.getAttribute('data-tab')).classList.add('active');
+      });
+    });
+
+    let currentConfig = {};
+    let currentState = {};
+
+    async function loadData() {
+      if (!window.host) return;
+      const data = await window.host.get();
+      currentConfig = data.config || {};
+      currentState = data.state || {};
+      document.getElementById('versionText').textContent = 'v' + (data.version || '1.0.0');
+
+      // Populate Inputs
+      document.getElementById('inputDeviceName').value = currentConfig.deviceName || data.hostname || '';
+      document.getElementById('inputServerUrl').value = currentConfig.serverUrl || '';
+      if (currentConfig.ownerEmail) {
+        document.getElementById('ownerGroup').style.display = 'block';
+        document.getElementById('inputOwnerEmail').value = currentConfig.ownerEmail;
+        document.getElementById('btnUnlinkAccount').style.display = 'inline-flex';
+        document.getElementById('unlinkedBanner').style.display = 'none';
+      } else {
+        document.getElementById('unlinkedBanner').style.display = 'flex';
+        document.getElementById('allInOneSection').style.display = 'block';
+      }
+
+      // Security
+      document.getElementById('checkUnattended').checked = !!currentConfig.unattended;
+      document.getElementById('checkShowBorder').checked = !!currentConfig.showBorder;
+      document.getElementById('checkNotify').checked = !!currentConfig.notifyOnSession;
+      document.getElementById('checkAutoStart').checked = !!currentConfig.autoStart;
+      document.getElementById('checkPaused').checked = !!currentConfig.paused;
+
+      const perms = currentConfig.permissions || {};
+      document.querySelectorAll('#permissionsGrid input').forEach((chk) => {
+        const p = chk.getAttribute('data-perm');
+        chk.checked = perms[p] !== false;
+      });
+
+      // Tunnels
+      if (Array.isArray(currentConfig.tunnelTargets)) {
+        document.getElementById('inputTunnelTargets').value = currentConfig.tunnelTargets.join(', ');
+      }
+
+      // Embedded server
+      const es = currentConfig.embeddedServer || {};
+      document.getElementById('inputServerPort').value = es.port || 7443;
+      document.getElementById('selectExposure').value = es.exposure || 'none';
+      document.getElementById('btnToggleServer').textContent = data.server?.running ? 'Stop Server' : 'Start Server';
+      document.getElementById('btnToggleServer').className = data.server?.running ? 'btn btn-danger' : 'btn btn-primary';
+      if (data.server?.localUrl) document.getElementById('inputLocalUrl').value = data.server.localUrl;
+
+      // Status badge
+      const statusText = document.getElementById('hostStatusText');
+      const badge = document.getElementById('hostStatusBadge');
+      const s = currentState.control || 'offline';
+      statusText.textContent = s.toUpperCase();
+      if (s === 'online') {
+        badge.style.background = 'rgba(16, 185, 129, 0.15)';
+        badge.style.color = '#34d399';
+      } else {
+        badge.style.background = 'rgba(239, 68, 68, 0.2)';
+        badge.style.color = '#fca5a5';
+      }
+
+      // Check SSH
+      checkSsh();
+      loadHistory();
+    }
+
+    async function checkSsh() {
+      if (!window.host) return;
+      const status = await window.host.sshStatus();
+      const badge = document.getElementById('sshStatusBadge');
+      badge.textContent = status.toUpperCase();
+      if (status === 'running') {
+        badge.style.background = 'rgba(16, 185, 129, 0.15)';
+        badge.style.color = '#34d399';
+        document.getElementById('btnEnableSsh').style.display = 'none';
+      } else {
+        badge.style.background = 'rgba(239, 68, 68, 0.2)';
+        badge.style.color = '#fca5a5';
+        document.getElementById('btnEnableSsh').style.display = 'inline-flex';
+      }
+    }
+
+    async function loadHistory() {
+      if (!window.host) return;
+      const history = await window.host.history();
+      const container = document.getElementById('historyList');
+      if (!history || !history.length) {
+        container.textContent = 'No past connections.';
+        return;
+      }
+      container.textContent = history.map((h) =>
+        `[${new Date(h.ts).toLocaleTimeString()}] ${h.event.toUpperCase()} - ${h.email || 'remote'} (${h.purpose || 'session'}) from ${h.ip || 'LAN'}`
+      ).join('\n');
+    }
+
+    // Event Handlers
+    document.getElementById('btnSaveProfile').addEventListener('click', async () => {
+      await window.host?.set({
+        deviceName: document.getElementById('inputDeviceName').value,
+      });
+      alert('Profile saved!');
+    });
+
+    document.getElementById('btnLinkAccount').addEventListener('click', async () => {
+      try {
+        const res = await window.host?.link({
+          serverUrl: document.getElementById('inputServerUrl').value,
+          email: document.getElementById('inputLinkEmail').value,
+          password: document.getElementById('inputLinkPassword').value,
+          totp: document.getElementById('inputLinkTotp').value,
+          deviceName: document.getElementById('inputDeviceName').value,
+        });
+        if (res.needTotp) {
+          document.getElementById('totpGroup').style.display = 'block';
+          alert('Two-factor authentication code required. Please enter your 6-digit TOTP code and click Link again.');
+          return;
+        }
+        alert('Device successfully linked to OrbitDesk account!');
+        loadData();
+      } catch (err) {
+        alert('Linking error: ' + err.message);
+      }
+    });
+
+    document.getElementById('btnUnlinkAccount').addEventListener('click', async () => {
+      if (confirm('Are you sure you want to unlink this PC? It will no longer be remotely accessible.')) {
+        await window.host?.unlink();
+        loadData();
+      }
+    });
+
+    document.getElementById('btnSetPin').addEventListener('click', async () => {
+      const pin = document.getElementById('inputPin').value;
+      try {
+        await window.host?.setPin(pin);
+        alert('Access password updated!');
+        document.getElementById('inputPin').value = '';
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    // Checkbox permissions & settings
+    document.querySelectorAll('#permissionsGrid input').forEach((chk) => {
+      chk.addEventListener('change', async () => {
+        const permissions = {};
+        document.querySelectorAll('#permissionsGrid input').forEach((c) => {
+          permissions[c.getAttribute('data-perm')] = c.checked;
+        });
+        await window.host?.set({ permissions });
+      });
+    });
+
+    ['checkUnattended', 'checkShowBorder', 'checkNotify', 'checkAutoStart', 'checkPaused'].forEach((id) => {
+      document.getElementById(id).addEventListener('change', async (e) => {
+        const map = {
+          checkUnattended: 'unattended',
+          checkShowBorder: 'showBorder',
+          checkNotify: 'notifyOnSession',
+          checkAutoStart: 'autoStart',
+          checkPaused: 'paused',
+        };
+        await window.host?.set({ [map[id]]: e.target.checked });
+      });
+    });
+
+    document.getElementById('btnSaveTunnels').addEventListener('click', async () => {
+      const val = document.getElementById('inputTunnelTargets').value;
+      const targets = val.split(',').map((s) => s.trim()).filter(Boolean);
+      await window.host?.set({ tunnelTargets: targets });
+      alert('Tunnel targets saved!');
+    });
+
+    document.getElementById('btnEnableSsh').addEventListener('click', async () => {
+      document.getElementById('btnEnableSsh').textContent = 'Configuring SSH…';
+      await window.host?.sshEnable();
+      await checkSsh();
+    });
+
+    document.getElementById('btnToggleServer').addEventListener('click', async () => {
+      const isRunning = document.getElementById('btnToggleServer').textContent.includes('Stop');
+      await window.host?.server(isRunning ? 'stop' : 'start', {
+        port: Number(document.getElementById('inputServerPort').value) || 7443,
+      });
+      loadData();
+    });
+
+    document.getElementById('selectExposure').addEventListener('change', (e) => {
+      document.getElementById('customUrlGroup').style.display = e.target.value === 'custom' ? 'block' : 'none';
+    });
+
+    document.getElementById('btnApplyExposure').addEventListener('click', async () => {
+      const method = document.getElementById('selectExposure').value;
+      const url = document.getElementById('inputCustomUrl').value;
+      await window.host?.server('expose', { method, url });
+      alert('Exposure setting applied!');
+      loadData();
+    });
+
+    window.host?.on('server-log-line', (line) => {
+      const el = document.getElementById('serverLogs');
+      el.textContent = (el.textContent + '\n' + line).slice(-2000);
+      el.scrollTop = el.scrollHeight;
+    });
+
+    window.host?.on('state', (s) => {
+      currentState = s;
+      loadData();
+    });
+
+    window.addEventListener('DOMContentLoaded', loadData);
+  </script>
+</body>
+</html>
