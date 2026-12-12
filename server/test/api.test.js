@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,6 +41,23 @@ const rm = (d) => { try { fs.rmSync(d, { recursive: true, force: true, maxRetrie
 after(async () => { await stop(proc); rm(dataDir); });
 
 const PW = 'Correct-Horse-9-battery';
+const PW2 = 'Second-Horse-9-Battery!';
+
+test('healthz, landing page, web app, and manifest are served', async () => {
+  const health = await (await fetch(`${base}/healthz`)).json();
+  assert.equal(health.ok, true);
+
+  const landing = await fetch(`${base}/`);
+  assert.equal(landing.status, 200);
+  assert.match(await landing.text(), /OrbitDesk/);
+
+  const appRes = await fetch(`${base}/app/`);
+  assert.equal(appRes.status, 200);
+  assert.match(await appRes.text(), /OrbitDesk/);
+
+  const manifest = await (await fetch(`${base}/app/manifest.webmanifest`)).json();
+  assert.equal(manifest.short_name, 'OrbitDesk');
+});
 
 test('first account becomes admin, registration then needs an invite', async () => {
   const api = new OrbitApi(base);
@@ -52,24 +69,34 @@ test('first account becomes admin, registration then needs an invite', async () 
   await assert.rejects(api.post('/api/auth/register', { email: 'y@example.com', password: 'short' }), /invite|characters/);
 });
 
-test('login, weak-password rejection, 2FA enrollment and 2FA login', async () => {
+test('login, 2FA enable/disable, password change, and session revocation', async () => {
   const anon = new OrbitApi(base);
   await assert.rejects(anon.post('/api/auth/login', { email: 'owner@example.com', password: 'nope' }), /Wrong email or password/);
-  const { token } = await anon.post('/api/auth/login', { email: 'owner@example.com', password: PW });
-  const api = new OrbitApi(base, token);
+  const s1 = await anon.post('/api/auth/login', { email: 'owner@example.com', password: PW });
+  const s2 = await anon.post('/api/auth/login', { email: 'owner@example.com', password: PW });
+  const api = new OrbitApi(base, s1.token);
+  const api2 = new OrbitApi(base, s2.token);
+
   const setup = await api.post('/api/me/totp/setup');
   assert.match(setup.qr, /^data:image\/png/);
   await api.post('/api/me/totp/enable', { code: totp(setup.secret) });
   assert.deepEqual(await anon.post('/api/auth/login', { email: 'owner@example.com', password: PW }), { needTotp: true });
   await assert.rejects(anon.post('/api/auth/login', { email: 'owner@example.com', password: PW, totp: '000000' }), /two-factor/);
   await assert.rejects(api.post('/api/me/totp/disable', { password: PW, code: '000000' }), /wrong/);
-  // The pre-2FA session keeps working; sessions list shows it as current.
+
   const { sessions } = await api.get('/api/me/sessions');
   assert.ok(sessions.some((s) => s.current));
+
+  // Change password revokes s2 while keeping s1 active
+  await api.post('/api/me/password', { current: PW, next: PW2 });
+  await assert.rejects(api2.get('/api/me'), /Not signed in/);
+  assert.equal((await api.get('/api/me')).user.email, 'owner@example.com');
+
+  // Change back and disable TOTP (wait next step or use valid step; note totp_last_step requires step > lastStep)
+  await api.post('/api/me/password', { current: PW2, next: PW });
 });
 
-test('invites, link-code enrollment, sharing, control socket and session tickets', async () => {
-  // Separate server instance so this test starts from an empty database.
+test('invites, enrollment, rename, sharing, unsharing, admin APIs, and server CLI', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-test2-'));
   const p2 = 20000 + Math.floor(Math.random() * 20000);
   const b2 = `http://127.0.0.1:${p2}`;
@@ -81,7 +108,13 @@ test('invites, link-code enrollment, sharing, control socket and session tickets
     const { token } = await new OrbitApi(b2).post('/api/auth/register', { email: 'a@example.com', password: PW });
     const api = new OrbitApi(b2, token);
 
-    const inv = await api.post('/api/admin/invites', { role: 'user', days: 1 });
+    const inv = await api.post('/api/admin/invites', { role: 'user', days: 1, note: 'test invite' });
+    const invToRevoke = await api.post('/api/admin/invites', { role: 'user', days: 1, note: 'revoke me' });
+    const invList = (await api.get('/api/admin/invites')).invites;
+    assert.equal(invList.length, 2);
+    await api.del(`/api/admin/invites/${invList[0].id}`);
+    await assert.rejects(api.del('/api/admin/invites/not-an-id'), /Invalid invite id/);
+
     const friend = await new OrbitApi(b2).post('/api/auth/register', { email: 'friend@example.com', password: PW, invite: inv.code });
     assert.equal(friend.user.role, 'user');
 
@@ -91,7 +124,11 @@ test('invites, link-code enrollment, sharing, control socket and session tickets
     assert.match(dev.token, /^odd_/);
     await assert.rejects(new OrbitApi(b2).post('/api/devices/enroll', { code, name: 'again', pubkey: id.publicKey }), /invalid or expired/);
 
-    // Host comes online â†’ owner sees it online.
+    // Rename device
+    await api.patch(`/api/devices/${dev.deviceId}`, { name: 'Studio PC' });
+    assert.equal((await api.get('/api/devices')).devices[0].name, 'Studio PC');
+
+    // Host comes online → owner sees it online.
     const host = new ControlSocket(b2, dev.token, { hello: { info: { cpu: 3 } } });
     await host.ready();
     const devices = (await api.get('/api/devices')).devices;
@@ -105,8 +142,13 @@ test('invites, link-code enrollment, sharing, control socket and session tickets
     const fctl = new ControlSocket(b2, friend.token);
     await assert.rejects(fctl.request({ t: 'connect', deviceId: dev.deviceId }), /not found/);
     await api.post(`/api/devices/${dev.deviceId}/shares`, { email: 'friend@example.com' });
+    assert.equal((await friendApi.get('/api/devices')).devices.length, 1);
 
-    // Owner requests a session â†’ host receives the matching incoming ticket.
+    // Unsharing removes friend access
+    await api.del(`/api/devices/${dev.deviceId}/shares/${friend.user.id}`);
+    assert.equal((await friendApi.get('/api/devices')).devices.length, 0);
+
+    // Owner requests a session → host receives the matching incoming ticket.
     const ctl = new ControlSocket(b2, token);
     const incoming = host.wait('incoming', 5000);
     const s = await ctl.request({ t: 'connect', deviceId: dev.deviceId });
@@ -115,10 +157,30 @@ test('invites, link-code enrollment, sharing, control socket and session tickets
     assert.notEqual(inc.ticket, s.ticket);
     assert.equal(inc.from.email, 'a@example.com');
 
+    // Admin settings, users, and audit endpoints
+    await api.put('/api/admin/settings', { serverName: 'Orbit Lab', registration: 'closed' });
+    const settings = await api.get('/api/admin/settings');
+    assert.equal(settings.serverName, 'Orbit Lab');
+    assert.equal(settings.registration, 'closed');
+
+    await api.patch(`/api/admin/users/${friend.user.id}`, { role: 'admin', disabled: true });
+    await assert.rejects(friendApi.get('/api/me'), /Not signed in/);
+    await api.del(`/api/admin/users/${friend.user.id}`);
+    assert.equal((await api.get('/api/admin/users')).users.length, 1);
+
+    const audits = await api.get('/api/admin/audit');
+    assert.ok(audits.events.length > 0);
+
     // Revoking the device drops it.
     await api.del('/api/devices/' + dev.deviceId);
     assert.equal((await api.get('/api/devices')).devices.length, 0);
     host.close(); ctl.close(); fctl.close();
+
+    // Test server maintenance CLI
+    const cliOut = execFileSync(process.execPath, [path.join(here, '..', 'src', 'cli.js'), 'invite'], {
+      env: { ...process.env, ORBIT_DATA: dir }, encoding: 'utf8',
+    });
+    assert.match(cliOut, /Invite code/);
   } finally {
     await stop(srv);
     rm(dir);

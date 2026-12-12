@@ -105,10 +105,19 @@ export class ControlSocket extends Emitter {
 
   async ready(timeoutMs = 15000) {
     if (this.connected) return;
-    await Promise.race([
-      this.wait('open', timeoutMs),
-      this.wait('auth-failed').then((e) => { throw new Error(e || 'Authentication failed'); }),
-    ]);
+    return new Promise((resolve, reject) => {
+      let timer, offOpen, offFail;
+      const cleanup = () => {
+        clearTimeout(timer);
+        offOpen?.();
+        offFail?.();
+      };
+      offOpen = this.once('open', () => { cleanup(); resolve(); });
+      offFail = this.once('auth-failed', (e) => { cleanup(); reject(new Error(e || 'Authentication failed')); });
+      if (timeoutMs) {
+        timer = setTimeout(() => { cleanup(); reject(new Error('timed out waiting for open')); }, timeoutMs);
+      }
+    });
   }
 
   send(msg) {
@@ -178,8 +187,9 @@ export async function connectToDevice(o) {
     try {
       r = await mux.request(CH.CTRL, { t: 'auth', pin, client: o.client || {}, purpose: o.purpose || 'desktop' }, 95000);
     } catch (e) {
+      const reason = mux.pipe.closeReason && mux.pipe.closeReason !== 'closed' ? mux.pipe.closeReason : e.message;
       mux.close('auth failed');
-      throw new Error(mux.pipe.closeReason && mux.pipe.closeReason !== 'closed' ? mux.pipe.closeReason : e.message);
+      throw new Error(reason);
     }
     if (r.status === 'ready') {
       mux.host = r;

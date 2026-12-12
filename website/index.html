@@ -26,15 +26,11 @@
       color: var(--text);
       font-family: 'Outfit', -apple-system, sans-serif;
       overflow-x: hidden;
-      background-image: 
+      background-image:
         radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.12) 0%, transparent 60%),
         radial-gradient(circle at 90% 70%, rgba(192, 132, 252, 0.08) 0%, transparent 50%);
     }
-    .container {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 0 24px;
-    }
+    .container { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
     nav {
       height: 76px;
       display: flex;
@@ -42,18 +38,8 @@
       justify-content: space-between;
       border-bottom: 1px solid var(--border);
     }
-    .logo-container {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      text-decoration: none;
-    }
-    .logo-img {
-      width: 38px;
-      height: 38px;
-      border-radius: 8px;
-      box-shadow: 0 0 20px rgba(56, 189, 248, 0.4);
-    }
+    .logo-container { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+    .logo-img { width: 38px; height: 38px; border-radius: 8px; box-shadow: 0 0 20px rgba(56, 189, 248, 0.4); }
     .logo-text {
       font-size: 20px;
       font-weight: 800;
@@ -62,18 +48,8 @@
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
-    .nav-links {
-      display: flex;
-      gap: 20px;
-      align-items: center;
-    }
-    .nav-btn {
-      color: var(--text-muted);
-      text-decoration: none;
-      font-size: 14px;
-      font-weight: 500;
-      transition: color 0.2s;
-    }
+    .nav-links { display: flex; gap: 20px; align-items: center; }
+    .nav-btn { color: var(--text-muted); text-decoration: none; font-size: 14px; font-weight: 500; transition: color 0.2s; }
     .nav-btn:hover { color: #fff; }
     .btn {
       display: inline-flex;
@@ -87,29 +63,11 @@
       cursor: pointer;
       transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     }
-    .btn-primary {
-      background: linear-gradient(135deg, #0284c7, #38bdf8);
-      color: #fff;
-      box-shadow: 0 4px 20px rgba(56, 189, 248, 0.3);
-    }
-    .btn-primary:hover {
-      box-shadow: 0 6px 25px rgba(56, 189, 248, 0.5);
-      transform: translateY(-2px);
-    }
-    .btn-secondary {
-      background: rgba(255, 255, 255, 0.06);
-      color: #fff;
-      border: 1px solid var(--border);
-    }
-    .btn-secondary:hover {
-      background: rgba(255, 255, 255, 0.12);
-    }
-    /* Hero */
-    .hero {
-      padding: 100px 0 80px;
-      text-align: center;
-      position: relative;
-    }
+    .btn-primary { background: linear-gradient(135deg, #0284c7, #38bdf8); color: #fff; box-shadow: 0 4px 20px rgba(56, 189, 248, 0.3); }
+    .btn-primary:hover { box-shadow: 0 6px 25px rgba(56, 189, 248, 0.5); transform: translateY(-2px); }
+    .btn-secondary { background: rgba(255, 255, 255, 0.06); color: #fff; border: 1px solid var(--border); }
+    .btn-secondary:hover { background: rgba(255, 255, 255, 0.12); }
+    .hero { padding: 90px 0 70px; text-align: center; position: relative; }
     .badge {
       display: inline-flex;
       align-items: center;
@@ -124,7 +82,7 @@
       margin-bottom: 24px;
     }
     .hero h1 {
-      font-size: 58px;
+      font-size: 56px;
       font-weight: 800;
       line-height: 1.1;
       letter-spacing: -1.5px;
@@ -138,70 +96,25 @@
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
-    .hero p {
-      font-size: 19px;
-      color: var(--text-muted);
-      max-width: 680px;
-      margin: 0 auto 36px;
-      line-height: 1.6;
-    }
-    .hero-actions {
-      display: flex;
-      justify-content: center;
-      gap: 16px;
-      margin-bottom: 60px;
-    }
-    /* Features Grid */
-    .features {
-      padding: 80px 0;
-    }
-    .section-header {
-      text-align: center;
-      margin-bottom: 50px;
-    }
-    .section-header h2 {
-      font-size: 36px;
-      font-weight: 700;
-      margin-bottom: 12px;
-    }
-    .section-header p {
-      color: var(--text-muted);
-      font-size: 16px;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 24px;
-    }
+    .hero p { font-size: 19px; color: var(--text-muted); max-width: 680px; margin: 0 auto 36px; line-height: 1.6; }
+    .hero-actions { display: flex; justify-content: center; gap: 16px; margin-bottom: 50px; flex-wrap: wrap; }
+    .features { padding: 70px 0; }
+    .section-header { text-align: center; margin-bottom: 46px; }
+    .section-header h2 { font-size: 36px; font-weight: 700; margin-bottom: 12px; }
+    .section-header p { color: var(--text-muted); font-size: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
     .card {
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 32px;
+      padding: 30px;
       backdrop-filter: blur(12px);
       transition: all 0.25s ease;
     }
-    .card:hover {
-      border-color: var(--border-accent);
-      transform: translateY(-3px);
-      box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
-    }
-    .card-icon {
-      font-size: 32px;
-      margin-bottom: 16px;
-      display: inline-block;
-    }
-    .card h3 {
-      font-size: 19px;
-      font-weight: 600;
-      margin-bottom: 10px;
-    }
-    .card p {
-      color: var(--text-muted);
-      font-size: 14px;
-      line-height: 1.6;
-    }
-    /* Code preview */
+    .card:hover { border-color: var(--border-accent); transform: translateY(-3px); box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4); }
+    .card-icon { font-size: 32px; margin-bottom: 16px; display: inline-block; }
+    .card h3 { font-size: 19px; font-weight: 600; margin-bottom: 10px; }
+    .card p { color: var(--text-muted); font-size: 14px; line-height: 1.6; }
     .cli-box {
       background: #04060a;
       border: 1px solid var(--border);
@@ -211,9 +124,10 @@
       font-size: 14px;
       color: #38bdf8;
       text-align: left;
-      margin: 40px auto;
-      max-width: 680px;
+      margin: 24px auto;
+      max-width: 720px;
       box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+      overflow-x: auto;
     }
     footer {
       border-top: 1px solid var(--border);
@@ -221,6 +135,10 @@
       text-align: center;
       color: var(--text-muted);
       font-size: 13px;
+    }
+    @media (max-width: 768px) {
+      .hero h1 { font-size: 38px; }
+      .nav-btn { display: none; }
     }
   </style>
 </head>
@@ -233,7 +151,8 @@
       </a>
       <div class="nav-links">
         <a href="#features" class="nav-btn">Features</a>
-        <a href="#cli" class="nav-btn">CLI & SSH</a>
+        <a href="#cli" class="nav-btn">CLI &amp; SSH</a>
+        <a href="#downloads" class="nav-btn">Install</a>
         <a href="/app" class="btn btn-primary">Launch Web App →</a>
       </div>
     </nav>
@@ -246,14 +165,22 @@
       </p>
       <div class="hero-actions">
         <a href="/app" class="btn btn-primary" style="padding: 14px 28px; font-size: 16px;">Open Web Dashboard</a>
-        <a href="#downloads" class="btn btn-secondary" style="padding: 14px 28px; font-size: 16px;">Download Host Agent</a>
+        <a href="#downloads" class="btn btn-secondary" style="padding: 14px 28px; font-size: 16px;">Install &amp; Downloads</a>
       </div>
+    </section>
 
+    <section id="cli" style="padding: 30px 0 50px; text-align: center;">
+      <div class="section-header" style="margin-bottom: 24px;">
+        <h2>Native CLI &amp; OpenSSH ProxyCommand</h2>
+        <p>Tunnel SSH, SFTP, RDP, or interactive shells straight from your terminal.</p>
+      </div>
       <div class="cli-box">
-        <span style="color: #64748b;"># Connect via OpenSSH without opening public firewall ports</span><br>
+        <span style="color: #64748b;"># Sign in, open a PTY shell, or connect via OpenSSH without firewall ports</span><br>
+        <span style="color: #c084fc;">$</span> orbit login<br>
+        <span style="color: #c084fc;">$</span> orbit shell desktop-workstation<br>
         <span style="color: #c084fc;">$</span> orbit ssh desktop-workstation<br>
-        <span style="color: #10b981;">✓ Secure Pipe Connected (P2P WebRTC)</span><br>
-        <span style="color: #94a3b8;">Windows PowerShell v7.4.2 [desktop-workstation]</span>
+        <span style="color: #10b981;">✓ Secure Pipe Connected (ECDH P-256 + AES-256-GCM)</span><br>
+        <span style="color: #94a3b8;">PowerShell / Bash ready on desktop-workstation</span>
       </div>
     </section>
 
@@ -279,7 +206,7 @@
         <div class="card">
           <div class="card-icon">💻</div>
           <h3>Interactive Remote Terminals</h3>
-          <p>Full PTY terminals powered by xterm.js. Open PowerShell, CMD, or WSL with color support, mouse reporting, and window resize synchronization.</p>
+          <p>Full PTY terminals powered by xterm.js. Open PowerShell, CMD, or Bash/WSL with color support, mouse reporting, and window resize synchronization.</p>
         </div>
 
         <div class="card">
@@ -290,40 +217,43 @@
 
         <div class="card">
           <div class="card-icon">🌐</div>
-          <h3>TCP Tunnels & SSH ProxyCommand</h3>
+          <h3>TCP Tunnels &amp; SSH ProxyCommand</h3>
           <p>Forward arbitrary ports (RDP 3389, SSH 22, VNC 5900, HTTP) from behind NATs and firewalls directly to your local clients.</p>
         </div>
 
         <div class="card">
           <div class="card-icon">🛡️</div>
-          <h3>TOTP 2FA & Unattended Access</h3>
-          <p>Hardware-isolated passwords, TOTP multi-factor authentication, on-screen approval prompts, and detailed audit trails.</p>
+          <h3>TOTP 2FA &amp; Unattended Access</h3>
+          <p>OS-protected secrets, TOTP multi-factor authentication, on-screen approval prompts, and detailed audit trails.</p>
         </div>
       </div>
     </section>
 
     <section id="downloads" style="padding: 60px 0; text-align: center;">
       <div class="section-header">
-        <h2>Install OrbitDesk</h2>
-        <p>Deploy anywhere: from your local PC to cloud servers or Docker containers.</p>
+        <h2>Install &amp; Deploy OrbitDesk</h2>
+        <p>Run via Docker, npm, or download prebuilt host/client installers when published to this server.</p>
       </div>
-      <div class="grid" style="max-width: 800px; margin: 0 auto;">
-        <div class="card">
-          <h3>Host Agent (Windows)</h3>
-          <p style="margin-bottom: 20px;">Turns this PC into a remotely accessible workstation.</p>
-          <a href="/downloads/OrbitDesk-Host-Setup-1.0.0.exe" class="btn btn-primary" style="width: 100%; justify-content: center;">Download Host Installer (.exe)</a>
+      <div id="downloadsGrid" class="grid" style="max-width: 900px; margin: 0 auto;">
+        <div class="card" style="text-align: left;">
+          <h3>Self-Host via Docker</h3>
+          <p style="margin-bottom: 14px;">Launch the relay server and web dashboard in seconds:</p>
+          <pre style="background:#04060a; padding:12px; border-radius:8px; font-family:'JetBrains Mono',monospace; font-size:12px; color:#38bdf8; overflow-x:auto;">docker compose up -d</pre>
         </div>
-        <div class="card">
-          <h3>Desktop Client (Windows)</h3>
-          <p style="margin-bottom: 20px;">Native client with automatic local TCP tunnel listeners.</p>
-          <a href="/downloads/OrbitDesk-Client-Setup-1.0.0.exe" class="btn btn-secondary" style="width: 100%; justify-content: center;">Download Client (.exe)</a>
+        <div class="card" style="text-align: left;">
+          <h3>Install CLI &amp; Build Apps</h3>
+          <p style="margin-bottom: 14px;">Install the <code>orbit</code> CLI or build Windows installers from source:</p>
+          <pre style="background:#04060a; padding:12px; border-radius:8px; font-family:'JetBrains Mono',monospace; font-size:12px; color:#c084fc; overflow-x:auto;">npm install
+npm install -g ./cli
+npm run build:all</pre>
         </div>
       </div>
     </section>
 
     <footer>
-      <p>&copy; 2026 OrbitDesk. Free & Open Source under the MIT License.</p>
+      <p>&copy; 2026 OrbitDesk. Free &amp; Open Source under the MIT License.</p>
     </footer>
   </div>
+  <script src="site.js"></script>
 </body>
 </html>

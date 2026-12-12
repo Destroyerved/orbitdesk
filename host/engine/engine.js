@@ -26,6 +26,9 @@ const ctx = {
     } catch { return [{ urls: 'stun:stun.l.google.com:19302' }]; }
   },
   changed: publishSessions,
+  logSession: (sid, event, detail = null) => {
+    if (control.connected) control.send({ t: 'session-log', sid, event, detail });
+  },
 };
 
 function publishSessions() {

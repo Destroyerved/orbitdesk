@@ -48,6 +48,7 @@ class Hub {
       for (const [t, v] of this.tickets) if (now - v.created > TICKET_TTL) this.tickets.delete(t);
       for (const [sid, s] of this.sessions) {
         if (!s.paired && now - s.created > TICKET_TTL * 2) this._endSession(sid, 'not joined');
+        else if (s.paired && now - (s.lastActivity || s.pairedAt) > config.relayIdleTimeoutMs) this._endSession(sid, 'idle timeout');
       }
     }, 25e3).unref();
   }
@@ -192,6 +193,12 @@ class Hub {
     for (const ws of this.userConns.get(userId) || []) ws.close(4003, 'signed out');
   }
 
+  dropUserDeviceSessions(userId, deviceId) {
+    for (const [sid, s] of this.sessions) {
+      if (s.userId === userId && s.deviceId === deviceId) this._endSession(sid, 'share revoked');
+    }
+  }
+
   revokeUserSession(loginSessionId) {
     for (const set of this.userConns.values()) for (const ws of set) if (ws.loginSession === loginSessionId) ws.close(4003, 'signed out');
   }
@@ -235,7 +242,10 @@ class Hub {
         if (peer.bufferedAmount > 8 * 1024 * 1024 && ws._socket && !ws._socket.isPaused()) {
           ws._socket.pause();
           const resume = setInterval(() => {
-            if (peer.readyState !== 1 || peer.bufferedAmount < 1024 * 1024) { clearInterval(resume); ws._socket?.resume(); }
+            if (ws.readyState !== 1 || peer.readyState !== 1 || peer.bufferedAmount < 1024 * 1024) {
+              clearInterval(resume);
+              if (ws.readyState === 1) ws._socket?.resume();
+            }
           }, 20);
         }
       } else {
@@ -249,6 +259,9 @@ class Hub {
     if (s.sides[other]) {
       s.paired = true;
       s.pairedAt = Date.now();
+      s.lastActivity = s.pairedAt;
+      try { s.sides.client.send(JSON.stringify({ t: 'peer-joined' })); } catch {}
+      try { s.sides.host.send(JSON.stringify({ t: 'peer-joined' })); } catch {}
       for (const [who, peer] of [['client', s.sides.host], ['host', s.sides.client]]) {
         for (const [data, bin] of s.buffers[who]) peer.send(data, { binary: bin });
         s.buffers[who] = [];

@@ -255,7 +255,13 @@ ipcMain.on('indicator:disconnect', () => toEngine('kick', '*'));
 
 uiHandle('ui:get', async () => ({
   config: cfg.publicView(), state, version: app.getVersion(),
-  server: { running: server.running, port: server.port, localUrl: server.running ? server.localUrl : null, cfUrl: server.cfUrl },
+  server: {
+    running: server.running,
+    port: server.port,
+    localUrl: server.running ? server.localUrl : null,
+    cfUrl: server.cfUrl,
+    publicUrl: cfg.get('embeddedServer').publicUrl || server.cfUrl || '',
+  },
   hostname: os.hostname(),
 }));
 
@@ -324,6 +330,7 @@ uiHandle('ui:unlink', async () => {
   cfg.setSecrets({ token: null, identity: null });
   cfg.set({ deviceId: null, ownerEmail: null });
   createEngine();
+  refreshTray();
   return cfg.publicView();
 });
 
@@ -361,7 +368,16 @@ uiHandle('ui:server', async (action, opts = {}) => {
     cfg.set({ embeddedServer: es });
     await server.restart({ port: es.port, publicUrl: es.publicUrl });
   }
-  return { config: cfg.publicView(), server: { running: server.running, port: server.port, localUrl: server.running ? server.localUrl : null } };
+  return {
+    config: cfg.publicView(),
+    server: {
+      running: server.running,
+      port: server.port,
+      localUrl: server.running ? server.localUrl : null,
+      cfUrl: server.cfUrl,
+      publicUrl: cfg.get('embeddedServer').publicUrl || server.cfUrl || '',
+    },
+  };
 });
 
 /** One-click all-in-one setup: start server → create admin account → link this PC. */
@@ -402,7 +418,13 @@ app.whenReady().then(async () => {
   applyAutoStart();
   input.start();
 
-  server.on('state', () => toUi('server', { running: server.running, port: server.port, localUrl: server.running ? server.localUrl : null }));
+  server.on('state', () => toUi('server', {
+    running: server.running,
+    port: server.port,
+    localUrl: server.running ? server.localUrl : null,
+    cfUrl: server.cfUrl,
+    publicUrl: cfg.get('embeddedServer').publicUrl || server.cfUrl || '',
+  }));
   server.on('log', (l) => toUi('server-log-line', l));
   const es = cfg.get('embeddedServer');
   if (es.enabled) {

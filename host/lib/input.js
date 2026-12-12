@@ -48,6 +48,7 @@ class InputInjector {
    * @param {{x:number,y:number,width:number,height:number}} rect  physical rect of the display being viewed
    */
   handle(ev, rect) {
+    if (!Array.isArray(ev) || !rect) return;
     switch (ev[0]) {
       case 'm': {
         const x = Math.round(rect.x + Math.min(Math.max(+ev[1], 0), 1) * (rect.width - 1));

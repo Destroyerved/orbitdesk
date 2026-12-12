@@ -21,10 +21,27 @@ export function openRelay(serverUrl, ticket, WS = globalThis.WebSocket) {
   return new Promise((resolve, reject) => {
     const ws = new WS(url);
     ws.binaryType = 'arraybuffer';
-    const fail = () => reject(new Error('Could not reach the relay server'));
-    ws.onerror = fail;
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { ws.close(); } catch {}
+      reject(new Error('Timed out reaching the relay server'));
+    }, 15000);
+    const fail = (reason) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(new Error(reason || 'Could not reach the relay server'));
+    };
+    ws.onerror = () => fail('Could not reach the relay server');
+    ws.onclose = (ev) => fail(ev?.reason || 'Relay connection closed');
     ws.onopen = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       ws.onerror = null;
+      ws.onclose = null;
       ws.send(JSON.stringify({ ticket }));
       resolve(ws);
     };
@@ -104,7 +121,14 @@ export class SecurePipe extends Emitter {
     const eph = await ephemeral();
     this.ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, eph: b64(eph.publicRaw) }));
     const hello = await this._nextText('hello');
-    if (hello.v !== PROTOCOL_VERSION) throw new Error('Host runs an incompatible protocol version');
+    if (hello.v !== PROTOCOL_VERSION) {
+      this.close('version');
+      throw new Error('Host runs an incompatible protocol version');
+    }
+    if (typeof hello.eph !== 'string' || typeof hello.sig !== 'string') {
+      this.close('bad handshake');
+      throw new Error('Malformed host handshake');
+    }
     const hostEph = unb64(hello.eph);
     const tr = transcript(this.sid, eph.publicRaw, hostEph);
     const idKey = await importIdentityPublic(hostPublicKey);
@@ -124,6 +148,10 @@ export class SecurePipe extends Emitter {
     if (hello.v !== PROTOCOL_VERSION) {
       this.close('version');
       throw new Error('Client runs an incompatible protocol version');
+    }
+    if (typeof hello.eph !== 'string') {
+      this.close('bad handshake');
+      throw new Error('Malformed client handshake');
     }
     const clientEph = unb64(hello.eph);
     const eph = await ephemeral();

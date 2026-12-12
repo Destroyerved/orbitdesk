@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { securityHeaders } from './security.js';
-import { api, userFromToken, deviceFromToken, accessibleDevice } from './api.js';
+import { api, db, userFromToken, deviceFromToken, accessibleDevice } from './api.js';
 import { hub } from './hub.js';
 
 const app = express();
@@ -55,7 +55,19 @@ server.listen(config.port, config.host, () => {
   process.send?.({ t: 'listening', port: config.port });
 });
 
-const shutdown = () => { server.close(); process.exit(0); };
+let shuttingDown = false;
+const shutdown = () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const force = setTimeout(() => { try { db.close(); } catch {} process.exit(0); }, 1500);
+  force.unref();
+  try { hub.ctl?.close(); } catch {}
+  try { hub.relay?.close(); } catch {}
+  server.close(() => {
+    try { db.close(); } catch {}
+    process.exit(0);
+  });
+};
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('message', (m) => { if (m === 'shutdown') shutdown(); });

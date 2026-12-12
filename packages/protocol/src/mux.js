@@ -38,7 +38,6 @@ export class Mux extends Emitter {
     dc.binaryType = 'arraybuffer';
     this.dc = dc;
     this._dcHold = [];
-    this._dcReleased = false;
     dc.onmessage = (e) => {
       const f = toU8(e.data);
       if (this._dcReleased) this._dispatch(f);
@@ -56,6 +55,9 @@ export class Mux extends Emitter {
       this.dc = null;
       this.useDc = false;
       this._dcReleased = false;
+      const held = this._dcHold;
+      this._dcHold = [];
+      for (const x of held) this._dispatch(x);
       this.emit('transport', 'relay');
     };
   }

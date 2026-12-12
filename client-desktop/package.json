@@ -24,7 +24,7 @@
     "artifactName": "OrbitDesk-Client-Setup-${version}.${ext}",
     "directories": { "output": "dist", "buildResources": "assets" },
     "files": ["main.js", "preload.js", "tunnels.mjs", "app/**", "assets/**", "package.json"],
-    "win": { "target": ["nsis"], "icon": "assets/icon.png" },
+    "win": { "target": ["nsis"], "icon": "assets/icon.ico" },
     "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "createDesktopShortcut": true, "shortcutName": "OrbitDesk" }
   }
 }

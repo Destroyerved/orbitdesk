@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: npm ci
+
+      - name: Sync web & engine assets
+        run: npm run sync
+
+      - name: Syntax check all JavaScript files
+        run: |
+          find packages server host client-desktop cli web website scripts -type f \( -name '*.js' -o -name '*.mjs' \) \
+            -not -path '*/node_modules/*' -not -path '*/vendor/*' \
+            -not -path 'client-desktop/app/*' -not -path 'host/engine/protocol/*' -not -path 'web/lib/protocol/*' \
+            -print0 | xargs -0 -n1 node --check
+
+      - name: Run test suite
+        run: npm test

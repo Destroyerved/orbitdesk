@@ -1,94 +1,154 @@
-import net from 'node:net';
-import { connectToDevice, CH } from '@orbitdesk/protocol';
+import { ControlSocket, connectToDevice, HostKeyChangedError, fingerprint } from '@orbitdesk/protocol';
+import { TunnelClient, fileKeyStore } from '@orbitdesk/protocol/node';
 
 export class TunnelManager {
-  constructor({ serverUrl, control }) {
-    this.serverUrl = serverUrl;
-    this.control = control;
-    this.tunnels = new Map(); // id -> { server, deviceId, target, localPort }
+  constructor({ knownHostsFile = null, onEvent = null } = {}) {
+    this.serverUrl = null;
+    this.token = null;
+    this.knownHostsFile = knownHostsFile;
+    this.onEvent = onEvent;
+    this.control = null;
+    this.tunnels = new Map(); // id -> { id, deviceId, deviceName, target, localPort, server, mux, tunnelClient }
   }
 
-  async start({ deviceId, target = '127.0.0.1:22', localPort = 0, askPin }) {
-    const id = Math.random().toString(36).slice(2);
+  configure({ serverUrl, token, knownHostsFile } = {}) {
+    if (knownHostsFile) this.knownHostsFile = knownHostsFile;
+    const cleanUrl = serverUrl ? String(serverUrl).replace(/\/$/, '') : null;
 
-    const tcpServer = net.createServer((socket) => {
-      this._handleConnection({ socket, deviceId, target, askPin });
+    if (!cleanUrl || !token) {
+      this.destroyAll();
+      return { configured: false };
+    }
+
+    if (this.serverUrl === cleanUrl && this.token === token && this.control && !this.control.stopped) {
+      return { configured: true };
+    }
+
+    if (this.serverUrl !== cleanUrl) {
+      for (const id of [...this.tunnels.keys()]) this.stop(id);
+    }
+
+    if (this.control) {
+      this.control.close();
+      this.control = null;
+    }
+
+    this.serverUrl = cleanUrl;
+    this.token = token;
+    this.control = new ControlSocket(cleanUrl, token, {
+      WS: globalThis.WebSocket,
+      hello: { kind: 'desktop' },
     });
-
-    await new Promise((resolve, reject) => {
-      tcpServer.listen(localPort, '127.0.0.1', () => resolve());
-      tcpServer.on('error', reject);
+    this.control.on('auth-failed', (err) => {
+      this.onEvent?.({ type: 'auth-failed', error: err });
+      this.destroyAll();
     });
-
-    const port = tcpServer.address().port;
-    const info = { id, deviceId, target, localPort: port, server: tcpServer };
-    this.tunnels.set(id, info);
-
-    return { id, port, target, deviceId };
+    return { configured: true };
   }
 
-  async _handleConnection({ socket, deviceId, target, askPin }) {
+  async start({ deviceId, deviceName, target = '127.0.0.1:22', localPort = 0, pin, acceptNewKey = false }) {
+    if (!this.serverUrl || !this.token || !this.control) {
+      throw new Error('Sign in first before starting a tunnel.');
+    }
+
+    await this.control.ready();
+    const id = Math.random().toString(36).slice(2, 10);
+    const keyStore = this.knownHostsFile ? fileKeyStore(this.knownHostsFile) : null;
+
+    let mux;
     try {
-      const mux = await connectToDevice({
+      mux = await connectToDevice({
         server: this.serverUrl,
         control: this.control,
         deviceId,
         purpose: 'tunnel',
-        askPin,
-      });
-
-      const sid = mux.nextStreamId();
-      await mux.request(CH.TUNNEL, { t: 'open', sid, target });
-
-      socket.on('data', async (chunk) => {
-        if (mux.closed) return socket.destroy();
-        mux.sendBin(CH.TUNNEL, sid, chunk);
-        await mux.drain();
-      });
-
-      mux.on('bin:' + CH.TUNNEL, (sId, chunk) => {
-        if (sId === sid && !socket.destroyed) {
-          socket.write(chunk);
-        }
-      });
-
-      socket.on('close', () => {
-        mux.sendJson(CH.TUNNEL, { t: 'close', sid });
-        mux.close();
-      });
-
-      socket.on('error', () => {
-        mux.close();
+        keyStore,
+        pin,
+        acceptNewKey,
+        WS: globalThis.WebSocket,
+        client: { name: 'OrbitDesk Desktop', platform: process.platform, kind: 'desktop' },
       });
     } catch (err) {
-      console.warn('[tunnel] failed to establish:', err.message);
-      socket.destroy();
+      if (err instanceof HostKeyChangedError) {
+        const oldFp = await fingerprint(err.pinned);
+        const newFp = await fingerprint(err.presented);
+        const e = new Error(`Host identity key changed (${oldFp} -> ${newFp}).`);
+        e.code = 'HOST_KEY_CHANGED';
+        throw e;
+      }
+      throw err;
     }
+
+    const tunnelClient = new TunnelClient(mux);
+    let tcpServer;
+    try {
+      tcpServer = await tunnelClient.listen(Number(localPort) || 0, target, {
+        onLog: (message) => this.onEvent?.({ type: 'log', id, message }),
+      });
+    } catch (err) {
+      mux.close('listen failed');
+      throw err;
+    }
+
+    const port = tcpServer.address().port;
+    const entry = {
+      id,
+      deviceId,
+      deviceName: deviceName || deviceId,
+      target,
+      localPort: port,
+      server: tcpServer,
+      mux,
+      tunnelClient,
+      createdAt: Date.now(),
+    };
+    this.tunnels.set(id, entry);
+
+    mux.on('close', (reason) => {
+      if (!this.tunnels.has(id)) return;
+      this.tunnels.delete(id);
+      try { tcpServer.close(); } catch {}
+      this.onEvent?.({ type: 'closed', id, reason });
+    });
+
+    return {
+      id,
+      deviceId: entry.deviceId,
+      deviceName: entry.deviceName,
+      target: entry.target,
+      localPort: entry.localPort,
+      createdAt: entry.createdAt,
+    };
   }
 
   stop(id) {
     const t = this.tunnels.get(id);
-    if (t) {
-      t.server.close();
-      this.tunnels.delete(id);
-      return true;
-    }
-    return false;
+    if (!t) return false;
+    this.tunnels.delete(id);
+    try { t.server.close(); } catch {}
+    try { t.mux.close('stopped'); } catch {}
+    this.onEvent?.({ type: 'stopped', id });
+    return true;
   }
 
   list() {
     return [...this.tunnels.values()].map((t) => ({
       id: t.id,
       deviceId: t.deviceId,
+      deviceName: t.deviceName,
       target: t.target,
       localPort: t.localPort,
+      createdAt: t.createdAt,
     }));
   }
 
   destroyAll() {
-    for (const t of this.tunnels.values()) {
-      try { t.server.close(); } catch {}
+    for (const id of [...this.tunnels.keys()]) this.stop(id);
+    if (this.control) {
+      this.control.close();
+      this.control = null;
     }
-    this.tunnels.clear();
+    this.serverUrl = null;
+    this.token = null;
   }
 }
