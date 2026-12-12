@@ -17,7 +17,7 @@ api.use(express.json({ limit: '64kb' }));
 // desktop (file://) and mobile (capacitor://) apps call the API.
 api.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Orbit-Client');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
@@ -151,6 +151,7 @@ api.get('/downloads', (req, res) => {
 api.post('/auth/register', wrap(async (req, res) => {
   if (registerIp.blocked(req.ip)) return bad(res, 429, 'Too many sign-ups from this address.');
   const { email, password, name, invite } = req.body || {};
+  const cleanEmail = String(email || '').trim();
   const users = q('SELECT COUNT(*) AS n FROM users').get().n;
   const mode = getSetting('registration');
   let inviteRow = null;
@@ -162,14 +163,14 @@ api.post('/auth/register', wrap(async (req, res) => {
       if (!inviteRow) return bad(res, 403, 'A valid invite code is required to create an account.');
     }
   }
-  if (!EMAIL_RE.test(String(email || ''))) return bad(res, 400, 'Enter a valid email address.');
+  if (!EMAIL_RE.test(cleanEmail)) return bad(res, 400, 'Enter a valid email address.');
   const problem = passwordProblem(password);
   if (problem) return bad(res, 400, problem);
-  if (q('SELECT 1 FROM users WHERE email=?').get(email)) return bad(res, 409, 'An account with that email already exists.');
+  if (q('SELECT 1 FROM users WHERE email=?').get(cleanEmail)) return bad(res, 409, 'An account with that email already exists.');
   registerIp.hit(req.ip);
 
   const user = {
-    id: newId(), email: String(email).trim(), name: String(name || email.split('@')[0]).trim().slice(0, 60),
+    id: newId(), email: cleanEmail, name: String(name || cleanEmail.split('@')[0]).trim().slice(0, 60),
     pass_hash: await hashPassword(password),
     role: users === 0 ? 'admin' : (inviteRow?.role || 'user'),
     created_at: Date.now(),
@@ -190,6 +191,7 @@ api.post('/auth/login', wrap(async (req, res) => {
 
 api.post('/auth/logout', requireUser, (req, res) => {
   q('DELETE FROM sessions WHERE id=?').run(req.user.sid);
+  hub.revokeUserSession(req.user.sid);
   res.json({ ok: true });
 });
 
@@ -212,8 +214,10 @@ api.post('/me/password', requireUser, wrap(async (req, res) => {
   }
   const problem = passwordProblem(nextPw);
   if (problem) return bad(res, 400, problem);
+  const others = q('SELECT id FROM sessions WHERE user_id=? AND id<>?').all(req.user.id, req.user.sid);
   q('UPDATE users SET pass_hash=? WHERE id=?').run(await hashPassword(nextPw), req.user.id);
   q('DELETE FROM sessions WHERE user_id=? AND id<>?').run(req.user.id, req.user.sid);
+  others.forEach((s) => hub.revokeUserSession(s.id));
   audit('account.password_changed', { userId: req.user.id, ip: req.ip });
   res.json({ ok: true });
 }));
@@ -443,7 +447,9 @@ api.post('/admin/invites', requireAdmin, (req, res) => {
 });
 
 api.delete('/admin/invites/:id', requireAdmin, (req, res) => {
-  q('DELETE FROM invites WHERE rowid=?').run(Number(req.params.id));
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return bad(res, 400, 'Invalid invite id.');
+  q('DELETE FROM invites WHERE rowid=?').run(id);
   res.json({ ok: true });
 });
 

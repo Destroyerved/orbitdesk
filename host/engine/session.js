@@ -1,15 +1,28 @@
 // HostSession — Full implementation for remote desktop, terminal, files and tunnels.
-import fs from 'node:fs';
-import path from 'node:path';
-import net from 'node:net';
-import { openRelay, SecurePipe, Mux, CH, CHUNK_SIZE } from './protocol/index.js';
+import { openRelay, SecurePipe, Mux, CH, CHUNK_SIZE, HIGH_WATER, fromUtf8 } from './protocol/index.js';
+
+let _req;
+if (typeof globalThis.require === 'function') {
+  _req = globalThis.require;
+} else {
+  const { createRequire } = await import('node:module');
+  _req = createRequire(import.meta.url);
+}
+
+const fs = _req('node:fs');
+const path = _req('node:path');
+const net = _req('node:net');
+const os = _req('node:os');
+const cp = _req('node:child_process');
 
 let pty = null;
 try {
-  pty = require('@lydell/node-pty');
-} catch (e) {
-  try { pty = require('node-pty'); } catch {}
+  pty = _req('@lydell/node-pty');
+} catch {
+  try { pty = _req('node-pty'); } catch {}
 }
+
+const TARGET_RE = /^([\w.-]+):(\d{1,5})$/;
 
 export class HostSession {
   constructor(msg, ctx) {
@@ -28,9 +41,10 @@ export class HostSession {
     this.stream = null;
     this.activeSourceId = null;
     this.currentDisplayRect = null;
-    this.terminals = new Map();     // sid -> ptyProcess
-    this.tunnels = new Map();       // sid -> net.Socket
-    this.activeTransfers = new Map(); // id -> file handle / write stream
+    this._capturePromise = null;
+    this.terminals = new Map();       // sid -> ptyProcess / childProcess
+    this.tunnels = new Map();         // sid -> net.Socket
+    this.activeTransfers = new Map(); // sid -> readStream / { stream, error, close }
     this.frameInterval = null;
   }
 
@@ -48,15 +62,25 @@ export class HostSession {
   }
 
   configChanged() {
-    // If permissions changed while session is active, notify peer
+    const perms = {
+      ...this.ctx.config.permissions,
+      control: this.control && this.ctx.config.permissions.control,
+    };
+    if (!perms.control) {
+      this.ctx.ipc.send('engine:releaseInput');
+    }
+    if (!perms.view) {
+      if (this.frameInterval) { clearInterval(this.frameInterval); this.frameInterval = null; }
+      if (this.stream) {
+        this.stream.getTracks().forEach((t) => t.stop());
+        this.stream = null;
+      }
+    } else if (this.ready && this.purpose === 'desktop' && !this.stream && !this.closed) {
+      this._capturePromise = this._startScreenCapture();
+    }
+
     if (this.mux && !this.closed) {
-      this.mux.sendJson(CH.CTRL, {
-        t: 'permissions',
-        permissions: {
-          ...this.ctx.config.permissions,
-          control: this.control && this.ctx.config.permissions.control,
-        },
-      });
+      this.mux.sendJson(CH.CTRL, { t: 'permissions', permissions });
     }
   }
 
@@ -64,7 +88,6 @@ export class HostSession {
     if (this.closed) return;
     this.closed = true;
 
-    // Release any stuck keys / mouse buttons
     this.ctx.ipc.send('engine:releaseInput');
 
     if (this.frameInterval) {
@@ -72,37 +95,31 @@ export class HostSession {
       this.frameInterval = null;
     }
 
-    // Stop media streams
     if (this.stream) {
       this.stream.getTracks().forEach((t) => t.stop());
       this.stream = null;
     }
 
-    // Close WebRTC peer connection
     if (this.pc) {
       try { this.pc.close(); } catch {}
       this.pc = null;
     }
 
-    // Terminate terminals
-    for (const [id, proc] of this.terminals) {
+    for (const [, proc] of this.terminals) {
       try { proc.kill?.(); } catch {}
     }
     this.terminals.clear();
 
-    // Terminate tunnels
-    for (const [id, sock] of this.tunnels) {
+    for (const [, sock] of this.tunnels) {
       try { sock.destroy(); } catch {}
     }
     this.tunnels.clear();
 
-    // Clean up active file transfers
-    for (const [id, transfer] of this.activeTransfers) {
-      try { transfer.close?.(); } catch {}
+    for (const [, transfer] of this.activeTransfers) {
+      try { transfer.close?.(); transfer.destroy?.(); } catch {}
     }
     this.activeTransfers.clear();
 
-    // Close Mux and SecurePipe
     if (this.mux) {
       try { this.mux.close(reason); } catch {}
       this.mux = null;
@@ -112,18 +129,22 @@ export class HostSession {
       this.pipe = null;
     }
 
-    this.ctx.ipc.send('engine:history', {
-      ts: Date.now(),
-      event: 'ended',
-      email: this.from.email,
-      ip: this.from.ip,
-      purpose: this.purpose,
-      detail: { reason },
-    });
+    if (this.ready) {
+      this.ctx.logSession?.(this.sid, 'ended', { reason });
+      this.ctx.ipc.send('engine:history', {
+        ts: Date.now(),
+        event: 'ended',
+        email: this.from.email,
+        ip: this.from.ip,
+        purpose: this.purpose,
+        detail: { reason },
+      });
+    }
   }
 
   async run() {
     if (this.ctx.config.paused) {
+      this.ctx.logSession?.(this.sid, 'rejected', { reason: 'Host is paused' });
       this.ctx.ipc.send('engine:history', {
         ts: Date.now(),
         event: 'rejected',
@@ -135,27 +156,22 @@ export class HostSession {
       throw new Error('Host is paused and refusing new connections.');
     }
 
-    // 1. Connect to relay
-    const ws = await openRelay(this.ctx.config.serverUrl, this.ticket, WebSocket);
+    const WS = this.ctx.WebSocket || globalThis.WebSocket;
+    const ws = await openRelay(this.ctx.config.serverUrl, this.ticket, WS);
     this.pipe = new SecurePipe(ws, { role: 'host', sid: this.sid });
 
-    // 2. Perform end-to-end handshake
     await this.pipe.hostHandshake({ identityPrivate: this.ctx.identity });
 
-    // 3. Attach Mux
     const mux = new Mux(this.pipe);
     this.mux = mux;
-
     mux.on('close', (reason) => this.close(reason));
 
-    // 4. Setup Channel Handlers
     this._setupControlChannel();
     this._setupInputChannel();
     this._setupTerminalChannel();
     this._setupFileChannel();
     this._setupTunnelChannel();
 
-    // Keep alive until closed
     return new Promise((resolve) => {
       this.pipe.on('close', resolve);
     });
@@ -165,16 +181,18 @@ export class HostSession {
     this.mux.on('json:' + CH.CTRL, async (req) => {
       if (!req || !req.t) return;
 
-      // Authentication / Connection Request
       if (req.t === 'auth') {
         try {
+          if (this.ready) {
+            return this.mux.reply(CH.CTRL, req, { status: 'ready' });
+          }
           if (this.ctx.config.paused) {
+            this.ctx.logSession?.(this.sid, 'rejected', { reason: 'Host is paused' });
             return this.mux.replyError(CH.CTRL, req, 'Host is paused.');
           }
 
           let authorized = false;
 
-          // Check unattended access if configured
           if (this.ctx.config.unattended) {
             if (!req.pin) {
               return this.mux.reply(CH.CTRL, req, { status: 'need-pin', reason: 'Access password required.' });
@@ -184,13 +202,13 @@ export class HostSession {
               authorized = true;
               this.control = true;
             } else if (pinResult === 'locked') {
+              this.ctx.logSession?.(this.sid, 'rejected', { reason: 'PIN locked out' });
               return this.mux.replyError(CH.CTRL, req, 'Host locked out due to too many failed password attempts.');
             } else {
               return this.mux.reply(CH.CTRL, req, { status: 'need-pin', reason: 'Incorrect access password.' });
             }
           }
 
-          // If not unattended, prompt for on-screen approval
           if (!authorized) {
             this.mux.sendJson(CH.CTRL, { t: 'waiting' });
             const approval = await this.ctx.ipc.invoke('engine:approve', {
@@ -201,15 +219,17 @@ export class HostSession {
             });
 
             if (!approval || !approval.accept) {
+              const reason = approval?.reason || 'Host rejected connection.';
+              this.ctx.logSession?.(this.sid, 'rejected', { reason });
               this.ctx.ipc.send('engine:history', {
                 ts: Date.now(),
                 event: 'rejected',
                 email: this.from.email,
                 ip: this.from.ip,
                 purpose: this.purpose,
-                detail: { reason: approval?.reason || 'Dismissed by host user' },
+                detail: { reason },
               });
-              return this.mux.reply(CH.CTRL, req, { status: 'denied', reason: approval?.reason || 'Host rejected connection.' });
+              return this.mux.reply(CH.CTRL, req, { status: 'denied', reason });
             }
 
             authorized = true;
@@ -218,6 +238,7 @@ export class HostSession {
 
           this.ready = true;
           this.ctx.changed();
+          this.ctx.logSession?.(this.sid, 'connected', { purpose: this.purpose, control: this.control });
 
           this.ctx.ipc.send('engine:history', {
             ts: Date.now(),
@@ -228,9 +249,8 @@ export class HostSession {
             control: this.control,
           });
 
-          // Fetch display sources
           const sources = await this.ctx.ipc.invoke('engine:sources');
-          if (sources.length > 0) {
+          if (Array.isArray(sources) && sources.length > 0) {
             this.activeSourceId = sources[0].id;
             this.currentDisplayRect = sources[0].rect;
           }
@@ -246,12 +266,11 @@ export class HostSession {
             platform: process.platform,
             permissions: effectivePerms,
             control: this.control,
-            sources,
+            sources: sources || [],
           });
 
-          // If purpose includes desktop, start capture stream
-          if (this.purpose === 'desktop') {
-            this._startScreenCapture();
+          if (this.purpose === 'desktop' && effectivePerms.view) {
+            this._capturePromise = this._startScreenCapture();
           }
         } catch (e) {
           this.mux.replyError(CH.CTRL, req, e.message);
@@ -259,7 +278,11 @@ export class HostSession {
         return;
       }
 
-      // WebRTC Signaling
+      if (!this.ready) {
+        if (req.rid !== undefined) this.mux.replyError(CH.CTRL, req, 'Not authenticated.');
+        return;
+      }
+
       if (req.t === 'webrtc:offer') {
         try {
           const answer = await this._handleWebRtcOffer(req.sdp);
@@ -279,7 +302,6 @@ export class HostSession {
         return;
       }
 
-      // Display Management
       if (req.t === 'screen:sources') {
         const sources = await this.ctx.ipc.invoke('engine:sources');
         this.mux.reply(CH.CTRL, req, { sources });
@@ -287,12 +309,15 @@ export class HostSession {
       }
 
       if (req.t === 'screen:switch') {
+        if (!this.ctx.config.permissions.view) {
+          return this.mux.replyError(CH.CTRL, req, 'Screen view permission disabled.');
+        }
         const sources = await this.ctx.ipc.invoke('engine:sources');
         const found = sources.find((s) => s.id === req.sourceId || s.displayId === req.sourceId);
         if (found) {
           this.activeSourceId = found.id;
           this.currentDisplayRect = found.rect;
-          this._startScreenCapture();
+          this._capturePromise = this._startScreenCapture();
           this.mux.reply(CH.CTRL, req, { ok: true, activeSource: found });
         } else {
           this.mux.replyError(CH.CTRL, req, 'Display source not found.');
@@ -300,7 +325,6 @@ export class HostSession {
         return;
       }
 
-      // Clipboard
       if (req.t === 'clipboard:read') {
         if (!this.ctx.config.permissions.clipboard) {
           return this.mux.replyError(CH.CTRL, req, 'Clipboard permission disabled.');
@@ -319,20 +343,22 @@ export class HostSession {
         return;
       }
 
-      // System Info
       if (req.t === 'sysinfo') {
         const info = await this.ctx.ipc.invoke('engine:sysinfo', true);
         this.mux.reply(CH.CTRL, req, { info });
         return;
       }
 
-      // Power Control
       if (req.t === 'power') {
         if (!this.ctx.config.permissions.power) {
           return this.mux.replyError(CH.CTRL, req, 'Power permission disabled.');
         }
-        await this.ctx.ipc.invoke('engine:power', req.action);
-        this.mux.reply(CH.CTRL, req, { ok: true });
+        try {
+          await this.ctx.ipc.invoke('engine:power', req.action);
+          this.mux.reply(CH.CTRL, req, { ok: true });
+        } catch (err) {
+          this.mux.replyError(CH.CTRL, req, err.message);
+        }
         return;
       }
     });
@@ -341,9 +367,9 @@ export class HostSession {
   _setupInputChannel() {
     this.mux.on('json:' + CH.INPUT, (ev) => {
       if (!this.ready || !this.control || !this.ctx.config.permissions.control) return;
-      if (Array.isArray(ev)) {
+      if (Array.isArray(ev) && Array.isArray(ev[0])) {
         for (const item of ev) this.ctx.ipc.send('engine:input', item, this.currentDisplayRect);
-      } else {
+      } else if (Array.isArray(ev)) {
         this.ctx.ipc.send('engine:input', ev, this.currentDisplayRect);
       }
     });
@@ -352,99 +378,131 @@ export class HostSession {
   _setupTerminalChannel() {
     this.mux.on('json:' + CH.TERM, (req) => {
       if (!req || !req.t) return;
+      if (!this.ready) {
+        if (req.rid !== undefined) this.mux.replyError(CH.TERM, req, 'Not authenticated.');
+        return;
+      }
 
       if (!this.ctx.config.permissions.terminal) {
-        return this.mux.replyError(CH.TERM, req, 'Remote terminal access disabled on host.');
+        if (req.rid !== undefined) this.mux.replyError(CH.TERM, req, 'Remote terminal access disabled on host.');
+        return;
       }
 
       if (req.t === 'open') {
-        const streamId = req.sid || this.mux.nextStreamId();
-        const cols = req.cols || 80;
-        const rows = req.rows || 24;
+        const streamId = req.sid ?? req.id ?? this.mux.nextStreamId();
+        const cols = Math.min(500, Math.max(2, Number(req.cols) || 80));
+        const rows = Math.min(200, Math.max(2, Number(req.rows) || 24));
         const defaultShell = process.platform === 'win32'
           ? (fs.existsSync('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe') ? 'powershell.exe' : 'cmd.exe')
-          : (process.env.SHELL || '/bin/bash');
-        const shell = req.shell || defaultShell;
+          : (process.env.SHELL || (fs.existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh'));
+        const shell = req.shell ? String(req.shell) : defaultShell;
+        const cwd = os.homedir() || (process.platform === 'win32' ? 'C:\\' : '/');
 
-        try {
-          let proc;
-          if (pty) {
-            proc = pty.spawn(shell, [], {
+        const startFallback = () => {
+          const proc = cp.spawn(shell, [], { cwd, env: process.env, stdio: ['pipe', 'pipe', 'pipe'] });
+          proc._isChildFallback = true;
+          proc.resize = () => {};
+          proc.write = (d) => { if (!proc.killed && proc.stdin.writable) proc.stdin.write(d); };
+          let spawned = false;
+          proc.once('spawn', () => {
+            spawned = true;
+            this.terminals.set(streamId, proc);
+            this.mux.reply(CH.TERM, req, { ok: true, sid: streamId });
+          });
+          proc.once('error', (err) => {
+            if (!spawned) {
+              this.mux.replyError(CH.TERM, req, err.message);
+            } else {
+              this.terminals.delete(streamId);
+              if (!this.closed) this.mux.sendJson(CH.TERM, { t: 'exit', sid: streamId, code: 1 });
+            }
+          });
+          proc.stdout.on('data', (d) => {
+            if (!this.closed) this.mux.sendBin(CH.TERM, streamId, d);
+          });
+          proc.stderr.on('data', (d) => {
+            if (!this.closed) this.mux.sendBin(CH.TERM, streamId, d);
+          });
+          proc.on('close', (code) => {
+            this.terminals.delete(streamId);
+            if (spawned && !this.closed) this.mux.sendJson(CH.TERM, { t: 'exit', sid: streamId, code });
+          });
+        };
+
+        if (pty) {
+          try {
+            const proc = pty.spawn(shell, [], {
               name: 'xterm-256color',
               cols,
               rows,
-              cwd: process.env.USERPROFILE || process.env.HOME || 'C:\\',
+              cwd,
               env: process.env,
             });
-
             proc.onData((data) => {
               if (this.closed) return;
               this.mux.sendBin(CH.TERM, streamId, Buffer.from(data, 'utf8'));
             });
-
             proc.onExit(({ exitCode }) => {
               this.terminals.delete(streamId);
-              this.mux.sendJson(CH.TERM, { t: 'exit', sid: streamId, code: exitCode });
+              if (!this.closed) this.mux.sendJson(CH.TERM, { t: 'exit', sid: streamId, code: exitCode });
             });
-          } else {
-            // Fallback to standard child_process
-            const cp = require('node:child_process');
-            proc = cp.spawn(shell, [], {
-              cwd: process.env.USERPROFILE || process.env.HOME || 'C:\\',
-              env: process.env,
-              shell: true,
-            });
-            proc.stdout.on('data', (d) => this.mux.sendBin(CH.TERM, streamId, d));
-            proc.stderr.on('data', (d) => this.mux.sendBin(CH.TERM, streamId, d));
-            proc.on('close', (code) => {
-              this.terminals.delete(streamId);
-              this.mux.sendJson(CH.TERM, { t: 'exit', sid: streamId, code });
-            });
-            proc.resize = () => {};
-            proc.write = (d) => proc.stdin.write(d);
+            this.terminals.set(streamId, proc);
+            this.mux.reply(CH.TERM, req, { ok: true, sid: streamId });
+            return;
+          } catch (err) {
+            if (err && /posix_spawnp|ENOENT|spawn/i.test(err.message) && !fs.existsSync(shell) && path.isAbsolute(shell)) {
+              return this.mux.replyError(CH.TERM, req, err.message);
+            }
+            // Fall back to pipe-based child_process if pty helper fails in headless/Node environments
           }
-
-          this.terminals.set(streamId, proc);
-          this.mux.reply(CH.TERM, req, { ok: true, sid: streamId });
-        } catch (err) {
-          this.mux.replyError(CH.TERM, req, err.message);
         }
+        startFallback();
         return;
       }
 
       if (req.t === 'resize') {
-        const proc = this.terminals.get(req.sid);
+        const proc = this.terminals.get(req.sid ?? req.id);
         if (proc && proc.resize) {
-          proc.resize(req.cols || 80, req.rows || 24);
+          const cols = Math.min(500, Math.max(2, Number(req.cols) || 80));
+          const rows = Math.min(200, Math.max(2, Number(req.rows) || 24));
+          try { proc.resize(cols, rows); } catch {}
         }
         return;
       }
 
       if (req.t === 'close') {
-        const proc = this.terminals.get(req.sid);
+        const sid = req.sid ?? req.id;
+        const proc = this.terminals.get(sid);
         if (proc) {
           try { proc.kill?.(); } catch {}
-          this.terminals.delete(req.sid);
+          this.terminals.delete(sid);
         }
         return;
       }
     });
 
-    // Handle binary input typed by the user into the terminal
     this.mux.on('bin:' + CH.TERM, (streamId, data) => {
+      if (!this.ready) return;
       const proc = this.terminals.get(streamId);
-      if (proc) {
-        try { proc.write(data); } catch {}
-      }
+      if (!proc) return;
+      try {
+        if (proc._isChildFallback) proc.write(Buffer.from(data));
+        else proc.write(fromUtf8(data));
+      } catch {}
     });
   }
 
   _setupFileChannel() {
     this.mux.on('json:' + CH.FILES, async (req) => {
       if (!req || !req.t) return;
+      if (!this.ready) {
+        if (req.rid !== undefined) this.mux.replyError(CH.FILES, req, 'Not authenticated.');
+        return;
+      }
 
       if (!this.ctx.config.permissions.files) {
-        return this.mux.replyError(CH.FILES, req, 'File management permission disabled on host.');
+        if (req.rid !== undefined) this.mux.replyError(CH.FILES, req, 'File management permission disabled on host.');
+        return;
       }
 
       try {
@@ -460,7 +518,12 @@ export class HostSession {
           } else {
             drives.push('/');
           }
-          return this.mux.reply(CH.FILES, req, { drives });
+          return this.mux.reply(CH.FILES, req, {
+            drives,
+            sep: path.sep,
+            home: os.homedir(),
+            platform: process.platform,
+          });
         }
 
         if (req.t === 'list') {
@@ -474,7 +537,7 @@ export class HostSession {
               items.push({
                 name: e.name,
                 path: fullPath,
-                isDir: e.isDirectory(),
+                isDir: stat.isDirectory(),
                 size: stat.size,
                 mtime: stat.mtimeMs,
               });
@@ -508,36 +571,71 @@ export class HostSession {
         }
 
         if (req.t === 'download:start') {
-          const streamId = req.sid || this.mux.nextStreamId();
+          const streamId = req.sid ?? req.id ?? this.mux.nextStreamId();
           const stat = await fs.promises.stat(req.path);
+          if (!stat.isFile()) {
+            return this.mux.replyError(CH.FILES, req, 'Target path is not a file.');
+          }
           this.mux.reply(CH.FILES, req, { ok: true, sid: streamId, size: stat.size });
 
-          // Stream file asynchronously
           const readStream = fs.createReadStream(req.path, { highWaterMark: CHUNK_SIZE });
+          this.activeTransfers.set(streamId, readStream);
           readStream.on('data', async (chunk) => {
             if (this.closed) return readStream.destroy();
             this.mux.sendBin(CH.FILES, streamId, chunk);
-            await this.mux.drain();
+            if (this.mux.bufferedAmount > HIGH_WATER) {
+              readStream.pause();
+              await this.mux.drain();
+              if (!this.closed && !readStream.destroyed) readStream.resume();
+            }
+          });
+          readStream.on('error', (err) => {
+            this.activeTransfers.delete(streamId);
+            if (!this.closed) {
+              this.mux.sendJson(CH.FILES, { t: 'download:error', sid: streamId, error: err.message });
+            }
           });
           readStream.on('end', () => {
-            this.mux.sendJson(CH.FILES, { t: 'download:end', sid: streamId });
+            this.activeTransfers.delete(streamId);
+            if (!this.closed) {
+              this.mux.sendJson(CH.FILES, { t: 'download:end', sid: streamId });
+            }
+          });
+          readStream.on('close', () => {
+            this.activeTransfers.delete(streamId);
           });
           return;
         }
 
         if (req.t === 'upload:start') {
-          const streamId = req.sid || this.mux.nextStreamId();
+          const streamId = req.sid ?? req.id ?? this.mux.nextStreamId();
           const writeStream = fs.createWriteStream(req.path);
-          this.activeTransfers.set(streamId, writeStream);
+          const transfer = {
+            stream: writeStream,
+            error: null,
+            close: () => writeStream.destroy(),
+          };
+          writeStream.on('error', (err) => { transfer.error = err; });
+          await new Promise((resolve, reject) => {
+            writeStream.once('open', resolve);
+            writeStream.once('error', reject);
+          });
+          this.activeTransfers.set(streamId, transfer);
           return this.mux.reply(CH.FILES, req, { ok: true, sid: streamId });
         }
 
         if (req.t === 'upload:end') {
-          const stream = this.activeTransfers.get(req.sid);
-          if (stream) {
-            stream.end();
-            this.activeTransfers.delete(req.sid);
-          }
+          const streamId = req.sid ?? req.id;
+          const transfer = this.activeTransfers.get(streamId);
+          this.activeTransfers.delete(streamId);
+          if (!transfer) return this.mux.replyError(CH.FILES, req, 'No active upload transfer.');
+          if (transfer.error) return this.mux.replyError(CH.FILES, req, transfer.error.message);
+          await new Promise((resolve, reject) => {
+            if (transfer.stream.writableFinished) return resolve();
+            transfer.stream.once('finish', resolve);
+            transfer.stream.once('error', reject);
+            transfer.stream.end();
+          });
           return this.mux.reply(CH.FILES, req, { ok: true });
         }
       } catch (err) {
@@ -545,78 +643,119 @@ export class HostSession {
       }
     });
 
-    // Handle binary file upload chunks from client
     this.mux.on('bin:' + CH.FILES, (streamId, chunk) => {
-      const stream = this.activeTransfers.get(streamId);
-      if (stream) {
-        stream.write(chunk);
+      if (!this.ready) return;
+      const transfer = this.activeTransfers.get(streamId);
+      if (transfer?.stream && !transfer.error && transfer.stream.writable) {
+        transfer.stream.write(chunk);
       }
     });
   }
 
   _setupTunnelChannel() {
+    const failOpen = (req, streamId, error) => {
+      this.mux.sendJson(CH.TUNNEL, { t: 'error', id: streamId, sid: streamId, error });
+      if (req.rid !== undefined) this.mux.replyError(CH.TUNNEL, req, error);
+    };
+
     this.mux.on('json:' + CH.TUNNEL, (req) => {
       if (!req || !req.t) return;
+      const streamId = req.id ?? req.sid ?? this.mux.nextStreamId();
+
+      if (!this.ready) {
+        if (req.t === 'open') failOpen(req, streamId, 'Not authenticated.');
+        else if (req.rid !== undefined) this.mux.replyError(CH.TUNNEL, req, 'Not authenticated.');
+        return;
+      }
 
       if (!this.ctx.config.permissions.tunnels) {
-        return this.mux.replyError(CH.TUNNEL, req, 'Network tunneling disabled on host.');
+        if (req.t === 'open') failOpen(req, streamId, 'Network tunneling disabled on host.');
+        else if (req.rid !== undefined) this.mux.replyError(CH.TUNNEL, req, 'Network tunneling disabled on host.');
+        return;
       }
 
       if (req.t === 'open') {
-        const streamId = req.sid || this.mux.nextStreamId();
-        const target = String(req.target || '127.0.0.1:22');
-        const allowedTargets = this.ctx.config.tunnelTargets || [];
-
-        const isAllowed = allowedTargets.includes('*') || allowedTargets.some((t) => t.toLowerCase() === target.toLowerCase());
-        if (!isAllowed) {
-          return this.mux.replyError(CH.TUNNEL, req, `Target ${target} is not in host's allowed tunnel whitelist.`);
+        const target = String(req.target || '127.0.0.1:22').trim();
+        const match = TARGET_RE.exec(target);
+        const port = match ? Number(match[2]) : 0;
+        if (!match || port < 1 || port > 65535) {
+          return failOpen(req, streamId, `Invalid tunnel target "${target}".`);
         }
 
-        const [host, portStr] = target.split(':');
-        const port = Number(portStr);
+        const allowedTargets = this.ctx.config.tunnelTargets || [];
+        const isAllowed = allowedTargets.includes('*') || allowedTargets.some((t) => t.toLowerCase() === target.toLowerCase());
+        if (!isAllowed) {
+          return failOpen(req, streamId, `Target ${target} is not in host's allowed tunnel whitelist.`);
+        }
 
-        const socket = net.createConnection({ host: host || '127.0.0.1', port }, () => {
-          this.tunnels.set(streamId, socket);
-          this.mux.reply(CH.TUNNEL, req, { ok: true, sid: streamId });
+        const socket = net.createConnection({ host: match[1], port });
+        this.tunnels.set(streamId, socket);
+        let replied = false;
+        let hadError = false;
+
+        socket.on('connect', () => {
+          if (this.closed) return socket.destroy();
+          this.mux.sendJson(CH.TUNNEL, { t: 'opened', id: streamId, sid: streamId });
+          if (req.rid !== undefined && !replied) {
+            replied = true;
+            this.mux.reply(CH.TUNNEL, req, { ok: true, id: streamId, sid: streamId });
+          }
         });
 
         socket.on('data', async (chunk) => {
           if (this.closed) return socket.destroy();
           this.mux.sendBin(CH.TUNNEL, streamId, chunk);
-          await this.mux.drain();
+          if (this.mux.bufferedAmount > HIGH_WATER) {
+            socket.pause();
+            await this.mux.drain();
+            if (!this.closed && !socket.destroyed) socket.resume();
+          }
+        });
+
+        socket.on('error', (err) => {
+          hadError = true;
+          this.tunnels.delete(streamId);
+          if (!this.closed) {
+            this.mux.sendJson(CH.TUNNEL, { t: 'error', id: streamId, sid: streamId, error: err.message });
+            if (req.rid !== undefined && !replied) {
+              replied = true;
+              this.mux.replyError(CH.TUNNEL, req, err.message);
+            }
+          }
         });
 
         socket.on('close', () => {
           this.tunnels.delete(streamId);
-          this.mux.sendJson(CH.TUNNEL, { t: 'close', sid: streamId });
-        });
-
-        socket.on('error', (err) => {
-          this.mux.sendJson(CH.TUNNEL, { t: 'error', sid: streamId, error: err.message });
+          if (!this.closed && !hadError) {
+            this.mux.sendJson(CH.TUNNEL, { t: 'close', id: streamId, sid: streamId });
+          }
         });
         return;
       }
 
       if (req.t === 'close') {
-        const socket = this.tunnels.get(req.sid);
+        const sid = req.id ?? req.sid;
+        const socket = this.tunnels.get(sid);
         if (socket) {
           socket.destroy();
-          this.tunnels.delete(req.sid);
+          this.tunnels.delete(sid);
         }
         return;
       }
     });
 
-    // Handle binary tunnel traffic from client
     this.mux.on('bin:' + CH.TUNNEL, (streamId, chunk) => {
+      if (!this.ready) return;
       const socket = this.tunnels.get(streamId);
-      if (socket) {
+      if (socket && !socket.destroyed) {
         socket.write(chunk);
       }
     });
   }
 
   async _startScreenCapture() {
+    if (!this.ctx.config.permissions.view) return;
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return;
     try {
       if (this.stream) {
         this.stream.getTracks().forEach((t) => t.stop());
@@ -624,12 +763,10 @@ export class HostSession {
 
       const sources = await this.ctx.ipc.invoke('engine:sources');
       const targetSource = sources.find((s) => s.id === this.activeSourceId) || sources[0];
-
       if (!targetSource) return;
 
       this.currentDisplayRect = targetSource.rect;
 
-      // In Electron renderer, capture screen using getUserMedia
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
@@ -645,7 +782,6 @@ export class HostSession {
 
       this.stream = stream;
 
-      // If WebRTC peer connection exists, attach video track
       if (this.pc) {
         const videoTrack = stream.getVideoTracks()[0];
         const senders = this.pc.getSenders();
@@ -657,7 +793,6 @@ export class HostSession {
         }
       }
 
-      // Also set up fallback canvas frame capture for non-WebRTC relay streaming
       this._setupCanvasFrameFallback(stream);
     } catch (e) {
       console.warn('[screen] capture initialization failed:', e.message);
@@ -676,25 +811,35 @@ export class HostSession {
     const ctx = canvas.getContext('2d');
 
     let frameCount = 0;
-    this.frameInterval = setInterval(async () => {
-      // Only send relay frames if WebRTC is not yet in p2p mode
-      if (this.closed || (this.mux && this.mux.useDc)) return;
+    let encoding = false;
+    this.frameInterval = setInterval(() => {
+      if (this.closed || !this.ctx.config.permissions.view) return;
+      if (this.pc?.connectionState === 'connected' && this.mux?.useDc) return;
+      if (encoding || (this.mux && this.mux.bufferedAmount > 512 * 1024)) return;
       if (video.videoWidth === 0 || video.videoHeight === 0) return;
 
+      encoding = true;
       canvas.width = Math.min(video.videoWidth, 1920);
       canvas.height = Math.min(video.videoHeight, 1080);
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
       canvas.toBlob(async (blob) => {
-        if (!blob || this.closed) return;
-        const buffer = await blob.arrayBuffer();
-        frameCount++;
-        this.mux.sendBin(CH.SCREEN, frameCount, new Uint8Array(buffer));
+        try {
+          if (!blob || this.closed || !this.mux) return;
+          const buffer = await blob.arrayBuffer();
+          frameCount++;
+          this.mux.sendBin(CH.SCREEN, frameCount, new Uint8Array(buffer));
+        } finally {
+          encoding = false;
+        }
       }, 'image/jpeg', 0.65);
-    }, 100); // 10 fps fallback for relay mode
+    }, 100);
   }
 
   async _handleWebRtcOffer(offerSdp) {
+    if (this._capturePromise) {
+      await this._capturePromise.catch(() => {});
+    }
     const iceServers = await this.ctx.iceServers();
     const pc = new RTCPeerConnection({ iceServers });
     this.pc = pc;
@@ -705,12 +850,10 @@ export class HostSession {
       }
     };
 
-    // Attach data channel for high speed p2p muxing
     pc.ondatachannel = (event) => {
       this.mux.attachDataChannel(event.channel);
     };
 
-    // If media stream is active, attach video track
     if (this.stream) {
       this.stream.getTracks().forEach((track) => pc.addTrack(track, this.stream));
     }

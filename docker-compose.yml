@@ -1,0 +1,17 @@
+services:
+  orbitdesk:
+    build: .
+    container_name: orbitdesk-server
+    restart: unless-stopped
+    ports:
+      - "7443:7443"
+    environment:
+      ORBIT_HOST: "0.0.0.0"
+      ORBIT_PORT: "7443"
+      ORBIT_TRUST_PROXY: "loopback, linklocal, uniquelocal"
+      # ORBIT_PUBLIC_URL: "https://remote.example.com"
+    volumes:
+      - orbitdesk_data:/data
+
+volumes:
+  orbitdesk_data:

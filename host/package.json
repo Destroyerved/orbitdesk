@@ -8,7 +8,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "node ../scripts/bundle-server.mjs host/build/server && electron-builder --win --x64 --publish never"
+    "dist": "node ../scripts/bundle-server.mjs host/build/server --install && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
     "@lydell/node-pty": "1.2.0-beta.15",
@@ -29,7 +29,7 @@
     ],
     "asarUnpack": ["lib/input-helper.ps1", "node_modules/@lydell/**"],
     "extraResources": [{ "from": "build/server", "to": "server" }],
-    "win": { "target": ["nsis"], "icon": "assets/icon.png" },
+    "win": { "target": ["nsis"], "icon": "assets/icon.ico" },
     "nsis": {
       "oneClick": true,
       "perMachine": false,

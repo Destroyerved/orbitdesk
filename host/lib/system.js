@@ -4,7 +4,7 @@ const os = require('node:os');
 const fs = require('node:fs');
 const { run } = require('./server-runner');
 
-const POWER = {
+const POWER_WIN = {
   lock: ['rundll32.exe', ['user32.dll,LockWorkStation']],
   sleep: ['rundll32.exe', ['powrprof.dll,SetSuspendState', '0,1,0']],
   signout: ['shutdown.exe', ['/l']],
@@ -13,18 +13,46 @@ const POWER = {
   cancel: ['shutdown.exe', ['/a']],
 };
 
+const POWER_LINUX = {
+  lock: ['loginctl', ['lock-session']],
+  sleep: ['systemctl', ['suspend']],
+  signout: ['loginctl', ['terminate-user', os.userInfo().username]],
+  restart: ['systemctl', ['reboot']],
+  shutdown: ['systemctl', ['poweroff']],
+};
+
+const POWER_MAC = {
+  lock: ['pmset', ['displaysleepnow']],
+  sleep: ['pmset', ['sleepnow']],
+  restart: ['osascript', ['-e', 'tell app "System Events" to restart']],
+  shutdown: ['osascript', ['-e', 'tell app "System Events" to shut down']],
+};
+
 function power(action) {
-  const cmd = POWER[action];
-  if (!cmd) throw new Error('unknown power action');
+  const table = process.platform === 'win32'
+    ? POWER_WIN
+    : (process.platform === 'darwin' ? POWER_MAC : POWER_LINUX);
+  const cmd = table[action];
+  if (!cmd) throw new Error(`Power action "${action}" is not supported on ${process.platform}`);
   execFile(cmd[0], cmd[1], { windowsHide: true }, () => {});
 }
 
 /** OpenSSH Server status: 'missing' | 'stopped' | 'running' */
 async function sshStatus() {
-  const r = await run('powershell.exe', ['-NoProfile', '-Command', '(Get-Service sshd -ErrorAction SilentlyContinue).Status'], 15000);
-  const s = r.stdout.trim().toLowerCase();
-  if (!s) return 'missing';
-  return s === 'running' ? 'running' : 'stopped';
+  if (process.platform === 'win32') {
+    const r = await run('powershell.exe', ['-NoProfile', '-Command', '(Get-Service sshd -ErrorAction SilentlyContinue).Status'], 15000);
+    const s = r.stdout.trim().toLowerCase();
+    if (!s) return 'missing';
+    return s === 'running' ? 'running' : 'stopped';
+  }
+  if (process.platform === 'linux') {
+    const r = await run('sh', ['-c', 'systemctl is-active ssh || systemctl is-active sshd'], 5000);
+    const s = r.stdout.trim().toLowerCase();
+    if (s === 'active') return 'running';
+    if (s === 'inactive' || s === 'failed') return 'stopped';
+    return fs.existsSync('/usr/sbin/sshd') ? 'stopped' : 'missing';
+  }
+  return fs.existsSync('/usr/sbin/sshd') ? 'stopped' : 'missing';
 }
 
 /**
@@ -33,6 +61,9 @@ async function sshStatus() {
  * reachable through authenticated OrbitDesk tunnels.
  */
 function enableSsh({ localhostOnly = true } = {}) {
+  if (process.platform !== 'win32') {
+    return Promise.reject(new Error('One-click OpenSSH setup is only supported on Windows.'));
+  }
   const script = [
     "$ErrorActionPreference='Continue'",
     "if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) { Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 | Out-Null }",
@@ -70,13 +101,19 @@ function cpuPercent() {
 
 function disks() {
   const out = [];
-  if (process.platform !== 'win32') return out;
-  for (let i = 67; i <= 90; i++) {
-    const root = String.fromCharCode(i) + ':\\';
+  if (process.platform === 'win32') {
+    for (let i = 67; i <= 90; i++) {
+      const root = String.fromCharCode(i) + ':\\';
+      try {
+        if (!fs.existsSync(root)) continue;
+        const s = fs.statfsSync(root);
+        out.push({ mount: root, total: s.blocks * s.bsize, free: s.bavail * s.bsize });
+      } catch {}
+    }
+  } else {
     try {
-      if (!fs.existsSync(root)) continue;
-      const s = fs.statfsSync(root);
-      out.push({ mount: root, total: s.blocks * s.bsize, free: s.bavail * s.bsize });
+      const s = fs.statfsSync('/');
+      out.push({ mount: '/', total: s.blocks * s.bsize, free: s.bavail * s.bsize });
     } catch {}
   }
   return out;

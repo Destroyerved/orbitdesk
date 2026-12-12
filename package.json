@@ -17,7 +17,7 @@
     "server": "npm run start -w server",
     "host": "npm run start -w host",
     "client": "npm run start -w client-desktop",
-    "test": "node --test \"packages/protocol/test/*.test.js\" \"server/test/*.test.js\"",
+    "test": "node --test \"packages/protocol/test/*.test.js\" \"server/test/*.test.js\" \"host/test/*.test.js\" \"cli/test/*.test.js\"",
     "icons": "node scripts/make-icons.mjs",
     "build:host": "npm run sync && npm run dist -w host",
     "build:client": "npm run sync && npm run dist -w client-desktop",

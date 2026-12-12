@@ -1,22 +1,29 @@
-import { OrbitApi, ControlSocket, connectToDevice, CH } from './lib/protocol/index.js';
+import {
+  OrbitApi, ControlSocket, connectToDevice, HostKeyChangedError, fingerprint, CH, CHUNK_SIZE,
+} from './lib/protocol/index.js';
 import { Terminal } from './vendor/xterm.mjs';
 import { FitAddon } from './vendor/addon-fit.mjs';
 
-// Application State
+const defaultServer = window.location.protocol.startsWith('http')
+  ? window.location.origin
+  : 'http://127.0.0.1:7443';
+
 const state = {
-  serverUrl: window.location.origin.includes('http') ? window.location.origin : 'http://127.0.0.1:7443',
+  serverUrl: (localStorage.getItem('orbit_server') || defaultServer).replace(/\/$/, ''),
   token: localStorage.getItem('orbit_token'),
   user: null,
   api: null,
   control: null,
   devices: [],
   activeSession: null,
-  authMode: 'login', // 'login' | 'register'
+  authMode: 'login', // 'login' | 'register' | 'setup'
 };
 
-// UI Elements
+if (window.location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(() => {});
+}
+
 const el = {
-  // Nav
   tabDevices: document.getElementById('tabDevices'),
   tabTunnels: document.getElementById('tabTunnels'),
   tabAdmin: document.getElementById('tabAdmin'),
@@ -26,13 +33,13 @@ const el = {
   userEmailText: document.getElementById('userEmailText'),
   btnSignInModal: document.getElementById('btnSignInModal'),
   btnSignOut: document.getElementById('btnSignOut'),
-  // Views
+
   devicesView: document.getElementById('devicesView'),
   tunnelsView: document.getElementById('tunnelsView'),
   adminView: document.getElementById('adminView'),
   settingsView: document.getElementById('settingsView'),
   devicesList: document.getElementById('devicesList'),
-  // Modals
+
   authModal: document.getElementById('authModal'),
   authModalTitle: document.getElementById('authModalTitle'),
   authServerGroup: document.getElementById('authServerGroup'),
@@ -48,68 +55,112 @@ const el = {
   btnToggleAuthMode: document.getElementById('btnToggleAuthMode'),
   btnSubmitAuth: document.getElementById('btnSubmitAuth'),
   btnCloseAuthModal: document.getElementById('btnCloseAuthModal'),
-  // Pin modal
+
   pinModal: document.getElementById('pinModal'),
   pinInput: document.getElementById('pinInput'),
   pinModalReason: document.getElementById('pinModalReason'),
   btnCancelPin: document.getElementById('btnCancelPin'),
   btnSubmitPin: document.getElementById('btnSubmitPin'),
-  // Link device modal
+
+  hostKeyModal: document.getElementById('hostKeyModal'),
+  hkPinnedFp: document.getElementById('hkPinnedFp'),
+  hkPresentedFp: document.getElementById('hkPresentedFp'),
+  btnAbortHostKey: document.getElementById('btnAbortHostKey'),
+  btnTrustNewHostKey: document.getElementById('btnTrustNewHostKey'),
+
   linkDeviceModal: document.getElementById('linkDeviceModal'),
   btnAddDeviceModal: document.getElementById('btnAddDeviceModal'),
   btnGenerateLinkCode: document.getElementById('btnGenerateLinkCode'),
+  linkCodeWrapper: document.getElementById('linkCodeWrapper'),
   linkCodeDisplay: document.getElementById('linkCodeDisplay'),
+  linkCodeExpiry: document.getElementById('linkCodeExpiry'),
+  btnCopyLinkCode: document.getElementById('btnCopyLinkCode'),
   btnCloseLinkModal: document.getElementById('btnCloseLinkModal'),
   btnCloseLinkModalBtn: document.getElementById('btnCloseLinkModalBtn'),
-  // Share modal
+
   shareDeviceModal: document.getElementById('shareDeviceModal'),
+  shareModalTitle: document.getElementById('shareModalTitle'),
   shareEmailInput: document.getElementById('shareEmailInput'),
+  existingSharesList: document.getElementById('existingSharesList'),
   btnCancelShare: document.getElementById('btnCancelShare'),
   btnConfirmShare: document.getElementById('btnConfirmShare'),
   btnCloseShareModal: document.getElementById('btnCloseShareModal'),
-  // Remote Desktop
+
+  renameDeviceModal: document.getElementById('renameDeviceModal'),
+  renameDeviceInput: document.getElementById('renameDeviceInput'),
+  btnCancelRename: document.getElementById('btnCancelRename'),
+  btnConfirmRename: document.getElementById('btnConfirmRename'),
+  btnCloseRenameModal: document.getElementById('btnCloseRenameModal'),
+
   remoteDesktopView: document.getElementById('remoteDesktopView'),
   sessionDeviceName: document.getElementById('sessionDeviceName'),
   sessionTransportPill: document.getElementById('sessionTransportPill'),
+  sessionViewOnlyBadge: document.getElementById('sessionViewOnlyBadge'),
   sessionStateText: document.getElementById('sessionStateText'),
   selectDisplaySource: document.getElementById('selectDisplaySource'),
+  btnGetClipboard: document.getElementById('btnGetClipboard'),
   btnSyncClipboard: document.getElementById('btnSyncClipboard'),
+  selectPowerAction: document.getElementById('selectPowerAction'),
   btnToggleFullscreen: document.getElementById('btnToggleFullscreen'),
   btnDisconnectDesktop: document.getElementById('btnDisconnectDesktop'),
+  desktopStage: document.getElementById('desktopStage'),
   remoteVideo: document.getElementById('remoteVideo'),
   remoteCanvas: document.getElementById('remoteCanvas'),
-  // Remote Terminal
+
   remoteTerminalView: document.getElementById('remoteTerminalView'),
   termDeviceName: document.getElementById('termDeviceName'),
   selectShellType: document.getElementById('selectShellType'),
   btnDisconnectTerminal: document.getElementById('btnDisconnectTerminal'),
   terminalContainer: document.getElementById('terminalContainer'),
-  // Remote Files
+
   remoteFilesView: document.getElementById('remoteFilesView'),
   filesDeviceName: document.getElementById('filesDeviceName'),
   selectDrive: document.getElementById('selectDrive'),
   filePathInput: document.getElementById('filePathInput'),
   btnFileUp: document.getElementById('btnFileUp'),
   btnFileRefresh: document.getElementById('btnFileRefresh'),
+  btnFileMkdir: document.getElementById('btnFileMkdir'),
   btnTriggerUpload: document.getElementById('btnTriggerUpload'),
   fileUploadInput: document.getElementById('fileUploadInput'),
+  fileDropZone: document.getElementById('fileDropZone'),
   fileTableBody: document.getElementById('fileTableBody'),
   btnDisconnectFiles: document.getElementById('btnDisconnectFiles'),
-  // Admin & Settings
+
+  desktopTunnelsSection: document.getElementById('desktopTunnelsSection'),
+  tunnelDeviceSelect: document.getElementById('tunnelDeviceSelect'),
+  tunnelTargetInput: document.getElementById('tunnelTargetInput'),
+  tunnelLocalPortInput: document.getElementById('tunnelLocalPortInput'),
+  btnStartDesktopTunnel: document.getElementById('btnStartDesktopTunnel'),
+  desktopTunnelsList: document.getElementById('desktopTunnelsList'),
+
+  adminStatsGrid: document.getElementById('adminStatsGrid'),
+  adminServerName: document.getElementById('adminServerName'),
+  adminRegistrationMode: document.getElementById('adminRegistrationMode'),
+  btnSaveAdminSettings: document.getElementById('btnSaveAdminSettings'),
+  inviteRoleSelect: document.getElementById('inviteRoleSelect'),
+  inviteDaysInput: document.getElementById('inviteDaysInput'),
+  inviteNoteInput: document.getElementById('inviteNoteInput'),
   btnCreateInviteModal: document.getElementById('btnCreateInviteModal'),
+  newInviteResult: document.getElementById('newInviteResult'),
+  newInviteCodeText: document.getElementById('newInviteCodeText'),
+  btnCopyNewInvite: document.getElementById('btnCopyNewInvite'),
   adminUsersList: document.getElementById('adminUsersList'),
   adminInvitesList: document.getElementById('adminInvitesList'),
   adminAuditLogs: document.getElementById('adminAuditLogs'),
-  btnSetupTotp: document.getElementById('btnSetupTotp'),
+
+  inputProfileName: document.getElementById('inputProfileName'),
+  btnSaveProfileName: document.getElementById('btnSaveProfileName'),
   totpSection: document.getElementById('totpSection'),
   btnChangePassword: document.getElementById('btnChangePassword'),
   inputOldPassword: document.getElementById('inputOldPassword'),
   inputNewPassword: document.getElementById('inputNewPassword'),
+  mySessionsList: document.getElementById('mySessionsList'),
+  btnRevokeOtherSessions: document.getElementById('btnRevokeOtherSessions'),
+  myAuditList: document.getElementById('myAuditList'),
   btnRefreshDevices: document.getElementById('btnRefreshDevices'),
   toastContainer: document.getElementById('toastContainer'),
 };
 
-// Toast notification helper
 function showToast(msg, type = 'info') {
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
@@ -123,7 +174,6 @@ function showToast(msg, type = 'info') {
   }, 4000);
 }
 
-// Switch Top Nav View
 function switchView(viewId) {
   document.querySelectorAll('.view-container').forEach((v) => v.classList.remove('active'));
   document.querySelectorAll('.header-nav .nav-link').forEach((l) => l.classList.remove('active'));
@@ -133,6 +183,8 @@ function switchView(viewId) {
   if (targetTab) targetTab.classList.add('active');
 
   if (viewId === 'adminView') loadAdminData();
+  else if (viewId === 'settingsView') loadSettingsData();
+  else if (viewId === 'tunnelsView') renderDesktopTunnels();
 }
 
 document.querySelectorAll('.header-nav .nav-link').forEach((link) => {
@@ -142,16 +194,76 @@ document.querySelectorAll('.header-nav .nav-link').forEach((link) => {
 document.getElementById('navBrand').addEventListener('click', () => switchView('devicesView'));
 
 // -------------------------------------------------------------
+// TOFU Host Key Store
+// -------------------------------------------------------------
+const browserKeyStore = {
+  get(id) {
+    try { return JSON.parse(localStorage.getItem('orbit_known_hosts') || '{}')[id] || null; } catch { return null; }
+  },
+  set(id, key) {
+    try {
+      const map = JSON.parse(localStorage.getItem('orbit_known_hosts') || '{}');
+      map[id] = key;
+      localStorage.setItem('orbit_known_hosts', JSON.stringify(map));
+    } catch {}
+  },
+};
+
+function promptTrustNewKey(pinned, presented) {
+  return new Promise(async (resolve) => {
+    el.hkPinnedFp.textContent = await fingerprint(pinned).catch(() => pinned.slice(0, 20));
+    el.hkPresentedFp.textContent = await fingerprint(presented).catch(() => presented.slice(0, 20));
+    el.hostKeyModal.classList.add('active');
+    const cleanup = () => {
+      el.hostKeyModal.classList.remove('active');
+      el.btnAbortHostKey.onclick = null;
+      el.btnTrustNewHostKey.onclick = null;
+    };
+    el.btnAbortHostKey.onclick = () => { cleanup(); resolve(false); };
+    el.btnTrustNewHostKey.onclick = () => { cleanup(); resolve(true); };
+  });
+}
+
+async function connectDeviceWithTofu(opts) {
+  try {
+    return await connectToDevice({
+      ...opts,
+      keyStore: browserKeyStore,
+      client: { name: 'OrbitDesk Web', platform: navigator.platform || 'web', kind: window.desktop?.isDesktop ? 'desktop' : 'web' },
+    });
+  } catch (err) {
+    if (err instanceof HostKeyChangedError) {
+      const trust = await promptTrustNewKey(err.pinned, err.presented);
+      if (!trust) throw new Error('Connection aborted — host identity key changed.');
+      return connectToDevice({
+        ...opts,
+        keyStore: browserKeyStore,
+        acceptNewKey: true,
+        client: { name: 'OrbitDesk Web', platform: navigator.platform || 'web', kind: window.desktop?.isDesktop ? 'desktop' : 'web' },
+      });
+    }
+    throw err;
+  }
+}
+
+// -------------------------------------------------------------
 // Authentication & Initialization
 // -------------------------------------------------------------
 async function init() {
   el.authServerInput.value = state.serverUrl;
   state.api = new OrbitApi(state.serverUrl, state.token);
 
+  if (window.desktop?.isDesktop) {
+    el.desktopTunnelsSection.style.display = 'block';
+    window.desktop.onTunnelEvent?.((ev) => {
+      if (ev?.type === 'log') showToast(ev.message, 'info');
+      renderDesktopTunnels();
+    });
+  }
+
   try {
     const config = await state.api.get('/api/config');
-    if (config.setupRequired) {
-      state.authMode = 'register';
+    if (config.setupRequired && !state.token) {
       setAuthModalMode('setup');
       showAuthModal();
       return;
@@ -162,7 +274,7 @@ async function init() {
 
   if (state.token) {
     try {
-      const user = await state.api.get('/api/me');
+      const { user } = await state.api.get('/api/me');
       handleAuthSuccess(user, state.token);
     } catch {
       localStorage.removeItem('orbit_token');
@@ -177,6 +289,7 @@ async function init() {
 function handleAuthSuccess(user, token) {
   state.user = user;
   state.token = token;
+  localStorage.setItem('orbit_server', state.serverUrl);
   localStorage.setItem('orbit_token', token);
   state.api = new OrbitApi(state.serverUrl, token);
 
@@ -186,8 +299,11 @@ function handleAuthSuccess(user, token) {
   el.btnSignOut.style.display = 'inline-flex';
   el.btnSignInModal.style.display = 'none';
 
-  if (user.role === 'admin') el.tabAdmin.style.display = 'flex';
-  else el.tabAdmin.style.display = 'none';
+  el.tabAdmin.style.display = user.role === 'admin' ? 'flex' : 'none';
+
+  if (window.desktop?.configureTunnels) {
+    window.desktop.configureTunnels({ serverUrl: state.serverUrl, token }).catch(() => {});
+  }
 
   hideAuthModal();
   connectControlSocket();
@@ -207,8 +323,24 @@ function connectControlSocket() {
     if (dev) {
       dev.online = p.online;
       dev.info = p.info || dev.info;
+      dev.activeSessions = p.sessions;
       renderDevices();
+      populateTunnelDevices();
     }
+  });
+
+  state.control.on('devices-changed', () => {
+    loadDevices();
+  });
+
+  state.control.on('auth-failed', (err) => {
+    localStorage.removeItem('orbit_token');
+    state.token = null;
+    state.user = null;
+    window.desktop?.configureTunnels?.({ serverUrl: null, token: null }).catch(() => {});
+    showToast(err || 'Session expired. Please sign in again.', 'error');
+    setAuthModalMode('login');
+    showAuthModal();
   });
 
   state.control.on('close', () => {
@@ -236,7 +368,7 @@ function setAuthModalMode(mode) {
     el.btnToggleAuthMode.style.display = 'none';
     el.btnSubmitAuth.textContent = 'Complete Setup';
   } else if (mode === 'register') {
-    el.authModalTitle.textContent = 'Register with Invite Code';
+    el.authModalTitle.textContent = 'Register Account';
     el.authNameGroup.style.display = 'block';
     el.authInviteGroup.style.display = 'block';
     el.authTotpGroup.style.display = 'none';
@@ -255,11 +387,13 @@ function setAuthModalMode(mode) {
 
 el.btnSignInModal.addEventListener('click', showAuthModal);
 el.btnCloseAuthModal.addEventListener('click', hideAuthModal);
-el.btnSignOut.addEventListener('click', () => {
+el.btnSignOut.addEventListener('click', async () => {
+  try { await state.api?.post('/api/auth/logout', {}); } catch {}
   localStorage.removeItem('orbit_token');
   state.token = null;
   state.user = null;
   if (state.control) state.control.close();
+  await window.desktop?.configureTunnels?.({ serverUrl: null, token: null }).catch(() => {});
   window.location.reload();
 });
 
@@ -267,8 +401,8 @@ el.btnToggleAuthMode.addEventListener('click', () => {
   setAuthModalMode(state.authMode === 'login' ? 'register' : 'login');
 });
 
-el.btnSubmitAuth.addEventListener('click', async () => {
-  const server = el.authServerInput.value.trim().replace(/\/$/, '') || state.serverUrl;
+async function submitAuth() {
+  const server = (el.authServerInput.value.trim() || state.serverUrl).replace(/\/$/, '');
   const email = el.authEmailInput.value.trim();
   const password = el.authPasswordInput.value;
   const name = el.authNameInput.value.trim();
@@ -283,6 +417,7 @@ el.btnSubmitAuth.addEventListener('click', async () => {
       const res = await state.api.post('/api/auth/login', { email, password, totp });
       if (res.needTotp) {
         el.authTotpGroup.style.display = 'block';
+        el.authTotpInput.focus();
         showToast('Please enter your 2FA authentication code', 'info');
         return;
       }
@@ -296,17 +431,25 @@ el.btnSubmitAuth.addEventListener('click', async () => {
   } catch (err) {
     showToast(err.message, 'error');
   }
+}
+
+el.btnSubmitAuth.addEventListener('click', submitAuth);
+[el.authServerInput, el.authNameInput, el.authEmailInput, el.authPasswordInput, el.authTotpInput, el.authInviteInput].forEach((inp) => {
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); submitAuth(); }
+  });
 });
 
 // -------------------------------------------------------------
 // Devices Dashboard
 // -------------------------------------------------------------
 async function loadDevices() {
-  if (!state.api) return;
+  if (!state.api || !state.token) return;
   try {
-    const list = await state.api.get('/api/devices');
-    state.devices = list;
+    const { devices = [] } = await state.api.get('/api/devices');
+    state.devices = devices;
     renderDevices();
+    populateTunnelDevices();
   } catch (err) {
     showToast('Failed to load devices: ' + err.message, 'error');
   }
@@ -331,9 +474,13 @@ function renderDevices() {
     const card = document.createElement('div');
     card.className = `device-card ${isOnline ? 'online' : 'offline'}`;
 
-    const osIcon = d.platform === 'win32' || String(info.os || '').toLowerCase().includes('win') ? '🪟' : (String(info.os || '').toLowerCase().includes('mac') ? '🍎' : '🐧');
+    const osIcon = d.platform === 'win32' || String(info.os || '').toLowerCase().includes('win')
+      ? '🪟'
+      : (d.platform === 'darwin' || String(info.os || '').toLowerCase().includes('mac') ? '🍎' : '🐧');
     const cpuStr = info.cpu !== undefined ? `${info.cpu}%` : '—';
-    const ramStr = info.memTotal && info.memFree ? `${Math.round((info.memTotal - info.memFree) / (1024 * 1024 * 1024))}G` : '—';
+    const ramStr = info.memTotal && info.memFree !== undefined
+      ? `${Math.max(0, Math.round((info.memTotal - info.memFree) / (1024 * 1024 * 1024)))}G`
+      : '—';
     const uptimeStr = info.uptime ? `${Math.floor(info.uptime / 3600)}h` : '—';
 
     card.innerHTML = `
@@ -349,6 +496,8 @@ function renderDevices() {
           <span class="pulse"></span> ${isOnline ? 'Online' : 'Offline'}
         </span>
       </div>
+
+      ${!d.owner ? `<div style="font-size: 11px; color: #c084fc; margin-bottom: 10px;">Shared by ${escapeHtml(d.ownerEmail)}</div>` : ''}
 
       <div class="device-stats">
         <div class="stat-box">
@@ -371,10 +520,12 @@ function renderDevices() {
         <button class="btn btn-action" data-action="files" data-id="${d.id}" ${!isOnline ? 'disabled' : ''}>📁 Files</button>
       </div>
 
+      ${d.owner ? `
       <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; font-size: 11px;">
+        <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" data-action="rename" data-id="${d.id}">✏️ Rename</button>
         <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" data-action="share" data-id="${d.id}">🔗 Share</button>
-        ${d.role !== 'shared' ? `<button class="btn btn-danger" style="padding: 4px 8px; font-size: 11px;" data-action="delete" data-id="${d.id}">✕ Remove</button>` : ''}
-      </div>
+        <button class="btn btn-danger" style="padding: 4px 8px; font-size: 11px;" data-action="delete" data-id="${d.id}">✕ Remove</button>
+      </div>` : ''}
     `;
 
     card.querySelectorAll('[data-action]').forEach((btn) => {
@@ -396,6 +547,7 @@ function handleDeviceAction(action, deviceId) {
   else if (action === 'shell') startTerminalSession(device);
   else if (action === 'files') startFilesSession(device);
   else if (action === 'share') openShareModal(device);
+  else if (action === 'rename') openRenameModal(device);
   else if (action === 'delete') removeDevice(device);
 }
 
@@ -407,23 +559,24 @@ function promptHostPin(reason) {
     el.pinModalReason.textContent = reason || 'This computer requires an access password.';
     el.pinInput.value = '';
     el.pinModal.classList.add('active');
+    setTimeout(() => el.pinInput.focus(), 50);
 
     const cleanup = () => {
       el.pinModal.classList.remove('active');
       el.btnSubmitPin.onclick = null;
       el.btnCancelPin.onclick = null;
+      el.pinInput.onkeydown = null;
     };
 
-    el.btnSubmitPin.onclick = () => {
+    const submit = () => {
       const pin = el.pinInput.value;
       cleanup();
       resolve(pin);
     };
 
-    el.btnCancelPin.onclick = () => {
-      cleanup();
-      resolve(null);
-    };
+    el.btnSubmitPin.onclick = submit;
+    el.pinInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
+    el.btnCancelPin.onclick = () => { cleanup(); resolve(null); };
   });
 }
 
@@ -434,27 +587,49 @@ async function startDesktopSession(device) {
   showToast(`Connecting to ${device.name}…`, 'info');
   el.remoteDesktopView.classList.add('active');
   el.sessionDeviceName.textContent = device.name;
+  el.sessionTransportPill.textContent = 'Encrypted Relay';
+  el.sessionViewOnlyBadge.style.display = 'none';
+  el.selectDisplaySource.style.display = 'none';
+  el.selectPowerAction.style.display = 'none';
   el.sessionStateText.textContent = 'Connecting…';
 
   try {
-    const mux = await connectToDevice({
+    const mux = await connectDeviceWithTofu({
       server: state.serverUrl,
       control: state.control,
       deviceId: device.id,
       purpose: 'desktop',
       askPin: promptHostPin,
-      onState: (s) => (el.sessionStateText.textContent = s),
+      onState: (s) => { el.sessionStateText.textContent = s; },
     });
 
-    state.activeSession = { mux, device, type: 'desktop' };
+    const perms = mux.host?.permissions || {};
+    state.activeSession = { mux, device, type: 'desktop', perms };
     el.sessionStateText.textContent = 'Secure Pipe Active';
+
+    const updatePermsUi = (p) => {
+      state.activeSession.perms = p || {};
+      el.sessionViewOnlyBadge.style.display = p?.control ? 'none' : 'inline-flex';
+      el.selectPowerAction.style.display = p?.power ? 'inline-block' : 'none';
+    };
+    updatePermsUi(perms);
 
     mux.on('transport', (t) => {
       el.sessionTransportPill.textContent = t === 'p2p' ? 'Direct P2P' : 'Encrypted Relay';
     });
 
-    // Populate display sources
-    if (mux.host?.sources) {
+    mux.on('json:' + CH.CTRL, (m) => {
+      if (m.t === 'permissions') updatePermsUi(m.permissions);
+    });
+
+    mux.on('close', (reason) => {
+      if (state.activeSession?.mux === mux) {
+        showToast(`Session closed (${reason || 'disconnected'})`, 'info');
+        closeDesktopSession();
+      }
+    });
+
+    if (mux.host?.sources?.length) {
       el.selectDisplaySource.innerHTML = '';
       for (const s of mux.host.sources) {
         const opt = document.createElement('option');
@@ -463,15 +638,17 @@ async function startDesktopSession(device) {
         el.selectDisplaySource.appendChild(opt);
       }
       if (mux.host.sources.length > 1) el.selectDisplaySource.style.display = 'inline-block';
+      el.selectDisplaySource.onchange = async () => {
+        try {
+          await mux.request(CH.CTRL, { t: 'screen:switch', sourceId: el.selectDisplaySource.value });
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      };
     }
 
-    // Attempt WebRTC negotiation for 60fps video
     setupWebRtcViewer(mux);
-
-    // Setup fallback frame reception over CH.SCREEN
     setupCanvasViewer(mux);
-
-    // Setup input handling
     setupInputHandlers(mux);
   } catch (err) {
     showToast(err.message, 'error');
@@ -483,14 +660,14 @@ async function setupWebRtcViewer(mux) {
   try {
     const iceRes = await state.api.get('/api/ice').catch(() => ({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }));
     const pc = new RTCPeerConnection({ iceServers: iceRes.iceServers || [] });
+    if (!state.activeSession || state.activeSession.mux !== mux) { pc.close(); return; }
     state.activeSession.pc = pc;
 
-    // Create high-throughput data channel to trigger P2P upgrade in mux
     const dc = pc.createDataChannel('orbit-mux');
     mux.attachDataChannel(dc);
 
     pc.onicecandidate = (e) => {
-      if (e.candidate) mux.sendJson(CH.CTRL, { t: 'webrtc:candidate', candidate: e.candidate });
+      if (e.candidate && !mux.closed) mux.sendJson(CH.CTRL, { t: 'webrtc:candidate', candidate: e.candidate });
     };
 
     pc.ontrack = (e) => {
@@ -501,6 +678,7 @@ async function setupWebRtcViewer(mux) {
     };
 
     mux.on('json:' + CH.CTRL, async (m) => {
+      if (pc.signalingState === 'closed') return;
       if (m.t === 'webrtc:answer') {
         await pc.setRemoteDescription(new RTCSessionDescription(m.sdp));
       } else if (m.t === 'webrtc:candidate' && m.candidate) {
@@ -508,7 +686,6 @@ async function setupWebRtcViewer(mux) {
       }
     });
 
-    // Create offer with video recvonly
     pc.addTransceiver('video', { direction: 'recvonly' });
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
@@ -520,119 +697,170 @@ async function setupWebRtcViewer(mux) {
 
 function setupCanvasViewer(mux) {
   const ctx = el.remoteCanvas.getContext('2d');
-  mux.on('bin:' + CH.SCREEN, (frameId, data) => {
-    // Only display canvas if WebRTC video track isn't active
+  mux.on('bin:' + CH.SCREEN, (_frameId, data) => {
     if (el.remoteVideo.style.display === 'block' && el.remoteVideo.videoWidth > 0) return;
 
     el.remoteCanvas.style.display = 'block';
     el.remoteVideo.style.display = 'none';
 
     const blob = new Blob([data], { type: 'image/jpeg' });
+    const url = URL.createObjectURL(blob);
     const img = new Image();
-    img.src = URL.createObjectURL(blob);
     img.onload = () => {
       el.remoteCanvas.width = img.width;
       el.remoteCanvas.height = img.height;
       ctx.drawImage(img, 0, 0);
-      URL.revokeObjectURL(img.src);
+      URL.revokeObjectURL(url);
     };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
   });
 }
 
 function setupInputHandlers(mux) {
   const target = el.desktopStage;
+  let lastMoveSent = 0;
 
-  function sendEvent(ev) {
-    if (!mux || mux.closed) return;
-    mux.sendJson(CH.INPUT, [ev]);
+  function canControl() {
+    return !!state.activeSession && state.activeSession.mux === mux && !mux.closed && state.activeSession.perms?.control !== false;
   }
 
-  function getCoords(e) {
+  function sendEvent(ev) {
+    if (!canControl()) return;
+    mux.sendJson(CH.INPUT, ev);
+  }
+
+  function getCoords(clientX, clientY) {
     const activeEl = el.remoteVideo.style.display === 'block' ? el.remoteVideo : el.remoteCanvas;
     const r = activeEl.getBoundingClientRect();
-    const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-    const y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+    if (!r.width || !r.height) return { x: 0.5, y: 0.5 };
+    const x = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+    const y = Math.max(0, Math.min(1, (clientY - r.top) / r.height));
     return { x, y };
   }
 
   target.onmousemove = (e) => {
-    const { x, y } = getCoords(e);
-    sendEvent({ type: 'mousemove', x, y });
+    const now = performance.now();
+    if (now - lastMoveSent < 16) return;
+    lastMoveSent = now;
+    const { x, y } = getCoords(e.clientX, e.clientY);
+    sendEvent(['m', x, y]);
   };
 
   target.onmousedown = (e) => {
-    const { x, y } = getCoords(e);
-    const btn = e.button === 2 ? 'right' : (e.button === 1 ? 'middle' : 'left');
-    sendEvent({ type: 'mousedown', button: btn, x, y });
+    if (e.button < 0 || e.button > 4) return;
+    const { x, y } = getCoords(e.clientX, e.clientY);
+    sendEvent([['m', x, y], ['d', e.button]]);
   };
 
   target.onmouseup = (e) => {
-    const { x, y } = getCoords(e);
-    const btn = e.button === 2 ? 'right' : (e.button === 1 ? 'middle' : 'left');
-    sendEvent({ type: 'mouseup', button: btn, x, y });
+    if (e.button < 0 || e.button > 4) return;
+    const { x, y } = getCoords(e.clientX, e.clientY);
+    sendEvent([['m', x, y], ['u', e.button]]);
   };
 
   target.oncontextmenu = (e) => e.preventDefault();
 
   target.onwheel = (e) => {
     e.preventDefault();
-    const { x, y } = getCoords(e);
-    sendEvent({ type: 'wheel', deltaX: e.deltaX, deltaY: e.deltaY, x, y });
+    sendEvent(['w', Math.round(-e.deltaY * 1.2), Math.round(e.deltaX * 1.2)]);
   };
 
-  // Keyboard
-  window.addEventListener('keydown', (e) => {
-    if (!state.activeSession || state.activeSession.type !== 'desktop') return;
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-    e.preventDefault();
-    sendEvent({ type: 'keydown', key: e.key, code: e.code });
-  });
+  target.ontouchstart = (e) => {
+    if (!e.touches.length) return;
+    const t = e.touches[0];
+    const { x, y } = getCoords(t.clientX, t.clientY);
+    sendEvent([['m', x, y], ['d', 0]]);
+  };
 
-  window.addEventListener('keyup', (e) => {
-    if (!state.activeSession || state.activeSession.type !== 'desktop') return;
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  target.ontouchmove = (e) => {
+    if (!e.touches.length) return;
     e.preventDefault();
-    sendEvent({ type: 'keyup', key: e.key, code: e.code });
-  });
+    const now = performance.now();
+    if (now - lastMoveSent < 16) return;
+    lastMoveSent = now;
+    const t = e.touches[0];
+    const { x, y } = getCoords(t.clientX, t.clientY);
+    sendEvent(['m', x, y]);
+  };
 
-  // Virtual Keyboard Bar
+  target.ontouchend = (e) => {
+    const t = e.changedTouches[0];
+    if (t) {
+      const { x, y } = getCoords(t.clientX, t.clientY);
+      sendEvent([['m', x, y], ['u', 0]]);
+    } else {
+      sendEvent(['u', 0]);
+    }
+  };
+
+  const onKeyDown = (e) => {
+    if (!canControl() || state.activeSession.type !== 'desktop') return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+    e.preventDefault();
+    if (e.code) sendEvent(['kd', e.code]);
+  };
+
+  const onKeyUp = (e) => {
+    if (!canControl() || state.activeSession.type !== 'desktop') return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+    e.preventDefault();
+    if (e.code) sendEvent(['ku', e.code]);
+  };
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  if (state.activeSession) {
+    state.activeSession.cleanupInput = () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      target.onmousemove = null;
+      target.onmousedown = null;
+      target.onmouseup = null;
+      target.oncontextmenu = null;
+      target.onwheel = null;
+      target.ontouchstart = null;
+      target.ontouchmove = null;
+      target.ontouchend = null;
+      el.selectDisplaySource.onchange = null;
+    };
+  }
+
   document.querySelectorAll('.vk-key').forEach((btn) => {
     btn.onclick = () => {
       const vk = btn.getAttribute('data-vk');
       if (vk === 'cad') {
-        sendEvent({ type: 'shortcut', name: 'ctrl-alt-del' });
+        sendEvent(['combo', ['ControlLeft', 'AltLeft', 'Delete']]);
       } else if (vk === 'win') {
-        sendEvent({ type: 'keydown', key: 'Meta', code: 'MetaLeft' });
-        setTimeout(() => sendEvent({ type: 'keyup', key: 'Meta', code: 'MetaLeft' }), 50);
+        sendEvent(['combo', ['MetaLeft']]);
       } else if (vk === 'alttab') {
-        sendEvent({ type: 'shortcut', name: 'alt-tab' });
+        sendEvent(['combo', ['AltLeft', 'Tab']]);
       } else {
         const keyMap = {
-          esc: { key: 'Escape', code: 'Escape' },
-          tab: { key: 'Tab', code: 'Tab' },
-          enter: { key: 'Enter', code: 'Enter' },
-          backspace: { key: 'Backspace', code: 'Backspace' },
-          up: { key: 'ArrowUp', code: 'ArrowUp' },
-          down: { key: 'ArrowDown', code: 'ArrowDown' },
-          left: { key: 'ArrowLeft', code: 'ArrowLeft' },
-          right: { key: 'ArrowRight', code: 'ArrowRight' },
+          esc: 'Escape',
+          tab: 'Tab',
+          enter: 'Enter',
+          backspace: 'Backspace',
+          up: 'ArrowUp',
+          down: 'ArrowDown',
+          left: 'ArrowLeft',
+          right: 'ArrowRight',
         };
-        const k = keyMap[vk];
-        if (k) {
-          sendEvent({ type: 'keydown', ...k });
-          setTimeout(() => sendEvent({ type: 'keyup', ...k }), 50);
-        }
+        const code = keyMap[vk];
+        if (code) sendEvent([['kd', code], ['ku', code]]);
       }
     };
   });
 }
 
 function closeDesktopSession() {
-  if (state.activeSession?.mux) state.activeSession.mux.close();
-  if (state.activeSession?.pc) state.activeSession.pc.close();
+  const s = state.activeSession;
+  state.activeSession = null;
+  s?.cleanupInput?.();
+  if (s?.mux) s.mux.close();
+  if (s?.pc) s.pc.close();
   el.remoteVideo.srcObject = null;
   el.remoteDesktopView.classList.remove('active');
-  state.activeSession = null;
 }
 
 el.btnDisconnectDesktop.addEventListener('click', closeDesktopSession);
@@ -646,10 +874,41 @@ el.btnSyncClipboard.addEventListener('click', async () => {
   if (!state.activeSession?.mux) return;
   try {
     const text = await navigator.clipboard.readText();
-    state.activeSession.mux.sendJson(CH.CTRL, { t: 'clipboard:write', text });
-    showToast('Clipboard synchronized to remote PC', 'success');
-  } catch {
-    showToast('Clipboard access denied by browser', 'error');
+    await state.activeSession.mux.request(CH.CTRL, { t: 'clipboard:write', text });
+    showToast('Local clipboard sent to remote PC', 'success');
+  } catch (err) {
+    showToast(err.message || 'Clipboard access denied by browser', 'error');
+  }
+});
+
+el.btnGetClipboard.addEventListener('click', async () => {
+  if (!state.activeSession?.mux) return;
+  try {
+    const res = await state.activeSession.mux.request(CH.CTRL, { t: 'clipboard:read' });
+    const text = res.text || '';
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Remote clipboard copied to local clipboard', 'success');
+    } catch {
+      showToast(text ? `Remote clipboard: ${text.slice(0, 80)}` : 'Remote clipboard is empty', 'info');
+    }
+  } catch (err) {
+    showToast(err.message || 'Failed to read remote clipboard', 'error');
+  }
+});
+
+el.selectPowerAction.addEventListener('change', async (e) => {
+  const action = e.target.value;
+  e.target.value = '';
+  if (!action || !state.activeSession?.mux) return;
+  if ((action === 'restart' || action === 'shutdown') && !confirm(`Are you sure you want to ${action} this computer?`)) {
+    return;
+  }
+  try {
+    await state.activeSession.mux.request(CH.CTRL, { t: 'power', action });
+    showToast(`Power command "${action}" sent.`, 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
   }
 });
 
@@ -663,15 +922,13 @@ async function startTerminalSession(device) {
   el.terminalContainer.innerHTML = '';
 
   try {
-    const mux = await connectToDevice({
+    const mux = await connectDeviceWithTofu({
       server: state.serverUrl,
       control: state.control,
       deviceId: device.id,
       purpose: 'shell',
       askPin: promptHostPin,
     });
-
-    state.activeSession = { mux, device, type: 'shell' };
 
     const term = new Terminal({
       cursorBlink: true,
@@ -684,24 +941,67 @@ async function startTerminalSession(device) {
     term.open(el.terminalContainer);
     fit.fit();
 
-    const shell = el.selectShellType.value;
-    const streamId = 1;
+    const isWin = mux.host?.platform === 'win32';
+    el.selectShellType.innerHTML = isWin
+      ? '<option value="powershell.exe">PowerShell</option><option value="cmd.exe">Command Prompt</option><option value="bash">Bash / WSL</option>'
+      : '<option value="">Default Shell</option><option value="/bin/bash">Bash</option><option value="/bin/sh">POSIX sh</option><option value="/bin/zsh">Zsh</option>';
 
-    // Open PTY stream
-    await mux.request(CH.TERM, { t: 'open', sid: streamId, cols: term.cols, rows: term.rows, shell });
+    let streamId = mux.nextStreamId();
+    state.activeSession = { mux, device, type: 'shell', term, get streamId() { return streamId; } };
+
+    const openShellStream = async (shellVal) => {
+      streamId = mux.nextStreamId();
+      await mux.request(CH.TERM, { t: 'open', sid: streamId, cols: term.cols, rows: term.rows, shell: shellVal || undefined });
+    };
+
+    await openShellStream(el.selectShellType.value);
+
+    el.selectShellType.onchange = async () => {
+      try {
+        mux.sendJson(CH.TERM, { t: 'close', sid: streamId });
+        term.clear();
+        await openShellStream(el.selectShellType.value);
+        term.focus();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
 
     term.onData((data) => {
-      mux.sendBin(CH.TERM, streamId, new TextEncoder().encode(data));
+      if (!mux.closed) mux.sendBin(CH.TERM, streamId, new TextEncoder().encode(data));
     });
 
     mux.on('bin:' + CH.TERM, (sid, chunk) => {
-      term.write(new TextDecoder().decode(chunk));
+      if (sid === streamId) term.write(chunk);
     });
 
-    window.onresize = () => {
+    mux.on('json:' + CH.TERM, (m) => {
+      if (m.t === 'exit' && m.sid === streamId) {
+        term.writeln(`\r\n[Process exited with code ${m.code ?? 0}]`);
+      }
+    });
+
+    mux.on('close', (reason) => {
+      if (state.activeSession?.mux === mux) {
+        showToast(`Terminal closed (${reason || 'disconnected'})`, 'info');
+        closeTerminalSession();
+      }
+    });
+
+    const onResize = () => {
       fit.fit();
-      mux.sendJson(CH.TERM, { t: 'resize', sid: streamId, cols: term.cols, rows: term.rows });
+      if (!mux.closed) {
+        mux.sendJson(CH.TERM, { t: 'resize', sid: streamId, cols: term.cols, rows: term.rows });
+      }
     };
+    window.addEventListener('resize', onResize);
+    state.activeSession.cleanupTerm = () => {
+      window.removeEventListener('resize', onResize);
+      el.selectShellType.onchange = null;
+      if (!mux.closed) mux.sendJson(CH.TERM, { t: 'close', sid: streamId });
+      term.dispose();
+    };
+    term.focus();
   } catch (err) {
     showToast(err.message, 'error');
     closeTerminalSession();
@@ -709,9 +1009,11 @@ async function startTerminalSession(device) {
 }
 
 function closeTerminalSession() {
-  if (state.activeSession?.mux) state.activeSession.mux.close();
-  el.remoteTerminalView.classList.remove('active');
+  const s = state.activeSession;
   state.activeSession = null;
+  s?.cleanupTerm?.();
+  if (s?.mux) s.mux.close();
+  el.remoteTerminalView.classList.remove('active');
 }
 
 el.btnDisconnectTerminal.addEventListener('click', closeTerminalSession);
@@ -719,7 +1021,28 @@ el.btnDisconnectTerminal.addEventListener('click', closeTerminalSession);
 // -------------------------------------------------------------
 // Remote File Manager Session
 // -------------------------------------------------------------
-let currentRemotePath = 'C:\\';
+let currentRemotePath = '/';
+let remotePathSep = '/';
+
+function joinRemotePath(base, name) {
+  if (!base || base === remotePathSep) return remotePathSep === '\\' ? `\\${name}` : `/${name}`;
+  const clean = base.endsWith(remotePathSep) ? base.slice(0, -1) : base;
+  return `${clean}${remotePathSep}${name}`;
+}
+
+function parentRemotePath(p) {
+  if (remotePathSep === '\\') {
+    if (/^[A-Za-z]:\\?$/.test(p)) return p.slice(0, 2) + '\\';
+    const parts = p.replace(/\\+$/, '').split('\\');
+    if (parts.length <= 1) return parts[0] + '\\';
+    parts.pop();
+    return parts.length === 1 ? parts[0] + '\\' : parts.join('\\');
+  }
+  const clean = p.replace(/\/+$/, '');
+  if (!clean || clean === '/') return '/';
+  const idx = clean.lastIndexOf('/');
+  return idx <= 0 ? '/' : clean.slice(0, idx);
+}
 
 async function startFilesSession(device) {
   showToast(`Connecting to file system on ${device.name}…`, 'info');
@@ -727,7 +1050,7 @@ async function startFilesSession(device) {
   el.filesDeviceName.textContent = `${device.name} — Files`;
 
   try {
-    const mux = await connectToDevice({
+    const mux = await connectDeviceWithTofu({
       server: state.serverUrl,
       control: state.control,
       deviceId: device.id,
@@ -736,19 +1059,27 @@ async function startFilesSession(device) {
     });
 
     state.activeSession = { mux, device, type: 'files' };
+    mux.on('close', (reason) => {
+      if (state.activeSession?.mux === mux) {
+        showToast(`File session closed (${reason || 'disconnected'})`, 'info');
+        closeFilesSession();
+      }
+    });
 
-    // Query drives
-    const driveRes = await mux.request(CH.FILES, { t: 'drives' }).catch(() => ({ drives: ['C:\\'] }));
+    const driveRes = await mux.request(CH.FILES, { t: 'drives' }).catch(() => ({ drives: ['/'], sep: '/' }));
+    remotePathSep = driveRes.sep || (mux.host?.platform === 'win32' ? '\\' : '/');
+
     el.selectDrive.innerHTML = '';
-    for (const d of driveRes.drives || ['C:\\']) {
+    const drives = driveRes.drives?.length ? driveRes.drives : [remotePathSep];
+    for (const d of drives) {
       const opt = document.createElement('option');
       opt.value = d;
       opt.textContent = d;
       el.selectDrive.appendChild(opt);
     }
 
-    currentRemotePath = driveRes.drives?.[0] || 'C:\\';
-    loadRemoteDirectory(currentRemotePath);
+    currentRemotePath = driveRes.home || drives[0] || remotePathSep;
+    await loadRemoteDirectory(currentRemotePath);
   } catch (err) {
     showToast(err.message, 'error');
     closeFilesSession();
@@ -762,6 +1093,8 @@ async function loadRemoteDirectory(dirPath) {
 
   try {
     const res = await state.activeSession.mux.request(CH.FILES, { t: 'list', path: dirPath });
+    currentRemotePath = res.path || dirPath;
+    el.filePathInput.value = currentRemotePath;
     el.fileTableBody.innerHTML = '';
 
     if (!res.items || !res.items.length) {
@@ -769,7 +1102,6 @@ async function loadRemoteDirectory(dirPath) {
       return;
     }
 
-    // Sort folders first, then files
     const sorted = [...res.items].sort((a, b) => (b.isDir ? 1 : 0) - (a.isDir ? 1 : 0) || a.name.localeCompare(b.name));
 
     for (const item of sorted) {
@@ -786,8 +1118,9 @@ async function loadRemoteDirectory(dirPath) {
         <td>${item.isDir ? 'Folder' : 'File'}</td>
         <td style="font-family: var(--font-mono);">${sizeStr}</td>
         <td>${dateStr}</td>
-        <td style="text-align: right;">
+        <td style="text-align: right; white-space: nowrap;">
           ${!item.isDir ? `<button class="btn btn-secondary" style="padding: 3px 8px; font-size: 11px;" data-file-action="download" data-path="${escapeHtml(item.path)}" data-name="${escapeHtml(item.name)}">⬇</button>` : ''}
+          <button class="btn btn-secondary" style="padding: 3px 8px; font-size: 11px;" data-file-action="rename" data-path="${escapeHtml(item.path)}" data-name="${escapeHtml(item.name)}">✏️</button>
           <button class="btn btn-danger" style="padding: 3px 8px; font-size: 11px;" data-file-action="delete" data-path="${escapeHtml(item.path)}">✕</button>
         </td>
       `;
@@ -801,16 +1134,32 @@ async function loadRemoteDirectory(dirPath) {
       };
 
       tr.querySelectorAll('[data-file-action]').forEach((b) => {
-        b.onclick = (e) => {
+        b.onclick = async (e) => {
           e.stopPropagation();
           const action = b.getAttribute('data-file-action');
           const p = b.getAttribute('data-path');
+          const n = b.getAttribute('data-name');
           if (action === 'delete') {
             if (confirm(`Delete ${p}?`)) {
-              state.activeSession.mux.request(CH.FILES, { t: 'delete', path: p, trash: true }).then(() => loadRemoteDirectory(currentRemotePath));
+              try {
+                await state.activeSession.mux.request(CH.FILES, { t: 'delete', path: p, trash: true });
+                loadRemoteDirectory(currentRemotePath);
+              } catch (err) {
+                showToast(err.message, 'error');
+              }
+            }
+          } else if (action === 'rename') {
+            const nextName = prompt('Rename to:', n);
+            if (nextName && nextName !== n) {
+              try {
+                await state.activeSession.mux.request(CH.FILES, { t: 'rename', from: p, to: joinRemotePath(currentRemotePath, nextName) });
+                loadRemoteDirectory(currentRemotePath);
+              } catch (err) {
+                showToast(err.message, 'error');
+              }
             }
           } else if (action === 'download') {
-            downloadRemoteFile(p, b.getAttribute('data-name'));
+            downloadRemoteFile(p, n);
           }
         };
       });
@@ -818,48 +1167,104 @@ async function loadRemoteDirectory(dirPath) {
       el.fileTableBody.appendChild(tr);
     }
   } catch (err) {
+    el.fileTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center; color: #fca5a5;">Could not read directory</td></tr>';
     showToast('Failed to read directory: ' + err.message, 'error');
   }
 }
 
 async function downloadRemoteFile(remotePath, fileName) {
+  const mux = state.activeSession?.mux;
+  if (!mux) return;
   showToast(`Starting download: ${fileName}…`, 'info');
-  const mux = state.activeSession.mux;
   const sid = mux.nextStreamId();
   const chunks = [];
+
+  const cleanup = () => {
+    mux.off('bin:' + CH.FILES, onBin);
+    mux.off('json:' + CH.FILES, onJson);
+    mux.off('close', onClose);
+  };
 
   const onBin = (id, chunk) => {
     if (id === sid) chunks.push(chunk);
   };
-  mux.on('bin:' + CH.FILES, onBin);
-
   const onJson = (m) => {
-    if (m.t === 'download:end' && m.sid === sid) {
-      mux.off('bin:' + CH.FILES, onBin);
-      mux.off('json:' + CH.FILES, onJson);
-      const blob = new Blob(chunks);
+    if (m.sid !== sid) return;
+    if (m.t === 'download:end') {
+      cleanup();
+      const url = URL.createObjectURL(new Blob(chunks));
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = fileName;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
       showToast(`Downloaded ${fileName}!`, 'success');
+    } else if (m.t === 'download:error') {
+      cleanup();
+      showToast(m.error || 'Download failed', 'error');
     }
   };
-  mux.on('json:' + CH.FILES, onJson);
+  const onClose = () => cleanup();
 
-  await mux.request(CH.FILES, { t: 'download:start', sid, path: remotePath });
+  mux.on('bin:' + CH.FILES, onBin);
+  mux.on('json:' + CH.FILES, onJson);
+  mux.on('close', onClose);
+
+  try {
+    await mux.request(CH.FILES, { t: 'download:start', sid, path: remotePath });
+  } catch (err) {
+    cleanup();
+    showToast('Download failed: ' + err.message, 'error');
+  }
+}
+
+async function uploadLocalFile(file) {
+  const mux = state.activeSession?.mux;
+  if (!file || !mux) return;
+  showToast(`Uploading ${file.name}…`, 'info');
+  const sid = mux.nextStreamId();
+  const destPath = joinRemotePath(currentRemotePath, file.name);
+  try {
+    await mux.request(CH.FILES, { t: 'upload:start', sid, path: destPath });
+    const buffer = await file.arrayBuffer();
+    for (let i = 0; i < buffer.byteLength; i += CHUNK_SIZE) {
+      if (mux.closed) throw new Error('Connection closed during upload');
+      const slice = buffer.slice(i, i + CHUNK_SIZE);
+      mux.sendBin(CH.FILES, sid, new Uint8Array(slice));
+      await mux.drain();
+    }
+    await mux.request(CH.FILES, { t: 'upload:end', sid });
+    showToast(`Uploaded ${file.name}!`, 'success');
+  } catch (err) {
+    showToast(`Upload failed (${file.name}): ${err.message}`, 'error');
+  }
 }
 
 el.btnFileUp.addEventListener('click', () => {
-  const parts = currentRemotePath.replace(/\\$/, '').split(/[\\/]/);
-  if (parts.length > 1) {
-    parts.pop();
-    currentRemotePath = parts.join('\\') + '\\';
+  currentRemotePath = parentRemotePath(currentRemotePath);
+  loadRemoteDirectory(currentRemotePath);
+});
+
+el.btnFileRefresh.addEventListener('click', () => loadRemoteDirectory(currentRemotePath));
+
+el.filePathInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    currentRemotePath = el.filePathInput.value.trim() || currentRemotePath;
     loadRemoteDirectory(currentRemotePath);
   }
 });
 
-el.btnFileRefresh.addEventListener('click', () => loadRemoteDirectory(currentRemotePath));
+el.btnFileMkdir.addEventListener('click', async () => {
+  const name = prompt('New folder name:');
+  if (!name || !state.activeSession?.mux) return;
+  try {
+    await state.activeSession.mux.request(CH.FILES, { t: 'mkdir', path: joinRemotePath(currentRemotePath, name) });
+    loadRemoteDirectory(currentRemotePath);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
 
 el.selectDrive.addEventListener('change', (e) => {
   currentRemotePath = e.target.value;
@@ -869,43 +1274,104 @@ el.selectDrive.addEventListener('change', (e) => {
 el.btnTriggerUpload.addEventListener('click', () => el.fileUploadInput.click());
 
 el.fileUploadInput.addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  if (!file || !state.activeSession?.mux) return;
-  showToast(`Uploading ${file.name}…`, 'info');
+  const files = [...(e.target.files || [])];
+  e.target.value = '';
+  for (const file of files) await uploadLocalFile(file);
+  if (files.length) loadRemoteDirectory(currentRemotePath);
+});
 
-  const mux = state.activeSession.mux;
-  const sid = mux.nextStreamId();
-  const destPath = currentRemotePath.replace(/[\\/]$/, '') + '\\' + file.name;
-
-  await mux.request(CH.FILES, { t: 'upload:start', sid, path: destPath });
-
-  const buffer = await file.arrayBuffer();
-  const CHUNK = 64 * 1024;
-  for (let i = 0; i < buffer.byteLength; i += CHUNK) {
-    const slice = buffer.slice(i, i + CHUNK);
-    mux.sendBin(CH.FILES, sid, new Uint8Array(slice));
-    await mux.drain();
-  }
-
-  await mux.request(CH.FILES, { t: 'upload:end', sid });
-  showToast(`Uploaded ${file.name} successfully!`, 'success');
-  loadRemoteDirectory(currentRemotePath);
+el.fileDropZone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  el.fileDropZone.classList.add('drag-over');
+});
+el.fileDropZone.addEventListener('dragleave', () => {
+  el.fileDropZone.classList.remove('drag-over');
+});
+el.fileDropZone.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  el.fileDropZone.classList.remove('drag-over');
+  const files = [...(e.dataTransfer?.files || [])];
+  for (const file of files) await uploadLocalFile(file);
+  if (files.length) loadRemoteDirectory(currentRemotePath);
 });
 
 function closeFilesSession() {
-  if (state.activeSession?.mux) state.activeSession.mux.close();
-  el.remoteFilesView.classList.remove('active');
+  const s = state.activeSession;
   state.activeSession = null;
+  if (s?.mux) s.mux.close();
+  el.remoteFilesView.classList.remove('active');
 }
 
 el.btnDisconnectFiles.addEventListener('click', closeFilesSession);
 
 // -------------------------------------------------------------
-// Link Device & Share Device Modals
+// Desktop Native Tunnels (Electron Client)
+// -------------------------------------------------------------
+function populateTunnelDevices() {
+  if (!el.tunnelDeviceSelect) return;
+  const prev = el.tunnelDeviceSelect.value;
+  el.tunnelDeviceSelect.innerHTML = '';
+  for (const d of state.devices) {
+    const opt = document.createElement('option');
+    opt.value = d.id;
+    opt.textContent = `${d.name}${d.online ? '' : ' (offline)'}`;
+    opt.disabled = !d.online;
+    el.tunnelDeviceSelect.appendChild(opt);
+  }
+  if (prev) el.tunnelDeviceSelect.value = prev;
+}
+
+async function renderDesktopTunnels() {
+  if (!window.desktop?.isDesktop) return;
+  populateTunnelDevices();
+  try {
+    const list = await window.desktop.listTunnels();
+    if (!list.length) {
+      el.desktopTunnelsList.innerHTML = 'No active local tunnels.';
+      return;
+    }
+    el.desktopTunnelsList.innerHTML = '';
+    for (const t of list) {
+      const row = document.createElement('div');
+      row.className = 'row-item';
+      row.innerHTML = `
+        <div>
+          <strong style="color:#fff;">127.0.0.1:${t.localPort}</strong>
+          <span style="color:var(--text-muted);"> → ${escapeHtml(t.deviceName)} (${escapeHtml(t.target)})</span>
+        </div>
+        <button class="btn btn-danger" style="padding: 4px 10px; font-size: 11px;">Stop</button>
+      `;
+      row.querySelector('button').onclick = async () => {
+        await window.desktop.stopTunnel(t.id);
+        renderDesktopTunnels();
+      };
+      el.desktopTunnelsList.appendChild(row);
+    }
+  } catch {}
+}
+
+el.btnStartDesktopTunnel?.addEventListener('click', async () => {
+  if (!window.desktop?.startTunnel) return;
+  const deviceId = el.tunnelDeviceSelect.value;
+  const dev = state.devices.find((d) => d.id === deviceId);
+  if (!dev) return showToast('Select an online device first.', 'error');
+  const target = el.tunnelTargetInput.value.trim() || '127.0.0.1:22';
+  const localPort = Number(el.tunnelLocalPortInput.value) || 0;
+  try {
+    const res = await window.desktop.startTunnel({ deviceId, deviceName: dev.name, target, localPort });
+    showToast(`Tunnel listening on 127.0.0.1:${res.localPort}`, 'success');
+    renderDesktopTunnels();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
+// -------------------------------------------------------------
+// Link Device, Share Device, & Rename Modals
 // -------------------------------------------------------------
 el.btnAddDeviceModal.addEventListener('click', () => {
   el.linkDeviceModal.classList.add('active');
-  el.linkCodeDisplay.style.display = 'none';
+  el.linkCodeWrapper.style.display = 'none';
 });
 
 el.btnCloseLinkModal.addEventListener('click', () => el.linkDeviceModal.classList.remove('active'));
@@ -913,19 +1379,60 @@ el.btnCloseLinkModalBtn.addEventListener('click', () => el.linkDeviceModal.class
 
 el.btnGenerateLinkCode.addEventListener('click', async () => {
   try {
-    const res = await state.api.post('/api/devices/link-code');
+    const res = await state.api.post('/api/devices/enroll-code', {});
     el.linkCodeDisplay.textContent = res.code;
-    el.linkCodeDisplay.style.display = 'block';
+    el.linkCodeExpiry.textContent = `Expires at ${new Date(res.expires).toLocaleTimeString()}`;
+    el.linkCodeWrapper.style.display = 'block';
   } catch (err) {
     showToast(err.message, 'error');
   }
 });
 
-let sharingDeviceId = null;
+el.btnCopyLinkCode.addEventListener('click', async () => {
+  const code = el.linkCodeDisplay.textContent;
+  await navigator.clipboard?.writeText(code).catch(() => {});
+  showToast('Link code copied!', 'success');
+});
+
+let sharingDevice = null;
+async function loadDeviceShares(deviceId) {
+  el.existingSharesList.innerHTML = 'Loading…';
+  try {
+    const { shares = [] } = await state.api.get(`/api/devices/${deviceId}/shares`);
+    if (!shares.length) {
+      el.existingSharesList.innerHTML = 'Not shared with anyone yet.';
+      return;
+    }
+    el.existingSharesList.innerHTML = '';
+    for (const s of shares) {
+      const row = document.createElement('div');
+      row.className = 'row-item';
+      row.innerHTML = `
+        <span>${escapeHtml(s.name || s.email)} <small style="color:var(--text-dim);">(${escapeHtml(s.email)})</small></span>
+        <button class="btn btn-danger" style="padding: 3px 8px; font-size: 11px;">Revoke</button>
+      `;
+      row.querySelector('button').onclick = async () => {
+        try {
+          await state.api.del(`/api/devices/${deviceId}/shares/${s.id}`);
+          showToast(`Removed share for ${s.email}`, 'success');
+          loadDeviceShares(deviceId);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      };
+      el.existingSharesList.appendChild(row);
+    }
+  } catch (err) {
+    el.existingSharesList.innerHTML = escapeHtml(err.message);
+  }
+}
+
 function openShareModal(device) {
-  sharingDeviceId = device.id;
+  sharingDevice = device;
+  el.shareModalTitle.textContent = `Share "${device.name}"`;
   el.shareEmailInput.value = '';
   el.shareDeviceModal.classList.add('active');
+  loadDeviceShares(device.id);
 }
 
 el.btnCloseShareModal.addEventListener('click', () => el.shareDeviceModal.classList.remove('active'));
@@ -933,11 +1440,34 @@ el.btnCancelShare.addEventListener('click', () => el.shareDeviceModal.classList.
 
 el.btnConfirmShare.addEventListener('click', async () => {
   const email = el.shareEmailInput.value.trim();
-  if (!email || !sharingDeviceId) return;
+  if (!email || !sharingDevice) return;
   try {
-    await state.api.post(`/api/devices/${sharingDeviceId}/shares`, { email });
+    await state.api.post(`/api/devices/${sharingDevice.id}/shares`, { email });
     showToast(`Access shared with ${email}!`, 'success');
-    el.shareDeviceModal.classList.remove('active');
+    el.shareEmailInput.value = '';
+    loadDeviceShares(sharingDevice.id);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
+let renamingDevice = null;
+function openRenameModal(device) {
+  renamingDevice = device;
+  el.renameDeviceInput.value = device.name;
+  el.renameDeviceModal.classList.add('active');
+  setTimeout(() => el.renameDeviceInput.focus(), 50);
+}
+el.btnCloseRenameModal.addEventListener('click', () => el.renameDeviceModal.classList.remove('active'));
+el.btnCancelRename.addEventListener('click', () => el.renameDeviceModal.classList.remove('active'));
+el.btnConfirmRename.addEventListener('click', async () => {
+  const name = el.renameDeviceInput.value.trim();
+  if (!name || !renamingDevice) return;
+  try {
+    await state.api.patch(`/api/devices/${renamingDevice.id}`, { name });
+    el.renameDeviceModal.classList.remove('active');
+    showToast('Device renamed.', 'success');
+    loadDevices();
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -947,7 +1477,7 @@ async function removeDevice(device) {
   if (!confirm(`Are you sure you want to remove "${device.name}"?`)) return;
   try {
     await state.api.del(`/api/devices/${device.id}`);
-    showToast(`Device removed.`, 'success');
+    showToast('Device removed.', 'success');
     loadDevices();
   } catch (err) {
     showToast(err.message, 'error');
@@ -955,42 +1485,143 @@ async function removeDevice(device) {
 }
 
 // -------------------------------------------------------------
-// Admin & Settings
+// Admin View
 // -------------------------------------------------------------
 async function loadAdminData() {
   if (!state.api || state.user?.role !== 'admin') return;
   try {
-    const [users, invites, audits] = await Promise.all([
-      state.api.get('/api/admin/users').catch(() => []),
-      state.api.get('/api/admin/invites').catch(() => []),
-      state.api.get('/api/admin/audit').catch(() => []),
+    const [settingsRes, usersRes, invitesRes, auditsRes] = await Promise.all([
+      state.api.get('/api/admin/settings'),
+      state.api.get('/api/admin/users'),
+      state.api.get('/api/admin/invites'),
+      state.api.get('/api/admin/audit'),
     ]);
 
-    el.adminUsersList.innerHTML = users.map((u) => `
-      <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid rgba(255,255,255,0.05);">
-        <span>${escapeHtml(u.name || u.email)} <small style="color:var(--text-dim);">(${u.email})</small></span>
-        <span class="status-pill online">${u.role}</span>
+    const st = settingsRes.stats || {};
+    el.adminStatsGrid.innerHTML = [
+      ['Users', st.users ?? 0],
+      ['Devices', st.devices ?? 0],
+      ['Online Hosts', st.onlineDevices ?? 0],
+      ['Connected Clients', st.connectedClients ?? 0],
+      ['Active Sessions', st.activeSessions ?? 0],
+    ].map(([label, val]) => `
+      <div class="stat-card">
+        <div class="stat-card-value">${val}</div>
+        <div class="stat-card-label">${label}</div>
       </div>
-    `).join('') || 'No users found.';
+    `).join('');
 
-    el.adminInvitesList.innerHTML = invites.map((inv) => `
-      <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid rgba(255,255,255,0.05); font-family:var(--font-mono);">
-        <span>${escapeHtml(inv.code)}</span>
-        <span style="color:var(--text-dim);">${inv.uses_left} uses</span>
-      </div>
-    `).join('') || 'No active invites.';
+    el.adminServerName.value = settingsRes.serverName || 'OrbitDesk';
+    el.adminRegistrationMode.value = settingsRes.registration || 'invite';
 
-    el.adminAuditLogs.innerHTML = audits.map((a) => `
-      [${new Date(a.ts).toLocaleTimeString()}] ${a.action.toUpperCase()} - user: ${a.user_id || 'system'} (${a.ip || 'local'})
-    `).join('\n') || 'No audit records.';
+    const users = usersRes.users || [];
+    el.adminUsersList.innerHTML = '';
+    if (!users.length) {
+      el.adminUsersList.textContent = 'No users found.';
+    } else {
+      for (const u of users) {
+        const isSelf = u.id === state.user.id;
+        const row = document.createElement('div');
+        row.className = 'row-item';
+        row.innerHTML = `
+          <div>
+            <strong style="color:#fff;">${escapeHtml(u.name || u.email)}</strong>
+            <small style="color:var(--text-dim);"> (${escapeHtml(u.email)}) · ${u.devices || 0} devices</small>
+            ${u.disabled ? '<span class="status-pill offline" style="margin-left:6px; color:#fca5a5;">Disabled</span>' : ''}
+          </div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <span class="status-pill online">${u.role}</span>
+            ${!isSelf ? `
+              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" data-uact="role">${u.role === 'admin' ? 'Make User' : 'Make Admin'}</button>
+              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" data-uact="toggle">${u.disabled ? 'Enable' : 'Disable'}</button>
+              <button class="btn btn-danger" style="padding:3px 8px; font-size:11px;" data-uact="del">✕</button>
+            ` : ''}
+          </div>
+        `;
+        row.querySelectorAll('[data-uact]').forEach((btn) => {
+          btn.onclick = async () => {
+            const act = btn.getAttribute('data-uact');
+            try {
+              if (act === 'role') {
+                await state.api.patch(`/api/admin/users/${u.id}`, { role: u.role === 'admin' ? 'user' : 'admin' });
+              } else if (act === 'toggle') {
+                await state.api.patch(`/api/admin/users/${u.id}`, { disabled: !u.disabled });
+              } else if (act === 'del') {
+                if (!confirm(`Delete user ${u.email} and all their devices?`)) return;
+                await state.api.del(`/api/admin/users/${u.id}`);
+              }
+              loadAdminData();
+            } catch (err) {
+              showToast(err.message, 'error');
+            }
+          };
+        });
+        el.adminUsersList.appendChild(row);
+      }
+    }
+
+    const invites = invitesRes.invites || [];
+    el.adminInvitesList.innerHTML = '';
+    if (!invites.length) {
+      el.adminInvitesList.textContent = 'No invite codes generated yet.';
+    } else {
+      for (const inv of invites) {
+        const expired = inv.expires_at < Date.now();
+        const status = inv.used_by_email ? `Used by ${inv.used_by_email}` : (expired ? 'Expired' : `Valid until ${new Date(inv.expires_at).toLocaleDateString()}`);
+        const row = document.createElement('div');
+        row.className = 'row-item';
+        row.innerHTML = `
+          <div>
+            <span class="status-pill online">${inv.role}</span>
+            <span style="margin-left:8px; color:#fff;">${escapeHtml(inv.note || 'Invite')}</span>
+            <div style="font-size:11px; color:var(--text-dim); margin-top:2px;">${escapeHtml(status)}</div>
+          </div>
+          <button class="btn btn-danger" style="padding:3px 8px; font-size:11px;">Revoke</button>
+        `;
+        row.querySelector('button').onclick = async () => {
+          try {
+            await state.api.del(`/api/admin/invites/${inv.id}`);
+            loadAdminData();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        };
+        el.adminInvitesList.appendChild(row);
+      }
+    }
+
+    const events = auditsRes.events || [];
+    el.adminAuditLogs.textContent = events.map((a) =>
+      `[${new Date(a.ts).toLocaleString()}] ${String(a.event || 'event').toUpperCase()} — ${a.email || a.user_id || 'system'}${a.device_name ? ` on ${a.device_name}` : ''} (${a.ip || 'local'})`
+    ).join('\n') || 'No audit records.';
   } catch (err) {
-    console.warn('Admin load failed:', err.message);
+    showToast('Admin load failed: ' + err.message, 'error');
   }
 }
 
+el.btnSaveAdminSettings.addEventListener('click', async () => {
+  try {
+    await state.api.put('/api/admin/settings', {
+      serverName: el.adminServerName.value.trim(),
+      registration: el.adminRegistrationMode.value,
+    });
+    showToast('Server settings saved!', 'success');
+    loadAdminData();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
 el.btnCreateInviteModal.addEventListener('click', async () => {
   try {
-    const inv = await state.api.post('/api/admin/invites', { maxUses: 5 });
+    const inv = await state.api.post('/api/admin/invites', {
+      role: el.inviteRoleSelect.value,
+      days: Number(el.inviteDaysInput.value) || 7,
+      note: el.inviteNoteInput.value.trim(),
+    });
+    el.newInviteCodeText.textContent = inv.code;
+    el.newInviteResult.style.display = 'flex';
+    el.inviteNoteInput.value = '';
     showToast(`Created invite code: ${inv.code}`, 'success');
     loadAdminData();
   } catch (err) {
@@ -998,28 +1629,140 @@ el.btnCreateInviteModal.addEventListener('click', async () => {
   }
 });
 
-el.btnSetupTotp.addEventListener('click', async () => {
-  try {
-    const res = await state.api.post('/api/me/totp/setup');
+el.btnCopyNewInvite.addEventListener('click', async () => {
+  const code = el.newInviteCodeText.textContent;
+  await navigator.clipboard?.writeText(code).catch(() => {});
+  showToast('Invite code copied!', 'success');
+});
+
+// -------------------------------------------------------------
+// Settings View (Profile, 2FA, Password, Sessions, Activity)
+// -------------------------------------------------------------
+function renderTotpSection() {
+  if (state.user?.totpEnabled) {
     el.totpSection.innerHTML = `
-      <p style="font-size:13px; color:var(--text-muted); margin-bottom:10px;">Scan this QR code with Google Authenticator or 1Password:</p>
-      <img src="${res.qr}" style="width:160px; height:160px; border-radius:8px; margin-bottom:12px; border:2px solid #fff;">
+      <div style="margin-bottom: 14px;"><span class="status-pill online">✓ Two-Factor Authentication Active</span></div>
       <div class="form-group">
-        <label>Enter 6-digit verification code to confirm</label>
-        <input type="text" id="verifyTotpInput" class="form-input" placeholder="123456" maxlength="6" style="width:200px;">
+        <label>Current Password (to disable 2FA)</label>
+        <input type="password" id="disableTotpPw" class="form-input">
       </div>
-      <button class="btn btn-primary" id="btnConfirmTotp" style="margin-top:10px;">Verify & Enable</button>
+      <div class="form-group">
+        <label>Current 6-Digit Code</label>
+        <input type="text" id="disableTotpCode" class="form-input" maxlength="6" placeholder="123456">
+      </div>
+      <button class="btn btn-danger" id="btnDisableTotp">Disable 2FA</button>
     `;
-    document.getElementById('btnConfirmTotp').onclick = async () => {
-      const code = document.getElementById('verifyTotpInput').value;
+    document.getElementById('btnDisableTotp').onclick = async () => {
       try {
-        await state.api.post('/api/me/totp/confirm', { code });
-        showToast('Two-Factor Authentication enabled!', 'success');
-        el.totpSection.innerHTML = '<span class="status-pill online">✓ 2FA Active</span>';
+        await state.api.post('/api/me/totp/disable', {
+          password: document.getElementById('disableTotpPw').value,
+          code: document.getElementById('disableTotpCode').value.trim(),
+        });
+        state.user.totpEnabled = false;
+        showToast('Two-Factor Authentication disabled.', 'success');
+        renderTotpSection();
       } catch (err) {
         showToast(err.message, 'error');
       }
     };
+    return;
+  }
+
+  el.totpSection.innerHTML = '<button class="btn btn-primary" id="btnSetupTotp">Set Up 2FA</button>';
+  document.getElementById('btnSetupTotp').onclick = async () => {
+    try {
+      const res = await state.api.post('/api/me/totp/setup', {});
+      el.totpSection.innerHTML = `
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:10px;">Scan this QR code with Google Authenticator, Bitwarden, or 1Password (or enter secret: <code style="color:#38bdf8;">${escapeHtml(res.secret)}</code>):</p>
+        <img src="${res.qr}" style="width:160px; height:160px; border-radius:8px; margin-bottom:12px; border:2px solid #fff;">
+        <div class="form-group">
+          <label>Enter 6-digit verification code to confirm</label>
+          <input type="text" id="verifyTotpInput" class="form-input" placeholder="123456" maxlength="6" style="width:200px;">
+        </div>
+        <button class="btn btn-primary" id="btnConfirmTotp" style="margin-top:6px;">Verify &amp; Enable</button>
+      `;
+      document.getElementById('btnConfirmTotp').onclick = async () => {
+        const code = document.getElementById('verifyTotpInput').value.trim();
+        try {
+          await state.api.post('/api/me/totp/enable', { code });
+          state.user.totpEnabled = true;
+          showToast('Two-Factor Authentication enabled!', 'success');
+          renderTotpSection();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      };
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+}
+
+async function loadSettingsData() {
+  if (!state.api || !state.token) return;
+  try {
+    const { user } = await state.api.get('/api/me');
+    state.user = user;
+    el.inputProfileName.value = user.name || '';
+    renderTotpSection();
+
+    const [{ sessions = [] }, { events = [] }] = await Promise.all([
+      state.api.get('/api/me/sessions'),
+      state.api.get('/api/me/audit'),
+    ]);
+
+    el.mySessionsList.innerHTML = '';
+    if (!sessions.length) {
+      el.mySessionsList.textContent = 'No active sessions.';
+    } else {
+      for (const s of sessions) {
+        const row = document.createElement('div');
+        row.className = 'row-item';
+        row.innerHTML = `
+          <div>
+            <strong style="color:#fff;">${escapeHtml(s.client || 'Browser')}</strong>
+            ${s.current ? '<span class="status-pill online" style="margin-left:6px;">Current</span>' : ''}
+            <div style="font-size:11px; color:var(--text-dim);">IP ${escapeHtml(s.ip || 'unknown')} · Last seen ${new Date(s.last_seen).toLocaleString()}</div>
+          </div>
+          ${!s.current ? '<button class="btn btn-danger" style="padding:3px 8px; font-size:11px;">Revoke</button>' : ''}
+        `;
+        const btn = row.querySelector('button');
+        if (btn) {
+          btn.onclick = async () => {
+            await state.api.del(`/api/me/sessions/${s.id}`);
+            loadSettingsData();
+          };
+        }
+        el.mySessionsList.appendChild(row);
+      }
+    }
+
+    el.myAuditList.textContent = events.map((a) =>
+      `[${new Date(a.ts).toLocaleString()}] ${String(a.event || 'event').toUpperCase()}${a.device_name ? ` (${a.device_name})` : ''} · ${a.ip || 'local'}`
+    ).join('\n') || 'No recent activity.';
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+el.btnSaveProfileName.addEventListener('click', async () => {
+  const name = el.inputProfileName.value.trim();
+  if (!name) return showToast('Name cannot be empty.', 'error');
+  try {
+    await state.api.patch('/api/me', { name });
+    if (state.user) state.user.name = name;
+    el.userAvatar.textContent = name[0].toUpperCase();
+    showToast('Profile name updated.', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
+el.btnRevokeOtherSessions.addEventListener('click', async () => {
+  try {
+    const r = await state.api.post('/api/me/sessions/revoke-others', {});
+    showToast(`Signed out ${r.revoked || 0} other session(s).`, 'success');
+    loadSettingsData();
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -1030,10 +1773,11 @@ el.btnChangePassword.addEventListener('click', async () => {
   const next = el.inputNewPassword.value;
   if (!current || !next) return showToast('Please fill in password fields', 'error');
   try {
-    await state.api.post('/api/me/password', { currentPassword: current, newPassword: next });
-    showToast('Password changed successfully!', 'success');
+    await state.api.post('/api/me/password', { current, next });
+    showToast('Password changed successfully! Other sessions signed out.', 'success');
     el.inputOldPassword.value = '';
     el.inputNewPassword.value = '';
+    loadSettingsData();
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -1045,7 +1789,7 @@ function escapeHtml(str) {
 }
 
 function formatBytes(bytes) {
-  if (bytes === 0) return '0 B';
+  if (!bytes) return '0 B';
   const k = 1024;
   const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));

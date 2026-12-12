@@ -14,11 +14,19 @@ let tray;
 let tunnelManager = null;
 
 const ICON = path.join(__dirname, 'assets', 'icon.png');
+const TRAY_ICON = path.join(__dirname, 'assets', 'tray.png');
 
 async function initTunnels() {
   try {
     const { TunnelManager } = await import('./tunnels.mjs');
-    tunnelManager = new TunnelManager({ serverUrl: 'http://127.0.0.1:7443', control: null });
+    tunnelManager = new TunnelManager({
+      knownHostsFile: path.join(app.getPath('userData'), 'known-hosts.json'),
+      onEvent: (ev) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('tunnel:event', ev);
+        }
+      },
+    });
   } catch (err) {
     console.warn('Could not initialize TunnelManager:', err.message);
   }
@@ -37,7 +45,8 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
+      nodeIntegration: false,
     },
   });
 
@@ -54,29 +63,46 @@ function createWindow() {
 }
 
 function setupTray() {
-  const iconImg = nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 });
+  const raw = nativeImage.createFromPath(TRAY_ICON);
+  const iconImg = raw.isEmpty() ? nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }) : raw;
   tray = new Tray(iconImg);
   tray.setToolTip('OrbitDesk');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open OrbitDesk', click: () => mainWindow?.show() },
+    { label: 'Open OrbitDesk', click: () => { if (mainWindow) mainWindow.show(); else createWindow(); } },
     { type: 'separator' },
     { label: 'Quit OrbitDesk', click: () => { app.isQuitting = true; app.quit(); } },
   ]));
-  tray.on('click', () => mainWindow?.show());
+  tray.on('click', () => { if (mainWindow) mainWindow.show(); else createWindow(); });
 }
 
-// IPC Handlers
+const fromMain = (e) => mainWindow && !mainWindow.isDestroyed() && e.sender === mainWindow.webContents;
+
+ipcMain.handle('app:open-external', (event, url) => {
+  if (!fromMain(event)) throw new Error('denied');
+  if (/^https?:\/\//i.test(String(url))) return shell.openExternal(String(url));
+  throw new Error('Only http(s) URLs are allowed.');
+});
+
+ipcMain.handle('tunnel:configure', async (event, opts) => {
+  if (!fromMain(event)) throw new Error('denied');
+  if (!tunnelManager) throw new Error('Tunnel system not initialized.');
+  return tunnelManager.configure(opts);
+});
+
 ipcMain.handle('tunnel:start', async (event, opts) => {
+  if (!fromMain(event)) throw new Error('denied');
   if (!tunnelManager) throw new Error('Tunnel system not initialized.');
   return tunnelManager.start(opts);
 });
 
 ipcMain.handle('tunnel:stop', async (event, id) => {
+  if (!fromMain(event)) throw new Error('denied');
   if (!tunnelManager) return false;
   return tunnelManager.stop(id);
 });
 
-ipcMain.handle('tunnel:list', async () => {
+ipcMain.handle('tunnel:list', async (event) => {
+  if (!fromMain(event)) throw new Error('denied');
   if (!tunnelManager) return [];
   return tunnelManager.list();
 });
@@ -85,6 +111,8 @@ app.on('second-instance', () => {
   if (mainWindow) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
+  } else {
+    createWindow();
   }
 });
 
@@ -92,6 +120,10 @@ app.whenReady().then(async () => {
   await initTunnels();
   createWindow();
   setupTray();
+});
+
+app.on('before-quit', () => {
+  tunnelManager?.destroyAll();
 });
 
 app.on('window-all-closed', () => {

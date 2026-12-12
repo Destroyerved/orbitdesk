@@ -1,8 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { WebSocketServer } from 'ws';
 import {
   SecurePipe, Mux, CH, generateIdentity, importIdentityPrivate, fingerprint, toU8,
+  ControlSocket, HostKeyChangedError,
 } from '../src/index.js';
+import { fileKeyStore } from '../src/node/index.js';
 
 /** Two in-memory sockets wired back to back, optionally with a tampering hook. */
 function socketPair(tamper = (d) => d) {
@@ -12,6 +18,30 @@ function socketPair(tamper = (d) => d) {
     send(data) {
       const copy = typeof data === 'string' ? data : toU8(data).slice().buffer;
       setTimeout(() => this.peer.onmessage?.({ data: tamper(copy) }));
+    },
+  });
+  const a = mk(); const b = mk();
+  a.peer = b; b.peer = a;
+  return [a, b];
+}
+
+function mockDataChannelPair() {
+  const mk = () => ({
+    binaryType: 'arraybuffer',
+    readyState: 'open',
+    bufferedAmount: 0,
+    onmessage: null,
+    onopen: null,
+    onclose: null,
+    send(data) {
+      const copy = toU8(data).slice().buffer;
+      queueMicrotask(() => this.peer.onmessage?.({ data: copy }));
+    },
+    close() {
+      this.readyState = 'closed';
+      this.onclose?.();
+      this.peer.readyState = 'closed';
+      this.peer.onclose?.();
     },
   });
   const a = mk(); const b = mk();
@@ -70,4 +100,78 @@ test('fingerprints are stable and formatted', async () => {
   const f = await fingerprint(publicKey);
   assert.match(f, /^([0-9A-F]{4}-){5}[0-9A-F]{4}$/);
   assert.equal(f, await fingerprint(publicKey));
+});
+
+test('Mux handles P2P switch marker arriving before attachDataChannel', async () => {
+  const { client, host, hostDone, clientDone } = await pair();
+  await Promise.all([hostDone, clientDone]);
+  const cm = new Mux(client);
+  const hm = new Mux(host);
+  const [cdc, hdc] = mockDataChannelPair();
+
+  // Client attaches first -> sends SWITCH_MARKER across relay pipe
+  cm.attachDataChannel(cdc);
+  await new Promise((r) => setTimeout(r, 30));
+
+  // Host attaches AFTER SWITCH_MARKER already arrived
+  hm.attachDataChannel(hdc);
+  assert.equal(cm.transport, 'p2p');
+  assert.equal(hm.transport, 'p2p');
+
+  hm.on('json:' + CH.CTRL, (m) => { if (m.t === 'p2p-ping') hm.reply(CH.CTRL, m, { ok: true, v: m.v * 2 }); });
+  const res = await cm.request(CH.CTRL, { t: 'p2p-ping', v: 21 });
+  assert.equal(res.v, 42);
+  cm.close();
+});
+
+test('Mux request errors, timeouts, and drain backpressure', async () => {
+  const { client, host, hostDone, clientDone } = await pair();
+  await Promise.all([hostDone, clientDone]);
+  const cm = new Mux(client);
+  const hm = new Mux(host);
+
+  hm.on('json:' + CH.CTRL, (m) => {
+    if (m.t === 'fail') hm.replyError(CH.CTRL, m, 'boom');
+  });
+  await assert.rejects(cm.request(CH.CTRL, { t: 'fail' }), /boom/);
+  await assert.rejects(cm.request(CH.CTRL, { t: 'ignore' }, 40), /timed out/);
+  await cm.drain(1024 * 1024);
+  cm.close();
+});
+
+test('ControlSocket.ready rejects on auth-failed without leaking listeners', async () => {
+  const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+  await new Promise((r) => wss.once('listening', r));
+  const port = wss.address().port;
+  wss.on('connection', (ws) => {
+    ws.once('message', () => {
+      ws.send(JSON.stringify({ t: 'auth-failed', error: 'Invalid credentials' }));
+      ws.close(4003);
+    });
+  });
+
+  try {
+    const ctl = new ControlSocket(`http://127.0.0.1:${port}`, 'bad-token');
+    await assert.rejects(ctl.ready(2000), /Invalid credentials/);
+    ctl.close();
+  } finally {
+    await new Promise((r) => wss.close(r));
+  }
+});
+
+test('fileKeyStore persists pinned keys and HostKeyChangedError captures keys', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-ks-'));
+  try {
+    const store = fileKeyStore(path.join(dir, 'known_hosts.json'));
+    assert.equal(store.get('dev-1'), null);
+    store.set('dev-1', 'pubA');
+    assert.equal(store.get('dev-1'), 'pubA');
+
+    const err = new HostKeyChangedError('dev-1', 'pubA', 'pubB');
+    assert.equal(err.deviceId, 'dev-1');
+    assert.equal(err.pinned, 'pubA');
+    assert.equal(err.presented, 'pubB');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

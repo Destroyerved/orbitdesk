@@ -39,6 +39,8 @@ copyFile(path.join(nm, '@xterm/addon-fit/lib/addon-fit.mjs'), r('web/vendor/addo
 
 if (fs.existsSync(r('web/index.html'))) {
   copyDir(r('web'), r('client-desktop/app'));
-  copyDir(r('web'), r('mobile/www'));
+  if (fs.existsSync(r('mobile'))) {
+    copyDir(r('web'), r('mobile/www'));
+  }
 }
 console.log('orbitdesk: synced protocol + web assets');
