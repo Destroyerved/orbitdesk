@@ -1,49 +1,29 @@
-function formatSize(bytes) {
-  if (!bytes) return '';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
-}
+// Lists the installers this server has. Without any, the page keeps its build instructions.
+const NAMES = {
+  host: ['OrbitDesk Host for Windows', 'For the PC you want to reach'],
+  client: ['OrbitDesk for Windows', 'To connect from. A browser works too'],
+};
 
 async function loadDownloads() {
-  const grid = document.getElementById('downloadsGrid');
-  if (!grid) return;
+  const box = document.getElementById('downloads');
   try {
     const res = await fetch('/api/downloads');
-    if (!res.ok) return;
-    const { files = [] } = await res.json();
-    if (!files.length) return;
-
-    const cards = files.map((f) => {
-      const card = document.createElement('div');
-      card.className = 'card';
-      card.style.textAlign = 'left';
-
-      const title = document.createElement('h3');
-      title.textContent = f.kind === 'host'
-        ? 'Host Agent Installer'
-        : (f.kind === 'client' ? 'Desktop Client Installer' : f.name);
-
-      const desc = document.createElement('p');
-      desc.style.marginBottom = '18px';
-      desc.textContent = `${f.name} · ${formatSize(f.size)}`;
-
+    const { files = [] } = res.ok ? await res.json() : {};
+    for (const f of files) {
+      const [name, use] = NAMES[f.kind] || [f.name, ''];
+      const about = document.createElement('small');
+      about.textContent = [use, `${Math.max(1, Math.round(f.size / 1048576))} MB`].filter(Boolean).join(' · ');
+      const label = document.createElement('span');
+      label.append(name, about);
       const link = document.createElement('a');
+      link.className = f.kind === 'host' ? 'btn btn-primary' : 'btn';
       link.href = f.url;
-      link.className = f.kind === 'host' ? 'btn btn-primary' : 'btn btn-secondary';
-      link.style.width = '100%';
-      link.style.justifyContent = 'center';
-      link.textContent = `Download (${formatSize(f.size)})`;
-
-      card.append(title, desc, link);
-      return card;
-    });
-
-    grid.prepend(...cards);
-  } catch {
-    // Keep static self-host instructions when API is not reachable
-  }
+      link.textContent = 'Download';
+      link.setAttribute('aria-label', `Download ${name}`);
+      const row = document.createElement('div');
+      row.append(label, link);
+      box.append(row);
+    }
+  } catch { /* not served by an OrbitDesk server */ }
 }
-
-window.addEventListener('DOMContentLoaded', loadDownloads);
+loadDownloads();
