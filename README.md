@@ -17,6 +17,7 @@
 - ⚡ **WebRTC P2P + Encrypted Relay**: Hardware-accelerated 60 FPS remote desktop with order-preserving upgrade to direct WebRTC data channels and automatic encrypted relay fallback.
 - 💻 **Full PTY Remote Shell**: Powered by xterm.js with support for PowerShell, Command Prompt, Bash, Zsh, and WSL, including color, resize synchronization, and binary streaming.
 - 📁 **Remote File Manager**: Browse drives/directories, create folders, rename, trash/delete, and stream chunked uploads and downloads with backpressure control and drag-and-drop.
+- 📱 **Phone & Touch Control**: Tap to click, long-press to right-click, drag, scroll with two fingers, and type with the phone's own keyboard.
 - 🌐 **TCP Tunnels &amp; SSH ProxyCommand**: Forward RDP (`3389`), SSH (`22`), VNC (`5900`), and custom ports directly behind NATs and firewalls via the desktop client or `orbit` CLI.
 - 🛡️ **Zero Trust &amp; Unattended Access**: TOTP multi-factor authentication, DPAPI/`safeStorage` host secret encryption, on-screen approval prompts, per-session permissions, and audit trails.
 - 🚀 **Embedded Server &amp; Docker Support**: Run the server via Docker or directly inside the Windows Host Agent with one-click Tailscale Funnel or Cloudflare Tunnel exposure.
@@ -35,6 +36,8 @@ orbitdesk/
 ├── cli/                 # "orbit" CLI tool for remote shells, tunnels, file transfers, and SSH ProxyCommand
 ├── web/                 # Progressive Web App (PWA) served by server at /app
 ├── website/             # Public project landing page served at /
+├── demo/                # In-browser demo: simulated PCs behind the real web app
+├── test/                # Tests for the web client and the built demo
 └── scripts/             # Asset sync, icon generation, and bundling utilities
 ```
 
@@ -84,6 +87,15 @@ The host agent appears in your system tray and opens the setup UI to link to you
 ```bash
 npm run client
 ```
+
+---
+
+## Live Demo
+
+```bash
+npm run build:demo
+```
+This writes a static site to `demo/dist`: the landing page, and under `app/` the unmodified web app connected to simulated PCs that run inside the visitor's browser tab. Sessions use the real protocol and encryption, but there is no server behind it and no real computer to reach, so it can go on any static host, including in a sub-folder.
 
 ---
 
@@ -146,7 +158,7 @@ Host orbit-*
 
 ## Testing & Packaging
 
-Run the full test suite across protocol, server, host session engine, and CLI:
+Run the full test suite across protocol, server, host session engine, CLI, web client, and demo:
 ```bash
 npm test
 ```
