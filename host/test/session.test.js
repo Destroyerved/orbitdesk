@@ -74,6 +74,7 @@ let approvalBehavior = () => ({ accept: true, viewOnly: false });
 let clipboardValue = 'initial clipboard';
 let lastPowerAction = null;
 let lastInputEvents = [];
+let lastSession = null;
 let pinStore = makePinStore('SecretPin123');
 
 before(async () => {
@@ -137,8 +138,8 @@ before(async () => {
   };
 
   hostControl.on('incoming', (msg) => {
-    const sess = new HostSession(msg, ctx);
-    sess.run().catch(() => {});
+    lastSession = new HostSession(msg, ctx);
+    lastSession.run().catch(() => {});
   });
 });
 
@@ -373,4 +374,49 @@ test('Terminal round-trip spawns shell, runs command, resizes, and closes', asyn
   mux.sendJson(CH.TERM, { t: 'close', sid });
   mux.close();
   ctl.close();
+});
+
+test('switching permissions off ends running shells and tunnels and tells the viewer', { timeout: 20000 }, async () => {
+  hostCtxConfig.unattended = false;
+  approvalBehavior = () => ({ accept: true, viewOnly: false });
+  const allowed = hostCtxConfig.permissions;
+
+  const ctl = new ControlSocket(base, userToken);
+  await ctl.ready();
+  const mux = await connectToDevice({ server: base, control: ctl, deviceId, purpose: 'shell' });
+  const session = lastSession;
+
+  const sid = mux.nextStreamId();
+  await mux.request(CH.TERM, { t: 'open', sid, cols: 80, rows: 24, shell: testShell });
+  const tunnel = new TunnelClient(mux).openStream(`127.0.0.1:${echoPort}`);
+  await tunnel.opened;
+  assert.equal(session.terminals.size, 1);
+  assert.equal(session.tunnels.size, 1);
+
+  const told = new Promise((r) => mux.on('json:' + CH.CTRL, (m) => m.t === 'permissions' && r(m.permissions)));
+  const exits = [];
+  mux.on('json:' + CH.TERM, (m) => m.t === 'exit' && exits.push(m));
+  const tunnelClosed = new Promise((r) => tunnel.once('end', r));
+  tunnel.resume();
+
+  try {
+    hostCtxConfig.permissions = { ...allowed, terminal: false, tunnels: false, control: false };
+    session.configChanged();
+
+    const perms = await told;
+    assert.equal(perms.terminal, false);
+    assert.equal(perms.control, false);
+    assert.equal(perms.files, true);
+    await tunnelClosed;
+    assert.equal(session.terminals.size, 0);
+    assert.equal(session.tunnels.size, 0);
+    await assert.rejects(mux.request(CH.TERM, { t: 'open', cols: 80, rows: 24 }), /disabled on host/);
+
+    await new Promise((r) => setTimeout(r, 500)); // the killed shell must not report a second exit
+    assert.deepEqual(exits, [{ t: 'exit', sid, code: null, reason: 'disabled' }]);
+  } finally {
+    hostCtxConfig.permissions = allowed;
+    mux.close();
+    ctl.close();
+  }
 });

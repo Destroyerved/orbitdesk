@@ -954,6 +954,19 @@ async function startTerminalSession(device) {
       await mux.request(CH.TERM, { t: 'open', sid: streamId, cols: term.cols, rows: term.rows, shell: shellVal || undefined });
     };
 
+    // Listen before opening, or the shell's first lines can be missed.
+    mux.on('bin:' + CH.TERM, (sid, chunk) => {
+      if (sid === streamId) term.write(chunk);
+    });
+
+    mux.on('json:' + CH.TERM, (m) => {
+      if (m.t === 'exit' && m.sid === streamId) {
+        term.writeln(m.reason === 'disabled'
+          ? '\r\n[Terminal access was turned off on the host]'
+          : `\r\n[Process exited with code ${m.code ?? 0}]`);
+      }
+    });
+
     await openShellStream(el.selectShellType.value);
 
     el.selectShellType.onchange = async () => {
@@ -969,16 +982,6 @@ async function startTerminalSession(device) {
 
     term.onData((data) => {
       if (!mux.closed) mux.sendBin(CH.TERM, streamId, new TextEncoder().encode(data));
-    });
-
-    mux.on('bin:' + CH.TERM, (sid, chunk) => {
-      if (sid === streamId) term.write(chunk);
-    });
-
-    mux.on('json:' + CH.TERM, (m) => {
-      if (m.t === 'exit' && m.sid === streamId) {
-        term.writeln(`\r\n[Process exited with code ${m.code ?? 0}]`);
-      }
     });
 
     mux.on('close', (reason) => {

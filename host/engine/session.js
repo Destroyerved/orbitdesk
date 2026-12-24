@@ -79,9 +79,39 @@ export class HostSession {
       this._capturePromise = this._startScreenCapture();
     }
 
-    if (this.mux && !this.closed) {
-      this.mux.sendJson(CH.CTRL, { t: 'permissions', permissions });
+    // A permission that is switched off also ends what it already started.
+    if (!perms.terminal) this._closeTerminals();
+    if (!perms.files) this._closeTransfers();
+    if (!perms.tunnels) this._closeTunnels();
+
+    if (this.mux && this.ready && !this.closed) {
+      this.mux.sendJson(CH.CTRL, { t: 'permissions', permissions: perms });
     }
+  }
+
+  _closeTerminals() {
+    for (const [sid, proc] of this.terminals) {
+      try { proc.kill?.(); } catch {}
+      if (this.mux && !this.closed) this.mux.sendJson(CH.TERM, { t: 'exit', sid, code: null, reason: 'disabled' });
+    }
+    this.terminals.clear();
+  }
+
+  _closeTunnels() {
+    for (const [, sock] of this.tunnels) {
+      try { sock.destroy(); } catch {}
+    }
+    this.tunnels.clear();
+  }
+
+  _closeTransfers() {
+    for (const [sid, transfer] of this.activeTransfers) {
+      try { transfer.close?.(); transfer.destroy?.(); } catch {}
+      if (this.mux && !this.closed) {
+        this.mux.sendJson(CH.FILES, { t: 'download:error', sid, error: 'File access was turned off on the host.' });
+      }
+    }
+    this.activeTransfers.clear();
   }
 
   close(reason = 'Session closed') {
@@ -105,20 +135,9 @@ export class HostSession {
       this.pc = null;
     }
 
-    for (const [, proc] of this.terminals) {
-      try { proc.kill?.(); } catch {}
-    }
-    this.terminals.clear();
-
-    for (const [, sock] of this.tunnels) {
-      try { sock.destroy(); } catch {}
-    }
-    this.tunnels.clear();
-
-    for (const [, transfer] of this.activeTransfers) {
-      try { transfer.close?.(); transfer.destroy?.(); } catch {}
-    }
-    this.activeTransfers.clear();
+    this._closeTerminals();
+    this._closeTunnels();
+    this._closeTransfers();
 
     if (this.mux) {
       try { this.mux.close(reason); } catch {}
@@ -413,8 +432,9 @@ export class HostSession {
             if (!spawned) {
               this.mux.replyError(CH.TERM, req, err.message);
             } else {
-              this.terminals.delete(streamId);
-              if (!this.closed) this.mux.sendJson(CH.TERM, { t: 'exit', sid: streamId, code: 1 });
+              if (this.terminals.delete(streamId) && !this.closed) {
+                this.mux.sendJson(CH.TERM, { t: 'exit', sid: streamId, code: 1 });
+              }
             }
           });
           proc.stdout.on('data', (d) => {
@@ -424,8 +444,9 @@ export class HostSession {
             if (!this.closed) this.mux.sendBin(CH.TERM, streamId, d);
           });
           proc.on('close', (code) => {
-            this.terminals.delete(streamId);
-            if (spawned && !this.closed) this.mux.sendJson(CH.TERM, { t: 'exit', sid: streamId, code });
+            if (this.terminals.delete(streamId) && spawned && !this.closed) {
+              this.mux.sendJson(CH.TERM, { t: 'exit', sid: streamId, code });
+            }
           });
         };
 
@@ -443,8 +464,9 @@ export class HostSession {
               this.mux.sendBin(CH.TERM, streamId, Buffer.from(data, 'utf8'));
             });
             proc.onExit(({ exitCode }) => {
-              this.terminals.delete(streamId);
-              if (!this.closed) this.mux.sendJson(CH.TERM, { t: 'exit', sid: streamId, code: exitCode });
+              if (this.terminals.delete(streamId) && !this.closed) {
+                this.mux.sendJson(CH.TERM, { t: 'exit', sid: streamId, code: exitCode });
+              }
             });
             this.terminals.set(streamId, proc);
             this.mux.reply(CH.TERM, req, { ok: true, sid: streamId });
