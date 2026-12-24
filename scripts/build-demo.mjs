@@ -23,6 +23,11 @@ function edit(file, pairs) {
   fs.writeFileSync(file, s);
 }
 
+// The folder is emptied first, so only accept a new one or an earlier demo.
+if (fs.existsSync(out) && fs.readdirSync(out).length && !fs.existsSync(path.join(out, 'app', 'demo', 'boot.js'))) {
+  console.error(`${out} has other files in it. Pick an empty folder.`);
+  process.exit(1);
+}
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(path.join(root, 'website'), out, { recursive: true });
 fs.cpSync(path.join(root, 'web'), app, { recursive: true });
