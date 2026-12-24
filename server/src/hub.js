@@ -132,7 +132,7 @@ class Hub {
       const ticketH = rand();
       const purpose = ['desktop', 'tunnel', 'shell', 'files'].includes(m.purpose) ? m.purpose : 'desktop';
       this.sessions.set(sid, {
-        sid, userId: user.id, deviceId: device.id, email: user.email, purpose,
+        sid, userId: user.id, loginSession: user.sid, deviceId: device.id, email: user.email, purpose,
         created: Date.now(), sides: {}, buffers: { client: [], host: [] }, bufSize: { client: 0, host: 0 }, paired: false,
       });
       this.tickets.set(ticketC, { sid, side: 'client', created: Date.now() });
@@ -199,7 +199,9 @@ class Hub {
     }
   }
 
+  /** A login was signed out or revoked: drop its sockets and the remote sessions it opened. */
   revokeUserSession(loginSessionId) {
+    for (const [sid, s] of this.sessions) if (s.loginSession === loginSessionId) this._endSession(sid, 'signed out');
     for (const set of this.userConns.values()) for (const ws of set) if (ws.loginSession === loginSessionId) ws.close(4003, 'signed out');
   }
 

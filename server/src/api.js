@@ -257,8 +257,8 @@ api.get('/me/sessions', requireUser, (req, res) => {
 });
 
 api.delete('/me/sessions/:id', requireUser, (req, res) => {
-  q('DELETE FROM sessions WHERE id=? AND user_id=?').run(req.params.id, req.user.id);
-  hub.revokeUserSession(req.params.id);
+  const removed = q('DELETE FROM sessions WHERE id=? AND user_id=?').run(req.params.id, req.user.id);
+  if (removed.changes) hub.revokeUserSession(req.params.id);
   res.json({ ok: true });
 });
 
@@ -329,13 +329,19 @@ api.post('/devices/:id/shares', requireUser, (req, res) => {
   if (u.id === req.user.id) return bad(res, 400, 'You already own this device.');
   q('INSERT OR IGNORE INTO shares(device_id,user_id,created_at) VALUES(?,?,?)').run(d.id, u.id, Date.now());
   audit('device.shared', { userId: req.user.id, deviceId: d.id, ip: req.ip, detail: { with: u.email } });
+  hub.notifyUser(u.id, { t: 'devices-changed' });
   res.json({ ok: true });
 });
 
 api.delete('/devices/:id/shares/:uid', requireUser, (req, res) => {
   const d = q('SELECT * FROM devices WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
   if (!d) return bad(res, 404, 'Device not found.');
-  q('DELETE FROM shares WHERE device_id=? AND user_id=?').run(d.id, req.params.uid);
+  const removed = q('DELETE FROM shares WHERE device_id=? AND user_id=?').run(d.id, req.params.uid);
+  if (removed.changes) {
+    hub.dropUserDeviceSessions(req.params.uid, d.id);
+    hub.notifyUser(req.params.uid, { t: 'devices-changed' });
+    audit('device.unshared', { userId: req.user.id, deviceId: d.id, ip: req.ip, detail: { user: req.params.uid } });
+  }
   res.json({ ok: true });
 });
 
