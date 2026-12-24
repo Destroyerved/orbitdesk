@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,11 +36,8 @@ copyRecursive(path.join(root, 'website'), path.join(outDir, 'public', 'site'));
 
 if (shouldInstall) {
   console.log('Installing production server dependencies…');
-  const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  execFileSync(npmCmd, ['install', '--omit=dev', '--no-audit', '--no-fund'], {
-    cwd: outDir,
-    stdio: 'inherit',
-  });
+  // Through a shell: on Windows npm is npm.cmd, which Node won't start directly.
+  execSync('npm install --omit=dev --no-audit --no-fund', { cwd: outDir, stdio: 'inherit' });
 } else {
   console.log('Note: pass --install to install production node_modules into the bundled server.');
 }
