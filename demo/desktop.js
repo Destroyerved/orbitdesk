@@ -78,8 +78,8 @@ class Notes {
     this.at = row.from + Math.min(row.s.length, Math.max(0, Math.round((x - 16) / this.cw)));
   }
   draw(ctx, { w, h }, active) {
-    ctx.fillStyle = '#fffdf5'; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#8a8468'; ctx.font = `13px ${FONT}`;
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#6b7278'; ctx.font = `13px ${FONT}`;
     ctx.fillText(`${this.name} · saved as you type`, 16, 22);
     this.rows = this.layout(ctx, w);
     this.cw = ctx.measureText('M').width;
@@ -92,7 +92,7 @@ class Notes {
     ctx.fillStyle = '#2b2a24';
     this.rows.slice(this.top, this.top + fit).forEach((r, i) => ctx.fillText(r.s, 16, 63 + i * 24));
     if (active && cur >= this.top && cur < this.top + fit) {
-      ctx.fillStyle = '#0369a1';
+      ctx.fillStyle = '#17191b';
       ctx.fillRect(16 + (this.at - this.rows[cur].from) * this.cw, 47 + (cur - this.top) * 24, 2, 21);
     }
   }
@@ -101,12 +101,16 @@ class Notes {
 class Paint {
   constructor() {
     this.title = 'Paint';
-    this.colors = ['#0f172a', '#ef4444', '#f59e0b', '#10b981', '#0ea5e9', '#a855f7'];
-    this.color = 4;
+    this.colors = ['#17191b', '#c8372d', '#e08a1e', '#2e7d4f', '#2b6cb0', '#7a4b2a'];
+    this.color = 0;
+    // A house, drawn by hand.
     this.strokes = [
-      { c: '#f59e0b', p: Array.from({ length: 40 }, (_, i) => [190 + Math.cos(i / 6.2) * 34, 118 + Math.sin(i / 6.2) * 34]) },
-      { c: '#0ea5e9', p: Array.from({ length: 50 }, (_, i) => [190 + Math.cos(i / 7.8) * 78, 118 + Math.sin(i / 7.8) * 26]) },
-      { c: '#a855f7', p: [[268, 114], [270, 118], [267, 121]] },
+      { c: '#17191b', p: [[92, 196], [91, 118], [93, 117], [204, 119], [206, 197], [90, 196]] },
+      { c: '#c8372d', p: [[74, 122], [112, 88], [149, 57], [186, 90], [226, 124]] },
+      { c: '#7a4b2a', p: [[136, 194], [137, 156], [161, 155], [162, 194]] },
+      { c: '#2b6cb0', p: [[106, 136], [122, 135], [123, 150], [106, 151], [106, 135]] },
+      { c: '#2e7d4f', p: [[22, 200], [80, 197], [150, 201], [240, 198], [318, 202], [390, 199]] },
+      { c: '#e08a1e', p: Array.from({ length: 30 }, (_, i) => [318 + Math.cos(i / 4.4) * 24, 62 + Math.sin(i / 4.4) * 23]) },
     ];
   }
   down(x, y) {
@@ -160,8 +164,8 @@ class Files {
   wheel(dy) { this.top = Math.max(0, Math.min(this.items().length - 1, this.top - Math.sign(dy))); }
   draw(ctx, { w, h }) {
     ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#e2e8f0'; ctx.fillRect(0, 0, w, 40);
-    ctx.fillStyle = '#0369a1'; ctx.font = `600 15px ${FONT}`; ctx.fillText('↑ Up', 16, 26);
+    ctx.fillStyle = '#eceef0'; ctx.fillRect(0, 0, w, 40);
+    ctx.fillStyle = '#17191b'; ctx.font = `600 15px ${FONT}`; ctx.fillText('↑ Up', 16, 26);
     ctx.fillStyle = '#475569'; ctx.font = `14px ${FONT}`; ctx.fillText(this.path, 84, 26, w - 96);
     this.items().slice(this.top, this.top + Math.floor((h - 44) / 30)).forEach((f, i) => {
       const y = 44 + i * 30;
@@ -181,20 +185,20 @@ class Monitor {
   tick() { this.cpu.push(this.cpu.at(-1) * 0.6 + (this.info().cpu + Math.random() * 14 - 7) * 0.4); this.cpu.shift(); }
   draw(ctx, { w, h }) {
     const i = this.info();
-    ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#e2e8f0'; ctx.font = `600 26px ${FONT}`; ctx.fillText(`${Math.max(0, Math.round(this.cpu.at(-1)))}%`, 18, 40);
-    ctx.fillStyle = '#94a3b8'; ctx.font = `14px ${FONT}`; ctx.fillText('CPU, last minute', 84, 38);
+    ctx.fillStyle = '#fbfbfb'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#17191b'; ctx.font = `600 26px ${FONT}`; ctx.fillText(`${Math.max(0, Math.round(this.cpu.at(-1)))}%`, 18, 40);
+    ctx.fillStyle = '#5b6268'; ctx.font = `14px ${FONT}`; ctx.fillText('CPU, last minute', 84, 38);
     const g = { x: 18, y: 56, w: w - 36, h: h - 122 };
-    ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+    ctx.strokeStyle = '#dfe2e5'; ctx.lineWidth = 1;
     for (let k = 0; k <= 4; k++) { ctx.beginPath(); ctx.moveTo(g.x, g.y + (g.h * k) / 4); ctx.lineTo(g.x + g.w, g.y + (g.h * k) / 4); ctx.stroke(); }
     ctx.beginPath();
     this.cpu.forEach((v, k) => ctx.lineTo(g.x + (g.w * k) / 59, g.y + g.h * (1 - Math.min(100, Math.max(0, v)) / 100)));
-    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.5; ctx.stroke();
-    ctx.lineTo(g.x + g.w, g.y + g.h); ctx.lineTo(g.x, g.y + g.h); ctx.fillStyle = 'rgba(56,189,248,.18)'; ctx.fill();
+    ctx.strokeStyle = '#1f6f5c'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.lineTo(g.x + g.w, g.y + g.h); ctx.lineTo(g.x, g.y + g.h); ctx.fillStyle = 'rgba(31,111,92,.15)'; ctx.fill();
     const used = (i.memTotal - i.memFree) / i.memTotal;
-    ctx.fillStyle = '#94a3b8'; ctx.fillText('Memory', 18, h - 26);
-    ctx.fillStyle = '#1e293b'; ctx.fillRect(84, h - 38, w - 102, 14);
-    ctx.fillStyle = '#a78bfa'; ctx.fillRect(84, h - 38, (w - 102) * used, 14);
+    ctx.fillStyle = '#5b6268'; ctx.fillText('Memory', 18, h - 26);
+    ctx.fillStyle = '#dfe2e5'; ctx.fillRect(84, h - 38, w - 102, 14);
+    ctx.fillStyle = '#1f6f5c'; ctx.fillRect(84, h - 38, (w - 102) * used, 14);
   }
 }
 
@@ -311,11 +315,7 @@ export class DemoDesktop {
     const { ctx } = this;
     this.dirty = false;
     ctx.textAlign = 'left';
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    this.colors.forEach((c, i) => bg.addColorStop(i / (this.colors.length - 1), c));
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    ctx.lineWidth = 1.5;
-    for (let r = 140; r < 900; r += 120) { ctx.strokeStyle = `rgba(255,255,255,${0.16 - r / 7000})`; ctx.beginPath(); ctx.ellipse(W * 0.52, H * 0.55, r, r * 0.42, -0.35, 0, 7); ctx.stroke(); }
+    this.wallpaper();
 
     if (this.state !== 'on') {
       ctx.fillStyle = 'rgba(3,7,18,.55)'; ctx.fillRect(0, 0, W, H);
@@ -333,28 +333,42 @@ export class DemoDesktop {
     if (this.menu) {
       const items = this.menuItems;
       const top = H - BAR - 14 - items.length * 40;
-      ctx.fillStyle = 'rgba(15,23,42,.96)'; ctx.beginPath(); ctx.roundRect(10, top - 6, 220, items.length * 40 + 12, 10); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(10, top - 6, 220, items.length * 40 + 12, 7); ctx.fill();
       items.forEach(([label], i) => {
         const over = this.mouse.x < 230 && Math.floor((this.mouse.y - top) / 40) === i;
-        if (over) { ctx.fillStyle = 'rgba(56,189,248,.25)'; ctx.fillRect(14, top + i * 40, 212, 40); }
-        ctx.fillStyle = '#e2e8f0'; ctx.font = `16px ${FONT}`; ctx.fillText(label, 28, top + 26 + i * 40);
+        if (over) { ctx.fillStyle = '#e3e6e8'; ctx.fillRect(14, top + i * 40, 212, 40); }
+        ctx.fillStyle = '#17191b'; ctx.font = `16px ${FONT}`; ctx.fillText(label, 28, top + 26 + i * 40);
       });
     }
     this.pointer();
   }
 
+  /** Hills in two flat colours under a flat sky. */
+  wallpaper() {
+    const { ctx } = this;
+    const [sky, far, near] = this.colors;
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    const hill = (color, base, height, stretch, shift) => {
+      ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, H);
+      for (let x = 0; x <= W; x += 16) ctx.lineTo(x, base - height * (Math.sin(x / stretch + shift) + 0.4 * Math.sin(x / (stretch * 0.42) + shift * 2)));
+      ctx.lineTo(W, H); ctx.fill();
+    };
+    hill(far, 480, 70, 210, 0.6);
+    hill(near, 610, 50, 260, 3.4);
+  }
+
   window(w, active) {
     const { ctx } = this;
     ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = active ? 30 : 12; ctx.shadowOffsetY = 8;
-    ctx.fillStyle = active ? '#1e293b' : '#334155';
-    ctx.beginPath(); ctx.roundRect(w.x, w.y, w.w, w.h, 9); ctx.fill();
+    ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = active ? 22 : 8; ctx.shadowOffsetY = 5;
+    ctx.fillStyle = active ? '#ffffff' : '#eceef0';
+    ctx.beginPath(); ctx.roundRect(w.x, w.y, w.w, w.h, 7); ctx.fill();
     ctx.restore();
-    ctx.fillStyle = active ? '#f1f5f9' : '#cbd5e1'; ctx.font = `600 15px ${FONT}`;
+    ctx.fillStyle = active ? '#17191b' : '#6b7278'; ctx.font = `600 15px ${FONT}`;
     ctx.fillText(w.app.title, w.x + 14, w.y + 21);
     ctx.font = `17px ${FONT}`; ctx.fillText('✕', w.x + w.w - 27, w.y + 22);
     ctx.save();
-    ctx.beginPath(); ctx.roundRect(w.x, w.y + TITLE, w.w, w.h - TITLE, [0, 0, 9, 9]); ctx.clip();
+    ctx.beginPath(); ctx.roundRect(w.x, w.y + TITLE, w.w, w.h - TITLE, [0, 0, 7, 7]); ctx.clip();
     ctx.translate(w.x, w.y + TITLE);
     w.app.draw(ctx, { w: w.w, h: w.h - TITLE }, active);
     ctx.restore();
@@ -362,16 +376,16 @@ export class DemoDesktop {
 
   taskbar() {
     const { ctx } = this;
-    ctx.fillStyle = 'rgba(2,6,23,.82)'; ctx.fillRect(0, H - BAR, W, BAR);
-    ctx.fillStyle = this.menu ? '#0ea5e9' : 'rgba(255,255,255,.12)';
+    ctx.fillStyle = '#e9ebed'; ctx.fillRect(0, H - BAR, W, BAR);
+    ctx.fillStyle = this.menu ? '#c3c9ce' : '#d7dbde';
     ctx.beginPath(); ctx.roundRect(8, H - BAR + 6, 100, BAR - 12, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = `600 15px ${FONT}`; ctx.fillText('Menu', 38, H - BAR + 27);
+    ctx.fillStyle = '#17191b'; ctx.font = `600 15px ${FONT}`; ctx.fillText('Menu', 38, H - BAR + 27);
     this.apps.forEach((w, i) => {
       const x = 120 + i * 112;
-      if (w.shown) { ctx.fillStyle = w === this.active ? 'rgba(56,189,248,.35)' : 'rgba(255,255,255,.1)'; ctx.beginPath(); ctx.roundRect(x, H - BAR + 6, 106, BAR - 12, 7); ctx.fill(); }
-      ctx.fillStyle = '#e2e8f0'; ctx.font = `15px ${FONT}`; ctx.fillText(w.app.title, x + 16, H - BAR + 27);
+      if (w.shown) { ctx.fillStyle = w === this.active ? '#ffffff' : '#dde0e3'; ctx.beginPath(); ctx.roundRect(x, H - BAR + 6, 106, BAR - 12, 7); ctx.fill(); }
+      ctx.fillStyle = '#17191b'; ctx.font = `15px ${FONT}`; ctx.fillText(w.app.title, x + 16, H - BAR + 27);
     });
-    ctx.textAlign = 'right'; ctx.fillStyle = '#e2e8f0';
+    ctx.textAlign = 'right'; ctx.fillStyle = '#17191b';
     ctx.fillText(`${this.name}   ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`, W - 16, H - BAR + 27);
     ctx.textAlign = 'left';
   }

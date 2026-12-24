@@ -1,13 +1,4 @@
-#demoBar {
-  padding: 8px 16px;
-  background: #075985;
-  color: #e0f2fe;
-  font-size: 13px;
-  line-height: 1.4;
-  text-align: center;
-}
-#demoBar strong { color: #fff; }
-#demoBar a { color: #fff; white-space: nowrap; }
+#demoBar { padding: 9px 16px; background: var(--ink); color: var(--surface); font-size: 14px; text-align: center; }
 
 /* There is only one "server" to sign in to here. */
 #authServerGroup { display: none; }

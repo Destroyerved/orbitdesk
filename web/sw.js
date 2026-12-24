@@ -1,4 +1,4 @@
-const CACHE_NAME = 'orbitdesk-app-v2';
+const CACHE_NAME = 'orbitdesk-app-v3';
 const SHELL_ASSETS = [
   '/app/',
   '/app/index.html',
@@ -8,6 +8,9 @@ const SHELL_ASSETS = [
   '/app/manifest.webmanifest',
   '/app/assets/icon-192.png',
   '/app/assets/icon-512.png',
+  '/app/assets/icon.svg',
+  '/app/vendor/base.css',
+  '/app/vendor/fonts/archivo-latin-wdth-normal.woff2',
   '/app/vendor/xterm.css',
   '/app/vendor/xterm.mjs',
   '/app/vendor/addon-fit.mjs',

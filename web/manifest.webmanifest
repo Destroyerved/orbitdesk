@@ -1,24 +1,28 @@
 {
   "name": "OrbitDesk",
   "short_name": "OrbitDesk",
-  "description": "Self-hosted remote desktop, interactive shell, file manager, and encrypted TCP tunnels.",
+  "description": "Open your own computers from anywhere: screen, shell and files.",
   "start_url": "/app/",
   "scope": "/app/",
   "display": "standalone",
-  "background_color": "#06080e",
-  "theme_color": "#06080e",
+  "background_color": "#e9ebed",
+  "theme_color": "#e9ebed",
   "icons": [
     {
       "src": "assets/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "type": "image/png"
     },
     {
       "src": "assets/icon-512.png",
       "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon-maskable.png",
+      "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "maskable"
     }
   ]
 }

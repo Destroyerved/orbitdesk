@@ -12,6 +12,7 @@ const defaultServer = window.location.protocol.startsWith('http')
 const state = {
   serverUrl: (localStorage.getItem('orbit_server') || defaultServer).replace(/\/$/, ''),
   token: localStorage.getItem('orbit_token'),
+  publicUrl: null, // the server's address for other computers, if it knows one
   user: null,
   api: null,
   control: null,
@@ -26,20 +27,11 @@ if (window.location.protocol.startsWith('http') && 'serviceWorker' in navigator)
 }
 
 const el = {
-  tabDevices: document.getElementById('tabDevices'),
-  tabTunnels: document.getElementById('tabTunnels'),
   tabAdmin: document.getElementById('tabAdmin'),
-  tabSettings: document.getElementById('tabSettings'),
   userBadge: document.getElementById('userBadge'),
-  userAvatar: document.getElementById('userAvatar'),
   userEmailText: document.getElementById('userEmailText'),
-  btnSignInModal: document.getElementById('btnSignInModal'),
   btnSignOut: document.getElementById('btnSignOut'),
 
-  devicesView: document.getElementById('devicesView'),
-  tunnelsView: document.getElementById('tunnelsView'),
-  adminView: document.getElementById('adminView'),
-  settingsView: document.getElementById('settingsView'),
   devicesList: document.getElementById('devicesList'),
 
   authModal: document.getElementById('authModal'),
@@ -56,13 +48,16 @@ const el = {
   authInviteInput: document.getElementById('authInviteInput'),
   btnToggleAuthMode: document.getElementById('btnToggleAuthMode'),
   btnSubmitAuth: document.getElementById('btnSubmitAuth'),
-  btnCloseAuthModal: document.getElementById('btnCloseAuthModal'),
+  authForm: document.getElementById('authForm'),
+  authIntro: document.getElementById('authIntro'),
+  authPasswordHint: document.getElementById('authPasswordHint'),
+  authError: document.getElementById('authError'),
 
   pinModal: document.getElementById('pinModal'),
   pinInput: document.getElementById('pinInput'),
   pinModalReason: document.getElementById('pinModalReason'),
+  pinForm: document.getElementById('pinForm'),
   btnCancelPin: document.getElementById('btnCancelPin'),
-  btnSubmitPin: document.getElementById('btnSubmitPin'),
 
   dialogModal: document.getElementById('dialogModal'),
   dialogForm: document.getElementById('dialogForm'),
@@ -81,11 +76,12 @@ const el = {
   linkDeviceModal: document.getElementById('linkDeviceModal'),
   btnAddDeviceModal: document.getElementById('btnAddDeviceModal'),
   btnGenerateLinkCode: document.getElementById('btnGenerateLinkCode'),
-  linkCodeWrapper: document.getElementById('linkCodeWrapper'),
   linkCodeDisplay: document.getElementById('linkCodeDisplay'),
   linkCodeExpiry: document.getElementById('linkCodeExpiry'),
   btnCopyLinkCode: document.getElementById('btnCopyLinkCode'),
-  btnCloseLinkModal: document.getElementById('btnCloseLinkModal'),
+  linkServerText: document.getElementById('linkServerText'),
+  linkHostDownload: document.getElementById('linkHostDownload'),
+  linkHostDownloadLink: document.getElementById('linkHostDownloadLink'),
   btnCloseLinkModalBtn: document.getElementById('btnCloseLinkModalBtn'),
 
   shareDeviceModal: document.getElementById('shareDeviceModal'),
@@ -94,13 +90,6 @@ const el = {
   existingSharesList: document.getElementById('existingSharesList'),
   btnCancelShare: document.getElementById('btnCancelShare'),
   btnConfirmShare: document.getElementById('btnConfirmShare'),
-  btnCloseShareModal: document.getElementById('btnCloseShareModal'),
-
-  renameDeviceModal: document.getElementById('renameDeviceModal'),
-  renameDeviceInput: document.getElementById('renameDeviceInput'),
-  btnCancelRename: document.getElementById('btnCancelRename'),
-  btnConfirmRename: document.getElementById('btnConfirmRename'),
-  btnCloseRenameModal: document.getElementById('btnCloseRenameModal'),
 
   remoteDesktopView: document.getElementById('remoteDesktopView'),
   sessionDeviceName: document.getElementById('sessionDeviceName'),
@@ -163,7 +152,7 @@ const el = {
   inputProfileName: document.getElementById('inputProfileName'),
   btnSaveProfileName: document.getElementById('btnSaveProfileName'),
   totpSection: document.getElementById('totpSection'),
-  btnChangePassword: document.getElementById('btnChangePassword'),
+  passwordForm: document.getElementById('passwordForm'),
   inputOldPassword: document.getElementById('inputOldPassword'),
   inputNewPassword: document.getElementById('inputNewPassword'),
   mySessionsList: document.getElementById('mySessionsList'),
@@ -178,13 +167,26 @@ function showToast(msg, type = 'info') {
   toast.className = `toast ${type}`;
   toast.textContent = msg;
   el.toastContainer.appendChild(toast);
-  setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transform = 'translateY(10px)';
-    toast.style.transition = 'all 0.3s ease';
-    setTimeout(() => toast.remove(), 300);
-  }, 4000);
+  setTimeout(() => toast.remove(), type === 'error' ? 7000 : 3500);
 }
+
+/** Makes an element: h('button', { class: 'btn', onclick }, 'Save', child). Text is never parsed as HTML. */
+function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) node[k] = v;
+    else node.setAttribute(k, v === true ? '' : v);
+  }
+  node.append(...children.flat().filter((c) => c != null && c !== false));
+  return node;
+}
+
+async function copyText(text, done) {
+  try { await navigator.clipboard.writeText(text); showToast(done); } catch { showToast('This browser blocked copying. Select the text and copy it instead.', 'error'); }
+}
+
+const when = (t) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 // In-page replacement for confirm() and prompt(). Electron has no prompt() at
 // all, so renaming files and creating folders did nothing in the desktop app.
@@ -195,8 +197,8 @@ function openDialog({ title, message = '', input = null, ok = 'OK', danger = fal
     const asksForText = input !== null;
     el.dialogTitle.textContent = title;
     el.dialogMessage.textContent = message;
-    el.dialogMessage.style.display = message ? 'block' : 'none';
-    el.dialogInput.style.display = asksForText ? 'block' : 'none';
+    el.dialogMessage.hidden = !message;
+    el.dialogInput.hidden = !asksForText;
     el.dialogInput.value = input ?? '';
     el.btnDialogOk.textContent = ok;
     el.btnDialogOk.className = `btn ${danger ? 'btn-danger' : 'btn-primary'}`;
@@ -228,12 +230,12 @@ const askConfirm = async (opts) => (await openDialog(opts)) === true;
 const askText = (opts) => openDialog({ input: '', ...opts });
 
 function switchView(viewId) {
-  document.querySelectorAll('.view-container').forEach((v) => v.classList.remove('active'));
-  document.querySelectorAll('.header-nav .nav-link').forEach((l) => l.classList.remove('active'));
+  document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+  document.querySelectorAll('.nav-link').forEach((l) => { l.classList.remove('active'); l.removeAttribute('aria-current'); });
   const targetView = document.getElementById(viewId);
   if (targetView) targetView.classList.add('active');
   const targetTab = document.querySelector(`[data-view="${viewId}"]`);
-  if (targetTab) targetTab.classList.add('active');
+  if (targetTab) { targetTab.classList.add('active'); targetTab.setAttribute('aria-current', 'page'); }
 
   if (viewId === 'adminView') loadAdminData();
   else if (viewId === 'settingsView') loadSettingsData();
@@ -323,7 +325,8 @@ async function init() {
   state.api = new OrbitApi(state.serverUrl, state.token);
 
   if (window.desktop?.isDesktop) {
-    el.desktopTunnelsSection.style.display = 'block';
+    el.desktopTunnelsSection.hidden = false;
+    el.authServerGroup.open = true;
     window.desktop.onTunnelEvent?.((ev) => {
       if (ev?.type === 'log') showToast(ev.message, 'info');
       renderDesktopTunnels();
@@ -332,6 +335,7 @@ async function init() {
 
   try {
     const config = await state.api.get('/api/config');
+    state.publicUrl = config.publicUrl;
     if (config.setupRequired && !state.token) {
       setAuthModalMode('setup');
       showAuthModal();
@@ -363,12 +367,8 @@ function handleAuthSuccess(user, token) {
   state.api = new OrbitApi(state.serverUrl, token);
 
   el.userEmailText.textContent = user.email;
-  el.userAvatar.textContent = (user.name || user.email || 'U')[0].toUpperCase();
-  el.userBadge.style.display = 'flex';
-  el.btnSignOut.style.display = 'inline-flex';
-  el.btnSignInModal.style.display = 'none';
-
-  el.tabAdmin.style.display = user.role === 'admin' ? 'flex' : 'none';
+  el.userBadge.hidden = false;
+  el.tabAdmin.hidden = user.role !== 'admin';
 
   if (window.desktop?.configureTunnels) {
     window.desktop.configureTunnels({ serverUrl: state.serverUrl, token }).catch(() => {});
@@ -407,8 +407,8 @@ function connectControlSocket() {
     state.token = null;
     state.user = null;
     window.desktop?.configureTunnels?.({ serverUrl: null, token: null }).catch(() => {});
-    showToast(err || 'Session expired. Please sign in again.', 'error');
     setAuthModalMode('login');
+    authMessage(err || 'You were signed out. Sign in again.');
     showAuthModal();
   });
 
@@ -419,6 +419,7 @@ function connectControlSocket() {
 
 function showAuthModal() {
   el.authModal.classList.add('active');
+  if (!el.authEmailInput.value) el.authEmailInput.focus();
 }
 
 function hideAuthModal() {
@@ -427,35 +428,29 @@ function hideAuthModal() {
   el.authTotpInput.value = '';
 }
 
-function setAuthModalMode(mode) {
-  state.authMode = mode;
-  if (mode === 'setup') {
-    el.authModalTitle.textContent = 'Welcome — Create Admin Account';
-    el.authNameGroup.style.display = 'block';
-    el.authInviteGroup.style.display = 'none';
-    el.authTotpGroup.style.display = 'none';
-    el.btnToggleAuthMode.style.display = 'none';
-    el.btnSubmitAuth.textContent = 'Complete Setup';
-  } else if (mode === 'register') {
-    el.authModalTitle.textContent = 'Register Account';
-    el.authNameGroup.style.display = 'block';
-    el.authInviteGroup.style.display = 'block';
-    el.authTotpGroup.style.display = 'none';
-    el.btnToggleAuthMode.style.display = 'inline-flex';
-    el.btnToggleAuthMode.textContent = 'Have an account? Sign In';
-    el.btnSubmitAuth.textContent = 'Create Account';
-  } else {
-    el.authModalTitle.textContent = 'Sign in to OrbitDesk';
-    el.authNameGroup.style.display = 'none';
-    el.authInviteGroup.style.display = 'none';
-    el.btnToggleAuthMode.style.display = 'inline-flex';
-    el.btnToggleAuthMode.textContent = 'Need an account? Register';
-    el.btnSubmitAuth.textContent = 'Sign In';
-  }
+function authMessage(text = '') {
+  el.authError.textContent = text;
+  el.authError.hidden = !text;
 }
 
-el.btnSignInModal.addEventListener('click', showAuthModal);
-el.btnCloseAuthModal.addEventListener('click', hideAuthModal);
+function setAuthModalMode(mode) {
+  state.authMode = mode;
+  const login = mode === 'login';
+  const setup = mode === 'setup';
+  el.authModalTitle.textContent = setup ? 'Set up this server' : login ? 'Sign in to OrbitDesk' : 'Create your account';
+  el.authIntro.textContent = setup ? 'The first account runs the server: it can invite people and change its settings.' : '';
+  el.authIntro.hidden = !setup;
+  el.authNameGroup.hidden = login;
+  el.authInviteGroup.hidden = mode !== 'register';
+  el.authTotpGroup.hidden = true;
+  el.authPasswordHint.hidden = login;
+  el.authPasswordInput.autocomplete = login ? 'current-password' : 'new-password';
+  el.btnToggleAuthMode.hidden = setup;
+  el.btnToggleAuthMode.textContent = login ? 'I have an invite code' : 'I already have an account';
+  el.btnSubmitAuth.textContent = login ? 'Sign in' : 'Create account';
+  authMessage();
+}
+
 el.btnSignOut.addEventListener('click', async () => {
   try { await state.api?.post('/api/auth/logout', {}); } catch {}
   localStorage.removeItem('orbit_token');
@@ -481,36 +476,32 @@ async function submitAuth() {
   state.serverUrl = server;
   state.api = new OrbitApi(server);
 
+  authMessage();
+  el.btnSubmitAuth.disabled = true;
   try {
     if (state.authMode === 'login') {
       const res = await state.api.post('/api/auth/login', { email, password, totp });
       if (res.needTotp) {
-        el.authTotpGroup.style.display = 'block';
+        el.authTotpGroup.hidden = false;
         el.authTotpInput.focus();
-        showToast('Please enter your 2FA authentication code', 'info');
         return;
       }
       handleAuthSuccess(res.user, res.token);
-      showToast('Signed in successfully!', 'success');
     } else {
       const res = await state.api.post('/api/auth/register', { email, password, name, invite });
       handleAuthSuccess(res.user, res.token);
-      showToast('Account registered successfully!', 'success');
     }
   } catch (err) {
-    showToast(err.message, 'error');
+    authMessage(err.message);
+  } finally {
+    el.btnSubmitAuth.disabled = false;
   }
 }
 
-el.btnSubmitAuth.addEventListener('click', submitAuth);
-[el.authServerInput, el.authNameInput, el.authEmailInput, el.authPasswordInput, el.authTotpInput, el.authInviteInput].forEach((inp) => {
-  inp.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); submitAuth(); }
-  });
-});
+el.authForm.addEventListener('submit', (e) => { e.preventDefault(); submitAuth(); });
 
 // -------------------------------------------------------------
-// Devices Dashboard
+// Computers
 // -------------------------------------------------------------
 async function loadDevices() {
   if (!state.api || !state.token) return;
@@ -520,93 +511,87 @@ async function loadDevices() {
     renderDevices();
     populateTunnelDevices();
   } catch (err) {
-    showToast('Failed to load devices: ' + err.message, 'error');
+    showToast('Could not load your computers: ' + err.message, 'error');
   }
 }
 
 el.btnRefreshDevices.addEventListener('click', loadDevices);
 
+const GB = 1024 ** 3;
+
+function howLong(seconds) {
+  if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))} min`;
+  if (seconds < 86400) return `${Math.round(seconds / 3600)} h`;
+  const days = Math.round(seconds / 86400);
+  return `${days} day${days === 1 ? '' : 's'}`;
+}
+
+/** One line about a computer: what it runs and how busy it is, or how long it has been gone. */
+function deviceFacts(d) {
+  const info = d.info || {};
+  const parts = [];
+  const system = String(info.os || '').replace(/\s*\(.*\)$/, '');
+  if (system) parts.push(system);
+  if (d.online) {
+    if (info.cpu !== undefined) parts.push(`CPU ${info.cpu}%`);
+    if (info.memTotal && info.memFree !== undefined) parts.push(`${Math.round((info.memTotal - info.memFree) / GB)} of ${Math.round(info.memTotal / GB)} GB in use`);
+    if (info.uptime) parts.push(`up\u00a0${howLong(info.uptime)}`);
+  } else parts.push(d.lastSeen ? `offline since ${when(d.lastSeen)}` : 'offline');
+  if (!d.owner) parts.push(`shared by ${d.ownerEmail}`);
+  return parts.map((p) => p.replace(/(\d) (?=\S)/g, '$1\u00a0')).join(' · '); // keeps “9 h” on one line
+}
+
+const deviceRows = new Map(); // id -> { row, facts, look }
+
+function deviceRow(d) {
+  const act = (action) => () => handleDeviceAction(action, d.id);
+  const facts = h('p', { class: 'pc-facts' }, deviceFacts(d));
+  const more = d.owner && h('details', { class: 'more' },
+    h('summary', { class: 'btn', 'aria-label': `More for ${d.name}` }, 'More'),
+    h('div', {},
+      h('button', { onclick: act('rename') }, 'Rename'),
+      h('button', { onclick: act('share') }, 'Share'),
+      h('button', { class: 'btn-danger', onclick: act('delete') }, 'Remove')));
+  const row = h('article', { class: 'pc' },
+    h('div', {},
+      h('button', { class: `tape${d.online ? '' : ' off'}`, disabled: !d.online, title: d.online ? `Open ${d.name}` : null, onclick: act('desktop') }, d.name),
+      facts),
+    h('div', { class: 'pc-actions' },
+      d.online && [
+        h('button', { class: 'btn', onclick: act('desktop') }, 'Screen'),
+        h('button', { class: 'btn', onclick: act('shell') }, 'Shell'),
+        h('button', { class: 'btn', onclick: act('files') }, 'Files'),
+      ],
+      more || h('span', { class: 'more-gap' })));
+  return { row, facts };
+}
+
 function renderDevices() {
-  el.devicesList.innerHTML = '';
   if (!state.devices.length) {
-    el.devicesList.innerHTML = `
-      <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: var(--text-muted);">
-        No computers linked yet. Click <strong>"Link New PC"</strong> above to install the host agent on your computer!
-      </div>
-    `;
+    deviceRows.clear();
+    el.devicesList.replaceChildren(h('div', { class: 'pcs-empty' },
+      h('p', {}, h('strong', {}, 'No computers here yet.')),
+      h('p', { class: 'quiet' }, 'Install OrbitDesk Host on the computer you want to reach, then press Add a computer to connect the two.')));
     return;
   }
-
-  for (const d of state.devices) {
-    const isOnline = !!d.online;
-    const info = d.info || {};
-    const card = document.createElement('div');
-    card.className = `device-card ${isOnline ? 'online' : 'offline'}`;
-
-    const osIcon = d.platform === 'win32' || String(info.os || '').toLowerCase().includes('win')
-      ? '🪟'
-      : (d.platform === 'darwin' || String(info.os || '').toLowerCase().includes('mac') ? '🍎' : '🐧');
-    const cpuStr = info.cpu !== undefined ? `${info.cpu}%` : '—';
-    const ramStr = info.memTotal && info.memFree !== undefined
-      ? `${Math.max(0, Math.round((info.memTotal - info.memFree) / (1024 * 1024 * 1024)))}G`
-      : '—';
-    const uptimeStr = info.uptime ? `${Math.floor(info.uptime / 3600)}h` : '—';
-
-    card.innerHTML = `
-      <div class="device-card-header">
-        <div class="device-main-info">
-          <div class="device-os-icon">${osIcon}</div>
-          <div class="device-names">
-            <h3>${escapeHtml(d.name)}</h3>
-            <p>${escapeHtml(info.hostname || d.id.slice(0, 12))}</p>
-          </div>
-        </div>
-        <span class="status-pill ${isOnline ? 'online' : 'offline'}">
-          <span class="pulse"></span> ${isOnline ? 'Online' : 'Offline'}
-        </span>
-      </div>
-
-      ${!d.owner ? `<div style="font-size: 11px; color: #c084fc; margin-bottom: 10px;">Shared by ${escapeHtml(d.ownerEmail)}</div>` : ''}
-
-      <div class="device-stats">
-        <div class="stat-box">
-          <div class="stat-label">CPU</div>
-          <div class="stat-val">${cpuStr}</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">RAM</div>
-          <div class="stat-val">${ramStr}</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">UPTIME</div>
-          <div class="stat-val">${uptimeStr}</div>
-        </div>
-      </div>
-
-      <div class="device-actions">
-        <button class="btn btn-action" data-action="desktop" data-id="${d.id}" ${!isOnline ? 'disabled' : ''}>🖥️ Desktop</button>
-        <button class="btn btn-action" data-action="shell" data-id="${d.id}" ${!isOnline ? 'disabled' : ''}>💻 Shell</button>
-        <button class="btn btn-action" data-action="files" data-id="${d.id}" ${!isOnline ? 'disabled' : ''}>📁 Files</button>
-      </div>
-
-      ${d.owner ? `
-      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; font-size: 11px;">
-        <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" data-action="rename" data-id="${d.id}">✏️ Rename</button>
-        <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" data-action="share" data-id="${d.id}">🔗 Share</button>
-        <button class="btn btn-danger" style="padding: 4px 8px; font-size: 11px;" data-action="delete" data-id="${d.id}">✕ Remove</button>
-      </div>` : ''}
-    `;
-
-    card.querySelectorAll('[data-action]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        handleDeviceAction(btn.getAttribute('data-action'), btn.getAttribute('data-id'));
-      });
-    });
-
-    el.devicesList.appendChild(card);
-  }
+  // Status updates arrive every few seconds. Rebuild a row only when more than its
+  // numbers changed, so an open menu or keyboard focus survives.
+  const online = (d) => (d.online ? 0 : 1);
+  const rows = [...state.devices].sort((a, b) => online(a) - online(b)).map((d) => {
+    const look = JSON.stringify([d.name, !!d.online, d.owner]);
+    let entry = deviceRows.get(d.id);
+    if (entry?.look === look) entry.facts.textContent = deviceFacts(d);
+    else { entry = { ...deviceRow(d), look }; deviceRows.set(d.id, entry); }
+    return entry.row;
+  });
+  const shown = [...el.devicesList.children];
+  if (rows.length !== shown.length || rows.some((r, i) => r !== shown[i])) el.devicesList.replaceChildren(...rows);
 }
+
+// A press outside an open "More" menu, or on something in it, closes it.
+document.addEventListener('click', (e) => {
+  for (const m of document.querySelectorAll('.more[open]')) if (!m.contains(e.target) || e.target.closest('.more > div')) m.open = false;
+});
 
 function handleDeviceAction(action, deviceId) {
   const device = state.devices.find((d) => d.id === deviceId);
@@ -616,51 +601,58 @@ function handleDeviceAction(action, deviceId) {
   else if (action === 'shell') startTerminalSession(device);
   else if (action === 'files') startFilesSession(device);
   else if (action === 'share') openShareModal(device);
-  else if (action === 'rename') openRenameModal(device);
+  else if (action === 'rename') renameDevice(device);
   else if (action === 'delete') removeDevice(device);
 }
 
 // -------------------------------------------------------------
-// PIN Request Dialog Helper
+// Access password
 // -------------------------------------------------------------
-function promptHostPin(reason) {
+const knownPins = new Map(); // device id -> password that worked, kept until the page closes
+
+/** Asks for a computer's access password, once: opening its shell or files afterwards doesn't ask again. */
+function pinAsker(device) {
+  let tried = false;
+  return async (reason) => {
+    if (!tried && knownPins.has(device.id)) { tried = true; return knownPins.get(device.id); }
+    knownPins.delete(device.id);
+    const pin = await promptHostPin(device, reason);
+    tried = true;
+    if (pin !== null) knownPins.set(device.id, pin);
+    return pin;
+  };
+}
+
+function promptHostPin(device, reason) {
   return new Promise((resolve) => {
-    el.pinModalReason.textContent = reason || 'This computer requires an access password.';
+    el.pinModalReason.textContent = reason || `Enter the access password that was chosen on ${device.name}.`;
     el.pinInput.value = '';
     el.pinModal.classList.add('active');
-    setTimeout(() => el.pinInput.focus(), 50);
-
-    const cleanup = () => {
+    el.pinInput.focus();
+    const finish = (value) => {
       el.pinModal.classList.remove('active');
-      el.btnSubmitPin.onclick = null;
+      el.pinForm.onsubmit = null;
       el.btnCancelPin.onclick = null;
-      el.pinInput.onkeydown = null;
+      resolve(value);
     };
-
-    const submit = () => {
-      const pin = el.pinInput.value;
-      cleanup();
-      resolve(pin);
-    };
-
-    el.btnSubmitPin.onclick = submit;
-    el.pinInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
-    el.btnCancelPin.onclick = () => { cleanup(); resolve(null); };
+    el.pinForm.onsubmit = (e) => { e.preventDefault(); finish(el.pinInput.value); };
+    el.btnCancelPin.onclick = () => finish(null);
   });
 }
 
 // -------------------------------------------------------------
 // Remote Desktop Session
 // -------------------------------------------------------------
+const closedText = (device, reason) => (reason && !/^(closed|disconnected|bye)$/i.test(reason) ? `${device.name}: ${reason}` : `Disconnected from ${device.name}.`);
+
 async function startDesktopSession(device) {
-  showToast(`Connecting to ${device.name}…`, 'info');
   el.remoteDesktopView.classList.add('active');
   el.sessionDeviceName.textContent = device.name;
-  el.sessionTransportPill.textContent = 'Encrypted Relay';
-  el.sessionViewOnlyBadge.style.display = 'none';
+  el.sessionTransportPill.textContent = '';
+  el.sessionViewOnlyBadge.hidden = true;
   el.remoteDesktopView.classList.remove('view-only');
-  el.selectDisplaySource.style.display = 'none';
-  el.selectPowerAction.style.display = 'none';
+  el.selectDisplaySource.hidden = true;
+  el.selectPowerAction.hidden = true;
   el.sessionStateText.textContent = 'Connecting…';
   resetScreen();
 
@@ -670,25 +662,26 @@ async function startDesktopSession(device) {
       control: state.control,
       deviceId: device.id,
       purpose: 'desktop',
-      askPin: promptHostPin,
-      onState: (s) => { el.sessionStateText.textContent = s; },
+      askPin: pinAsker(device),
+      onState: (s) => { if (/accept/i.test(s)) el.sessionStateText.textContent = `Waiting for someone at ${device.name} to allow this…`; },
     });
     if (!mux) return;
 
     const perms = mux.host?.permissions || {};
     state.activeSession = { mux, device, type: 'desktop', perms };
-    el.sessionStateText.textContent = 'Secure Pipe Active';
+    el.sessionStateText.textContent = '';
+    el.sessionTransportPill.textContent = 'Through the server, encrypted';
 
     const updatePermsUi = (p) => {
       state.activeSession.perms = p || {};
-      el.sessionViewOnlyBadge.style.display = p?.control ? 'none' : 'inline-flex';
+      el.sessionViewOnlyBadge.hidden = !!p?.control;
       el.remoteDesktopView.classList.toggle('view-only', !p?.control);
-      el.selectPowerAction.style.display = p?.power ? 'inline-block' : 'none';
+      el.selectPowerAction.hidden = !p?.power;
     };
     updatePermsUi(perms);
 
     mux.on('transport', (t) => {
-      el.sessionTransportPill.textContent = t === 'p2p' ? 'Direct P2P' : 'Encrypted Relay';
+      el.sessionTransportPill.textContent = t === 'p2p' ? 'Direct, encrypted' : 'Through the server, encrypted';
     });
 
     mux.on('json:' + CH.CTRL, (m) => {
@@ -697,7 +690,7 @@ async function startDesktopSession(device) {
 
     mux.on('close', (reason) => {
       if (state.activeSession?.mux === mux) {
-        showToast(`Session closed (${reason || 'disconnected'})`, 'info');
+        showToast(closedText(device, reason));
         closeDesktopSession();
       }
     });
@@ -707,10 +700,10 @@ async function startDesktopSession(device) {
       for (const s of mux.host.sources) {
         const opt = document.createElement('option');
         opt.value = s.id;
-        opt.textContent = s.name || `Display (${s.rect.width}x${s.rect.height})`;
+        opt.textContent = s.name || `${s.rect.width} × ${s.rect.height}`;
         el.selectDisplaySource.appendChild(opt);
       }
-      if (mux.host.sources.length > 1) el.selectDisplaySource.style.display = 'inline-block';
+      if (mux.host.sources.length > 1) el.selectDisplaySource.hidden = false;
       el.selectDisplaySource.onchange = async () => {
         try {
           await mux.request(CH.CTRL, { t: 'screen:switch', sourceId: el.selectDisplaySource.value });
@@ -997,9 +990,9 @@ el.btnSyncClipboard.addEventListener('click', async () => {
   try {
     const text = await navigator.clipboard.readText();
     await state.activeSession.mux.request(CH.CTRL, { t: 'clipboard:write', text });
-    showToast('Local clipboard sent to remote PC', 'success');
+    showToast('Your clipboard is now on the remote PC.');
   } catch (err) {
-    showToast(err.message || 'Clipboard access denied by browser', 'error');
+    showToast(err.message || 'This browser blocked reading the clipboard.', 'error');
   }
 });
 
@@ -1010,12 +1003,12 @@ el.btnGetClipboard.addEventListener('click', async () => {
     const text = res.text || '';
     try {
       await navigator.clipboard.writeText(text);
-      showToast('Remote clipboard copied to local clipboard', 'success');
+      showToast('Copied from the remote PC.');
     } catch {
-      showToast(text ? `Remote clipboard: ${text.slice(0, 80)}` : 'Remote clipboard is empty', 'info');
+      showToast(text ? `On the remote clipboard: ${text.slice(0, 80)}` : 'The remote clipboard is empty.');
     }
   } catch (err) {
-    showToast(err.message || 'Failed to read remote clipboard', 'error');
+    showToast(err.message || 'Could not read the remote clipboard.', 'error');
   }
 });
 
@@ -1032,7 +1025,7 @@ el.selectPowerAction.addEventListener('change', async (e) => {
   }
   try {
     await state.activeSession.mux.request(CH.CTRL, { t: 'power', action });
-    showToast(`Power command "${action}" sent.`, 'success');
+    showToast({ lock: 'Locked.', sleep: 'Going to sleep.', restart: 'Restarting in 10 seconds.', shutdown: 'Shutting down in 10 seconds.' }[action]);
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -1042,10 +1035,9 @@ el.selectPowerAction.addEventListener('change', async (e) => {
 // Remote Terminal Shell Session
 // -------------------------------------------------------------
 async function startTerminalSession(device) {
-  showToast(`Opening shell on ${device.name}…`, 'info');
   el.remoteTerminalView.classList.add('active');
-  el.termDeviceName.textContent = `${device.name} — Terminal`;
-  el.terminalContainer.innerHTML = '';
+  el.termDeviceName.textContent = device.name;
+  el.terminalContainer.replaceChildren(h('p', { class: 'quiet' }, `Connecting to ${device.name}…`));
 
   try {
     const mux = await connectForView({
@@ -1053,16 +1045,17 @@ async function startTerminalSession(device) {
       control: state.control,
       deviceId: device.id,
       purpose: 'shell',
-      askPin: promptHostPin,
+      askPin: pinAsker(device),
     });
     if (!mux) return;
 
     const term = new Terminal({
       cursorBlink: true,
       fontSize: 14,
-      fontFamily: 'JetBrains Mono, Consolas, monospace',
-      theme: { background: '#05070d', foreground: '#f8fafc' },
+      fontFamily: "'Cascadia Mono', Consolas, Menlo, monospace",
+      theme: { background: '#101213', foreground: '#eff1f2', cursor: '#eff1f2', selectionBackground: '#4a5259' },
     });
+    el.terminalContainer.replaceChildren();
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el.terminalContainer);
@@ -1070,8 +1063,8 @@ async function startTerminalSession(device) {
 
     const isWin = mux.host?.platform === 'win32';
     el.selectShellType.innerHTML = isWin
-      ? '<option value="powershell.exe">PowerShell</option><option value="cmd.exe">Command Prompt</option><option value="bash">Bash / WSL</option>'
-      : '<option value="">Default Shell</option><option value="/bin/bash">Bash</option><option value="/bin/sh">POSIX sh</option><option value="/bin/zsh">Zsh</option>';
+      ? '<option value="powershell.exe">PowerShell</option><option value="cmd.exe">Command Prompt</option><option value="bash">Bash (WSL)</option>'
+      : '<option value="">Default shell</option><option value="/bin/bash">Bash</option><option value="/bin/sh">sh</option><option value="/bin/zsh">Zsh</option>';
 
     let streamId = mux.nextStreamId();
     state.activeSession = { mux, device, type: 'shell', term, get streamId() { return streamId; } };
@@ -1089,8 +1082,8 @@ async function startTerminalSession(device) {
     mux.on('json:' + CH.TERM, (m) => {
       if (m.t === 'exit' && m.sid === streamId) {
         term.writeln(m.reason === 'disabled'
-          ? '\r\n[Terminal access was turned off on the host]'
-          : `\r\n[Process exited with code ${m.code ?? 0}]`);
+          ? '\r\n[Shell access was turned off on that computer]'
+          : `\r\n[The shell ended with code ${m.code ?? 0}]`);
       }
     });
 
@@ -1113,7 +1106,7 @@ async function startTerminalSession(device) {
 
     mux.on('close', (reason) => {
       if (state.activeSession?.mux === mux) {
-        showToast(`Terminal closed (${reason || 'disconnected'})`, 'info');
+        showToast(closedText(device, reason));
         closeTerminalSession();
       }
     });
@@ -1175,10 +1168,12 @@ function parentRemotePath(p) {
   return idx <= 0 ? '/' : clean.slice(0, idx);
 }
 
+const fileMessage = (text) => el.fileTableBody.replaceChildren(h('tr', {}, h('td', { colspan: 4 }, text)));
+
 async function startFilesSession(device) {
-  showToast(`Connecting to file system on ${device.name}…`, 'info');
   el.remoteFilesView.classList.add('active');
-  el.filesDeviceName.textContent = `${device.name} — Files`;
+  el.filesDeviceName.textContent = device.name;
+  fileMessage(`Connecting to ${device.name}…`);
 
   try {
     const mux = await connectForView({
@@ -1186,14 +1181,14 @@ async function startFilesSession(device) {
       control: state.control,
       deviceId: device.id,
       purpose: 'files',
-      askPin: promptHostPin,
+      askPin: pinAsker(device),
     });
     if (!mux) return;
 
     state.activeSession = { mux, device, type: 'files' };
     mux.on('close', (reason) => {
       if (state.activeSession?.mux === mux) {
-        showToast(`File session closed (${reason || 'disconnected'})`, 'info');
+        showToast(closedText(device, reason));
         closeFilesSession();
       }
     });
@@ -1221,93 +1216,54 @@ async function startFilesSession(device) {
 async function loadRemoteDirectory(dirPath) {
   if (!state.activeSession?.mux) return;
   el.filePathInput.value = dirPath;
-  el.fileTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center;">Loading directory…</td></tr>';
+  fileMessage('Loading…');
 
   try {
     const res = await state.activeSession.mux.request(CH.FILES, { t: 'list', path: dirPath });
     currentRemotePath = res.path || dirPath;
     el.filePathInput.value = currentRemotePath;
-    el.fileTableBody.innerHTML = '';
-
-    if (!res.items || !res.items.length) {
-      el.fileTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center; color: var(--text-muted);">Empty folder</td></tr>';
-      return;
-    }
-
+    if (!res.items || !res.items.length) { fileMessage('This folder is empty.'); return; }
     const sorted = [...res.items].sort((a, b) => (b.isDir ? 1 : 0) - (a.isDir ? 1 : 0) || a.name.localeCompare(b.name));
-
-    for (const item of sorted) {
-      const tr = document.createElement('tr');
-      const icon = item.isDir ? '📁' : '📄';
-      const sizeStr = item.isDir ? '—' : formatBytes(item.size);
-      const dateStr = item.mtime ? new Date(item.mtime).toLocaleDateString() : '—';
-
-      tr.innerHTML = `
-        <td class="file-name-cell">
-          <span>${icon}</span>
-          <span>${escapeHtml(item.name)}</span>
-        </td>
-        <td>${item.isDir ? 'Folder' : 'File'}</td>
-        <td style="font-family: var(--font-mono);">${sizeStr}</td>
-        <td>${dateStr}</td>
-        <td style="text-align: right; white-space: nowrap;">
-          ${!item.isDir ? `<button class="btn btn-secondary" style="padding: 3px 8px; font-size: 11px;" data-file-action="download" data-path="${escapeHtml(item.path)}" data-name="${escapeHtml(item.name)}">⬇</button>` : ''}
-          <button class="btn btn-secondary" style="padding: 3px 8px; font-size: 11px;" data-file-action="rename" data-path="${escapeHtml(item.path)}" data-name="${escapeHtml(item.name)}">✏️</button>
-          <button class="btn btn-danger" style="padding: 3px 8px; font-size: 11px;" data-file-action="delete" data-path="${escapeHtml(item.path)}">✕</button>
-        </td>
-      `;
-
-      tr.onclick = (e) => {
-        if (e.target.closest('button')) return;
-        if (item.isDir) {
-          currentRemotePath = item.path;
-          loadRemoteDirectory(item.path);
-        }
-      };
-
-      tr.querySelectorAll('[data-file-action]').forEach((b) => {
-        b.onclick = async (e) => {
-          e.stopPropagation();
-          const action = b.getAttribute('data-file-action');
-          const p = b.getAttribute('data-path');
-          const n = b.getAttribute('data-name');
-          if (action === 'delete') {
-            if (await askConfirm({ title: 'Delete this item?', message: p, ok: 'Delete', danger: true })) {
-              try {
-                await state.activeSession.mux.request(CH.FILES, { t: 'delete', path: p, trash: true });
-                loadRemoteDirectory(currentRemotePath);
-              } catch (err) {
-                showToast(err.message, 'error');
-              }
-            }
-          } else if (action === 'rename') {
-            const nextName = await askText({ title: 'Rename', input: n, ok: 'Rename' });
-            if (nextName && nextName !== n) {
-              try {
-                await state.activeSession.mux.request(CH.FILES, { t: 'rename', from: p, to: joinRemotePath(currentRemotePath, nextName) });
-                loadRemoteDirectory(currentRemotePath);
-              } catch (err) {
-                showToast(err.message, 'error');
-              }
-            }
-          } else if (action === 'download') {
-            downloadRemoteFile(p, n);
-          }
-        };
-      });
-
-      el.fileTableBody.appendChild(tr);
-    }
+    el.fileTableBody.replaceChildren(...sorted.map(fileRow));
   } catch (err) {
-    el.fileTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center; color: #fca5a5;">Could not read directory</td></tr>';
-    showToast('Failed to read directory: ' + err.message, 'error');
+    fileMessage(`Could not open this folder. ${err.message}`);
   }
+}
+
+function fileRow(item) {
+  const change = (request) => async () => {
+    try {
+      const m = await request();
+      if (!m) return;
+      await state.activeSession?.mux.request(CH.FILES, m);
+      loadRemoteDirectory(currentRemotePath);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+  const rename = change(async () => {
+    const name = await askText({ title: 'Rename', input: item.name, ok: 'Rename' });
+    return name && name !== item.name ? { t: 'rename', from: item.path, to: joinRemotePath(currentRemotePath, name) } : null;
+  });
+  const remove = change(async () => (await askConfirm({ title: `Delete ${item.name}?`, message: 'It goes to the recycle bin on that computer.', ok: 'Delete', danger: true })
+    ? { t: 'delete', path: item.path, trash: true } : null));
+  const name = item.isDir
+    ? h('button', { class: 'link', onclick: () => loadRemoteDirectory(item.path) }, item.name)
+    : item.name;
+  return h('tr', { class: item.isDir ? 'folder' : null, onclick: (e) => { if (item.isDir && !e.target.closest('button')) loadRemoteDirectory(item.path); } },
+    h('td', {}, name),
+    h('td', { class: 'num' }, item.isDir ? '' : formatBytes(item.size)),
+    h('td', {}, item.mtime ? when(item.mtime) : ''),
+    h('td', {},
+      !item.isDir && h('button', { class: 'link', onclick: () => downloadRemoteFile(item.path, item.name) }, 'Download'),
+      h('button', { class: 'link', onclick: rename }, 'Rename'),
+      h('button', { class: 'link bad', onclick: remove }, 'Delete')));
 }
 
 async function downloadRemoteFile(remotePath, fileName) {
   const mux = state.activeSession?.mux;
   if (!mux) return;
-  showToast(`Starting download: ${fileName}…`, 'info');
+  showToast(`Downloading ${fileName}…`);
   const sid = mux.nextStreamId();
   const chunks = [];
 
@@ -1330,10 +1286,10 @@ async function downloadRemoteFile(remotePath, fileName) {
       a.download = fileName;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      showToast(`Downloaded ${fileName}!`, 'success');
+      showToast(`Downloaded ${fileName}.`);
     } else if (m.t === 'download:error') {
       cleanup();
-      showToast(m.error || 'Download failed', 'error');
+      showToast(m.error || `Could not download ${fileName}.`, 'error');
     }
   };
   const onClose = () => cleanup();
@@ -1346,14 +1302,14 @@ async function downloadRemoteFile(remotePath, fileName) {
     await mux.request(CH.FILES, { t: 'download:start', sid, path: remotePath });
   } catch (err) {
     cleanup();
-    showToast('Download failed: ' + err.message, 'error');
+    showToast(`Could not download ${fileName}. ${err.message}`, 'error');
   }
 }
 
 async function uploadLocalFile(file) {
   const mux = state.activeSession?.mux;
   if (!file || !mux) return;
-  showToast(`Uploading ${file.name}…`, 'info');
+  showToast(`Uploading ${file.name}…`);
   const sid = mux.nextStreamId();
   const destPath = joinRemotePath(currentRemotePath, file.name);
   try {
@@ -1366,9 +1322,9 @@ async function uploadLocalFile(file) {
       await mux.drain();
     }
     await mux.request(CH.FILES, { t: 'upload:end', sid });
-    showToast(`Uploaded ${file.name}!`, 'success');
+    showToast(`Uploaded ${file.name}.`);
   } catch (err) {
-    showToast(`Upload failed (${file.name}): ${err.message}`, 'error');
+    showToast(`Could not upload ${file.name}. ${err.message}`, 'error');
   }
 }
 
@@ -1459,27 +1415,10 @@ async function renderDesktopTunnels() {
   populateTunnelDevices();
   try {
     const list = await window.desktop.listTunnels();
-    if (!list.length) {
-      el.desktopTunnelsList.innerHTML = 'No active local tunnels.';
-      return;
-    }
-    el.desktopTunnelsList.innerHTML = '';
-    for (const t of list) {
-      const row = document.createElement('div');
-      row.className = 'row-item';
-      row.innerHTML = `
-        <div>
-          <strong style="color:#fff;">127.0.0.1:${t.localPort}</strong>
-          <span style="color:var(--text-muted);"> → ${escapeHtml(t.deviceName)} (${escapeHtml(t.target)})</span>
-        </div>
-        <button class="btn btn-danger" style="padding: 4px 10px; font-size: 11px;">Stop</button>
-      `;
-      row.querySelector('button').onclick = async () => {
-        await window.desktop.stopTunnel(t.id);
-        renderDesktopTunnels();
-      };
-      el.desktopTunnelsList.appendChild(row);
-    }
+    el.desktopTunnelsList.replaceChildren(...(list.length ? list.map((t) => h('div', {},
+      h('span', {}, h('code', {}, `127.0.0.1:${t.localPort}`), ' goes to ', h('code', {}, t.target), ' on ', h('span', { class: 'tape' }, t.deviceName)),
+      h('button', { class: 'btn btn-small btn-danger', onclick: async () => { await window.desktop.stopTunnel(t.id); renderDesktopTunnels(); } }, 'Close')))
+      : ['No tunnels open.']));
   } catch {}
 }
 
@@ -1487,12 +1426,12 @@ el.btnStartDesktopTunnel?.addEventListener('click', async () => {
   if (!window.desktop?.startTunnel) return;
   const deviceId = el.tunnelDeviceSelect.value;
   const dev = state.devices.find((d) => d.id === deviceId);
-  if (!dev) return showToast('Select an online device first.', 'error');
+  if (!dev) return showToast('Pick a computer that is online.', 'error');
   const target = el.tunnelTargetInput.value.trim() || '127.0.0.1:22';
   const localPort = Number(el.tunnelLocalPortInput.value) || 0;
   try {
     const res = await window.desktop.startTunnel({ deviceId, deviceName: dev.name, target, localPort });
-    showToast(`Tunnel listening on 127.0.0.1:${res.localPort}`, 'success');
+    showToast(`Tunnel open on 127.0.0.1:${res.localPort}.`);
     renderDesktopTunnels();
   } catch (err) {
     showToast(err.message, 'error');
@@ -1500,75 +1439,63 @@ el.btnStartDesktopTunnel?.addEventListener('click', async () => {
 });
 
 // -------------------------------------------------------------
-// Link Device, Share Device, & Rename Modals
+// Adding, sharing, renaming and removing computers
 // -------------------------------------------------------------
-el.btnAddDeviceModal.addEventListener('click', () => {
-  el.linkDeviceModal.classList.add('active');
-  el.linkCodeWrapper.style.display = 'none';
-});
-
-el.btnCloseLinkModal.addEventListener('click', () => el.linkDeviceModal.classList.remove('active'));
-el.btnCloseLinkModalBtn.addEventListener('click', () => el.linkDeviceModal.classList.remove('active'));
-
-el.btnGenerateLinkCode.addEventListener('click', async () => {
+async function newLinkCode() {
+  el.linkCodeExpiry.textContent = '';
   try {
     const res = await state.api.post('/api/devices/enroll-code', {});
     el.linkCodeDisplay.textContent = res.code;
-    el.linkCodeExpiry.textContent = `Expires at ${new Date(res.expires).toLocaleTimeString()}`;
-    el.linkCodeWrapper.style.display = 'block';
+    el.linkCodeExpiry.textContent = `Works once, until ${new Date(res.expires).toLocaleTimeString([], { timeStyle: 'short' })}.`;
   } catch (err) {
-    showToast(err.message, 'error');
+    el.linkCodeExpiry.textContent = err.message;
   }
-});
+}
 
-el.btnCopyLinkCode.addEventListener('click', async () => {
-  const code = el.linkCodeDisplay.textContent;
-  await navigator.clipboard?.writeText(code).catch(() => {});
-  showToast('Link code copied!', 'success');
+el.btnAddDeviceModal.addEventListener('click', async () => {
+  el.linkServerText.textContent = state.publicUrl || state.serverUrl;
+  el.linkCodeDisplay.textContent = '········';
+  el.linkDeviceModal.classList.add('active');
+  newLinkCode();
+  try {
+    const { files = [] } = await state.api.get('/api/downloads');
+    const host = files.find((f) => f.kind === 'host');
+    el.linkHostDownload.hidden = !host;
+    if (host) el.linkHostDownloadLink.href = state.serverUrl + host.url;
+  } catch { el.linkHostDownload.hidden = true; }
 });
+el.btnCloseLinkModalBtn.addEventListener('click', () => el.linkDeviceModal.classList.remove('active'));
+el.btnGenerateLinkCode.addEventListener('click', newLinkCode);
+el.btnCopyLinkCode.addEventListener('click', () => copyText(el.linkCodeDisplay.textContent, 'Code copied.'));
 
 let sharingDevice = null;
 async function loadDeviceShares(deviceId) {
-  el.existingSharesList.innerHTML = 'Loading…';
   try {
     const { shares = [] } = await state.api.get(`/api/devices/${deviceId}/shares`);
-    if (!shares.length) {
-      el.existingSharesList.innerHTML = 'Not shared with anyone yet.';
-      return;
-    }
-    el.existingSharesList.innerHTML = '';
-    for (const s of shares) {
-      const row = document.createElement('div');
-      row.className = 'row-item';
-      row.innerHTML = `
-        <span>${escapeHtml(s.name || s.email)} <small style="color:var(--text-dim);">(${escapeHtml(s.email)})</small></span>
-        <button class="btn btn-danger" style="padding: 3px 8px; font-size: 11px;">Revoke</button>
-      `;
-      row.querySelector('button').onclick = async () => {
+    el.existingSharesList.replaceChildren(...(shares.length ? shares.map((s) => h('div', {},
+      h('span', {}, s.name || s.email, s.name && h('small', {}, s.email)),
+      h('button', { class: 'btn btn-small btn-danger', onclick: async () => {
         try {
           await state.api.del(`/api/devices/${deviceId}/shares/${s.id}`);
-          showToast(`Removed share for ${s.email}`, 'success');
           loadDeviceShares(deviceId);
-        } catch (err) {
-          showToast(err.message, 'error');
-        }
-      };
-      el.existingSharesList.appendChild(row);
-    }
+        } catch (err) { showToast(err.message, 'error'); }
+      } }, 'Stop sharing')))
+      : [h('span', { class: 'quiet' }, 'Only you can open it right now.')]));
   } catch (err) {
-    el.existingSharesList.innerHTML = escapeHtml(err.message);
+    el.existingSharesList.textContent = err.message;
   }
 }
 
 function openShareModal(device) {
   sharingDevice = device;
-  el.shareModalTitle.textContent = `Share "${device.name}"`;
+  el.shareModalTitle.textContent = `Share ${device.name}`;
   el.shareEmailInput.value = '';
+  el.existingSharesList.textContent = 'Loading…';
   el.shareDeviceModal.classList.add('active');
+  el.shareEmailInput.focus();
   loadDeviceShares(device.id);
 }
 
-el.btnCloseShareModal.addEventListener('click', () => el.shareDeviceModal.classList.remove('active'));
 el.btnCancelShare.addEventListener('click', () => el.shareDeviceModal.classList.remove('active'));
 
 el.btnConfirmShare.addEventListener('click', async () => {
@@ -1576,7 +1503,6 @@ el.btnConfirmShare.addEventListener('click', async () => {
   if (!email || !sharingDevice) return;
   try {
     await state.api.post(`/api/devices/${sharingDevice.id}/shares`, { email });
-    showToast(`Access shared with ${email}!`, 'success');
     el.shareEmailInput.value = '';
     loadDeviceShares(sharingDevice.id);
   } catch (err) {
@@ -1584,36 +1510,24 @@ el.btnConfirmShare.addEventListener('click', async () => {
   }
 });
 
-let renamingDevice = null;
-function openRenameModal(device) {
-  renamingDevice = device;
-  el.renameDeviceInput.value = device.name;
-  el.renameDeviceModal.classList.add('active');
-  setTimeout(() => el.renameDeviceInput.focus(), 50);
-}
-el.btnCloseRenameModal.addEventListener('click', () => el.renameDeviceModal.classList.remove('active'));
-el.btnCancelRename.addEventListener('click', () => el.renameDeviceModal.classList.remove('active'));
-el.btnConfirmRename.addEventListener('click', async () => {
-  const name = el.renameDeviceInput.value.trim();
-  if (!name || !renamingDevice) return;
+async function renameDevice(device) {
+  const name = await askText({ title: `Rename ${device.name}`, input: device.name, ok: 'Rename' });
+  if (!name || name === device.name) return;
   try {
-    await state.api.patch(`/api/devices/${renamingDevice.id}`, { name });
-    el.renameDeviceModal.classList.remove('active');
-    showToast('Device renamed.', 'success');
+    await state.api.patch(`/api/devices/${device.id}`, { name: name.slice(0, 60) });
     loadDevices();
   } catch (err) {
     showToast(err.message, 'error');
   }
-});
+}
 
 async function removeDevice(device) {
   const sure = await askConfirm({
-    title: `Remove "${device.name}"?`, message: 'You will need a new link code to add it again.', ok: 'Remove', danger: true,
+    title: `Remove ${device.name}?`, message: 'You can add it again later with a new code.', ok: 'Remove', danger: true,
   });
   if (!sure) return;
   try {
     await state.api.del(`/api/devices/${device.id}`);
-    showToast('Device removed.', 'success');
     loadDevices();
   } catch (err) {
     showToast(err.message, 'error');
@@ -1621,8 +1535,50 @@ async function removeDevice(device) {
 }
 
 // -------------------------------------------------------------
-// Admin View
+// Server page (admins)
 // -------------------------------------------------------------
+const AUDIT_TEXT = {
+  login: 'signed in', 'login.failed': 'failed to sign in', 'account.created': 'created an account',
+  'device.enrolled': 'added', 'device.online': 'came online', 'device.removed': 'removed', 'device.unlinked': 'was unlinked from its own side',
+  'device.shared': 'shared', 'device.unshared': 'stopped sharing',
+  'session.requested': 'asked to open', 'session.connected': 'connected to', 'session.rejected': 'was refused by',
+  'session.closed': 'disconnected from', 'session.ended': 'disconnected from',
+};
+
+function auditRows(events, withPerson) {
+  if (!events.length) return [h('span', {}, 'Nothing yet.')];
+  return events.flatMap((a) => [h('time', {}, when(a.ts)), h('span', {}, auditText(a, withPerson))]);
+}
+
+function auditText(a, withPerson) {
+  const what = AUDIT_TEXT[a.event] || String(a.event || 'event').replace(/\./g, ' ');
+  const device = a.device_name || a.detail?.name || '';
+  const itself = /^device\.(online|unlinked)$/.test(a.event);
+  const words = itself ? [device, what] : [withPerson && (a.email || a.user_id || 'Someone'), what, device];
+  const text = `${words.filter(Boolean).join(' ')}${a.ip ? ` (${a.ip})` : ''}`;
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+function userRow(u) {
+  const change = (fn) => async () => {
+    try { if (await fn() !== false) loadAdminData(); } catch (err) { showToast(err.message, 'error'); }
+  };
+  const self = u.id === state.user.id;
+  const facts = [u.email, u.role === 'admin' && 'admin', `${u.devices || 0} computer${u.devices === 1 ? '' : 's'}`, u.disabled && 'blocked'].filter(Boolean).join(' · ');
+  return h('div', {},
+    h('span', {}, u.name || u.email, self && ' (you)', h('small', {}, facts)),
+    !self && h('details', { class: 'more' },
+      h('summary', { class: 'btn btn-small', 'aria-label': `Change ${u.email}` }, 'Change'),
+      h('div', {},
+        h('button', { onclick: change(() => state.api.patch(`/api/admin/users/${u.id}`, { role: u.role === 'admin' ? 'user' : 'admin' })) }, u.role === 'admin' ? 'Remove admin rights' : 'Make admin'),
+        h('button', { onclick: change(() => state.api.patch(`/api/admin/users/${u.id}`, { disabled: !u.disabled })) }, u.disabled ? 'Unblock' : 'Block'),
+        h('button', { class: 'btn-danger', onclick: change(async () => {
+          const sure = await askConfirm({ title: `Delete ${u.email}?`, message: 'Their computers are removed from this server too.', ok: 'Delete', danger: true });
+          if (!sure) return false;
+          return state.api.del(`/api/admin/users/${u.id}`);
+        }) }, 'Delete'))));
+}
+
 async function loadAdminData() {
   if (!state.api || state.user?.role !== 'admin') return;
   try {
@@ -1634,107 +1590,28 @@ async function loadAdminData() {
     ]);
 
     const st = settingsRes.stats || {};
-    el.adminStatsGrid.innerHTML = [
-      ['Users', st.users ?? 0],
-      ['Devices', st.devices ?? 0],
-      ['Online Hosts', st.onlineDevices ?? 0],
-      ['Connected Clients', st.connectedClients ?? 0],
-      ['Active Sessions', st.activeSessions ?? 0],
-    ].map(([label, val]) => `
-      <div class="stat-card">
-        <div class="stat-card-value">${val}</div>
-        <div class="stat-card-label">${label}</div>
-      </div>
-    `).join('');
+    const count = (n, one, many = one + 's') => `${n ?? 0} ${n === 1 ? one : many}`;
+    el.adminStatsGrid.textContent = `${count(st.users, 'person', 'people')}, ${count(st.devices, 'computer')} (${st.onlineDevices ?? 0} online), ${count(st.activeSessions, 'session')} open right now.`;
 
     el.adminServerName.value = settingsRes.serverName || 'OrbitDesk';
     el.adminRegistrationMode.value = settingsRes.registration || 'invite';
 
-    const users = usersRes.users || [];
-    el.adminUsersList.innerHTML = '';
-    if (!users.length) {
-      el.adminUsersList.textContent = 'No users found.';
-    } else {
-      for (const u of users) {
-        const isSelf = u.id === state.user.id;
-        const row = document.createElement('div');
-        row.className = 'row-item';
-        row.innerHTML = `
-          <div>
-            <strong style="color:#fff;">${escapeHtml(u.name || u.email)}</strong>
-            <small style="color:var(--text-dim);"> (${escapeHtml(u.email)}) · ${u.devices || 0} devices</small>
-            ${u.disabled ? '<span class="status-pill offline" style="margin-left:6px; color:#fca5a5;">Disabled</span>' : ''}
-          </div>
-          <div style="display:flex; gap:6px; align-items:center;">
-            <span class="status-pill online">${u.role}</span>
-            ${!isSelf ? `
-              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" data-uact="role">${u.role === 'admin' ? 'Make User' : 'Make Admin'}</button>
-              <button class="btn btn-secondary" style="padding:3px 8px; font-size:11px;" data-uact="toggle">${u.disabled ? 'Enable' : 'Disable'}</button>
-              <button class="btn btn-danger" style="padding:3px 8px; font-size:11px;" data-uact="del">✕</button>
-            ` : ''}
-          </div>
-        `;
-        row.querySelectorAll('[data-uact]').forEach((btn) => {
-          btn.onclick = async () => {
-            const act = btn.getAttribute('data-uact');
-            try {
-              if (act === 'role') {
-                await state.api.patch(`/api/admin/users/${u.id}`, { role: u.role === 'admin' ? 'user' : 'admin' });
-              } else if (act === 'toggle') {
-                await state.api.patch(`/api/admin/users/${u.id}`, { disabled: !u.disabled });
-              } else if (act === 'del') {
-                const sure = await askConfirm({
-                  title: 'Delete this user?', message: `${u.email} and all their devices will be removed.`, ok: 'Delete', danger: true,
-                });
-                if (!sure) return;
-                await state.api.del(`/api/admin/users/${u.id}`);
-              }
-              loadAdminData();
-            } catch (err) {
-              showToast(err.message, 'error');
-            }
-          };
-        });
-        el.adminUsersList.appendChild(row);
-      }
-    }
+    el.adminUsersList.replaceChildren(...(usersRes.users || []).map(userRow));
 
-    const invites = invitesRes.invites || [];
-    el.adminInvitesList.innerHTML = '';
-    if (!invites.length) {
-      el.adminInvitesList.textContent = 'No invite codes generated yet.';
-    } else {
-      for (const inv of invites) {
-        const expired = inv.expires_at < Date.now();
-        const status = inv.used_by_email ? `Used by ${inv.used_by_email}` : (expired ? 'Expired' : `Valid until ${new Date(inv.expires_at).toLocaleDateString()}`);
-        const row = document.createElement('div');
-        row.className = 'row-item';
-        row.innerHTML = `
-          <div>
-            <span class="status-pill online">${inv.role}</span>
-            <span style="margin-left:8px; color:#fff;">${escapeHtml(inv.note || 'Invite')}</span>
-            <div style="font-size:11px; color:var(--text-dim); margin-top:2px;">${escapeHtml(status)}</div>
-          </div>
-          <button class="btn btn-danger" style="padding:3px 8px; font-size:11px;">Revoke</button>
-        `;
-        row.querySelector('button').onclick = async () => {
-          try {
-            await state.api.del(`/api/admin/invites/${inv.id}`);
-            loadAdminData();
-          } catch (err) {
-            showToast(err.message, 'error');
-          }
-        };
-        el.adminInvitesList.appendChild(row);
-      }
-    }
+    el.adminInvitesList.replaceChildren(...(invitesRes.invites || []).map((inv) => {
+      const status = inv.used_by_email ? `Used by ${inv.used_by_email}`
+        : inv.expires_at < Date.now() ? 'Expired' : `Not used yet, valid until ${new Date(inv.expires_at).toLocaleDateString()}`;
+      return h('div', {},
+        h('span', {}, inv.note || 'Invite', inv.role === 'admin' && ' (admin)', h('small', {}, status)),
+        h('button', { class: 'btn btn-small', onclick: async () => {
+          try { await state.api.del(`/api/admin/invites/${inv.id}`); loadAdminData(); } catch (err) { showToast(err.message, 'error'); }
+        } }, inv.used_by_email || inv.expires_at < Date.now() ? 'Clear' : 'Cancel'));
+    }));
 
     const events = auditsRes.events || [];
-    el.adminAuditLogs.textContent = events.map((a) =>
-      `[${new Date(a.ts).toLocaleString()}] ${String(a.event || 'event').toUpperCase()} — ${a.email || a.user_id || 'system'}${a.device_name ? ` on ${a.device_name}` : ''} (${a.ip || 'local'})`
-    ).join('\n') || 'No audit records.';
+    el.adminAuditLogs.replaceChildren(...auditRows(events, true));
   } catch (err) {
-    showToast('Admin load failed: ' + err.message, 'error');
+    showToast('Could not load the server page: ' + err.message, 'error');
   }
 }
 
@@ -1744,7 +1621,7 @@ el.btnSaveAdminSettings.addEventListener('click', async () => {
       serverName: el.adminServerName.value.trim(),
       registration: el.adminRegistrationMode.value,
     });
-    showToast('Server settings saved!', 'success');
+    showToast('Saved.');
     loadAdminData();
   } catch (err) {
     showToast(err.message, 'error');
@@ -1759,82 +1636,63 @@ el.btnCreateInviteModal.addEventListener('click', async () => {
       note: el.inviteNoteInput.value.trim(),
     });
     el.newInviteCodeText.textContent = inv.code;
-    el.newInviteResult.style.display = 'flex';
+    el.newInviteResult.hidden = false;
     el.inviteNoteInput.value = '';
-    showToast(`Created invite code: ${inv.code}`, 'success');
     loadAdminData();
   } catch (err) {
     showToast(err.message, 'error');
   }
 });
 
-el.btnCopyNewInvite.addEventListener('click', async () => {
-  const code = el.newInviteCodeText.textContent;
-  await navigator.clipboard?.writeText(code).catch(() => {});
-  showToast('Invite code copied!', 'success');
-});
+el.btnCopyNewInvite.addEventListener('click', () => copyText(el.newInviteCodeText.textContent, 'Invite code copied.'));
 
 // -------------------------------------------------------------
-// Settings View (Profile, 2FA, Password, Sessions, Activity)
+// Account page
 // -------------------------------------------------------------
 function renderTotpSection() {
+  const code = () => h('input', { type: 'text', class: 'mono', inputmode: 'numeric', maxlength: 6, autocomplete: 'one-time-code' });
+  const field = (label, input) => h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), input);
+  const attempt = (fn) => async () => { try { await fn(); } catch (err) { showToast(err.message, 'error'); } };
+
   if (state.user?.totpEnabled) {
-    el.totpSection.innerHTML = `
-      <div style="margin-bottom: 14px;"><span class="status-pill online">✓ Two-Factor Authentication Active</span></div>
-      <div class="form-group">
-        <label>Current Password (to disable 2FA)</label>
-        <input type="password" id="disableTotpPw" class="form-input">
-      </div>
-      <div class="form-group">
-        <label>Current 6-Digit Code</label>
-        <input type="text" id="disableTotpCode" class="form-input" maxlength="6" placeholder="123456">
-      </div>
-      <button class="btn btn-danger" id="btnDisableTotp">Disable 2FA</button>
-    `;
-    document.getElementById('btnDisableTotp').onclick = async () => {
-      try {
-        await state.api.post('/api/me/totp/disable', {
-          password: document.getElementById('disableTotpPw').value,
-          code: document.getElementById('disableTotpCode').value.trim(),
-        });
-        state.user.totpEnabled = false;
-        showToast('Two-Factor Authentication disabled.', 'success');
-        renderTotpSection();
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    };
+    const password = h('input', { type: 'password', autocomplete: 'current-password' });
+    const current = code();
+    el.totpSection.replaceChildren(
+      h('p', { class: 'quiet' }, 'On. Signing in needs a code from your authenticator app.'),
+      h('details', { class: 'spaced' }, h('summary', {}, 'Turn it off'),
+        h('div', { class: 'spaced' }, field('Password', password), field('Current code', current),
+          h('button', { type: 'button', class: 'btn btn-danger', onclick: attempt(async () => {
+            await state.api.post('/api/me/totp/disable', { password: password.value, code: current.value.trim() });
+            state.user.totpEnabled = false;
+            renderTotpSection();
+          }) }, 'Turn off'))));
     return;
   }
-
-  el.totpSection.innerHTML = '<button class="btn btn-primary" id="btnSetupTotp">Set Up 2FA</button>';
-  document.getElementById('btnSetupTotp').onclick = async () => {
-    try {
+  el.totpSection.replaceChildren(
+    h('p', { class: 'quiet' }, 'Off. Turn it on if this server can be reached from the internet: a stolen password is then not enough to get in.'),
+    h('button', { type: 'button', class: 'btn spaced', onclick: attempt(async () => {
       const res = await state.api.post('/api/me/totp/setup', {});
-      el.totpSection.innerHTML = `
-        <p style="font-size:13px; color:var(--text-muted); margin-bottom:10px;">Scan this QR code with Google Authenticator, Bitwarden, or 1Password (or enter secret: <code style="color:#38bdf8;">${escapeHtml(res.secret)}</code>):</p>
-        <img src="${res.qr}" style="width:160px; height:160px; border-radius:8px; margin-bottom:12px; border:2px solid #fff;">
-        <div class="form-group">
-          <label>Enter 6-digit verification code to confirm</label>
-          <input type="text" id="verifyTotpInput" class="form-input" placeholder="123456" maxlength="6" style="width:200px;">
-        </div>
-        <button class="btn btn-primary" id="btnConfirmTotp" style="margin-top:6px;">Verify &amp; Enable</button>
-      `;
-      document.getElementById('btnConfirmTotp').onclick = async () => {
-        const code = document.getElementById('verifyTotpInput').value.trim();
-        try {
-          await state.api.post('/api/me/totp/enable', { code });
+      const first = code();
+      el.totpSection.replaceChildren(
+        h('p', {}, 'Scan this with an authenticator app, then type the code it shows.'),
+        h('img', { class: 'spaced', src: res.qr, alt: 'QR code for your authenticator app', width: 180, height: 180 }),
+        h('p', { class: 'hint' }, 'Or enter this key by hand: ', h('code', {}, res.secret)),
+        h('div', { class: 'spaced' }, field('Code', first)),
+        h('button', { type: 'button', class: 'btn btn-primary', onclick: attempt(async () => {
+          await state.api.post('/api/me/totp/enable', { code: first.value.trim() });
           state.user.totpEnabled = true;
-          showToast('Two-Factor Authentication enabled!', 'success');
           renderTotpSection();
-        } catch (err) {
-          showToast(err.message, 'error');
-        }
-      };
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  };
+        }) }, 'Turn on'));
+    }) }, 'Set up'));
+}
+
+/** "Chrome on Windows" instead of the browser's whole user-agent string. */
+function clientName(ua) {
+  const s = String(ua || '');
+  if (!/Mozilla/.test(s)) return s || 'Unknown app';
+  const browser = [['Edg/', 'Edge'], ['OPR/', 'Opera'], ['Firefox/', 'Firefox'], ['Chrome/', 'Chrome'], ['Safari/', 'Safari']].find(([k]) => s.includes(k))?.[1] || 'Browser';
+  const system = [['iPhone', 'iPhone'], ['iPad', 'iPad'], ['Android', 'Android'], ['Windows', 'Windows'], ['Mac OS', 'Mac'], ['Linux', 'Linux']].find(([k]) => s.includes(k))?.[1];
+  return system ? `${browser} on ${system}` : browser;
 }
 
 async function loadSettingsData() {
@@ -1850,35 +1708,14 @@ async function loadSettingsData() {
       state.api.get('/api/me/audit'),
     ]);
 
-    el.mySessionsList.innerHTML = '';
-    if (!sessions.length) {
-      el.mySessionsList.textContent = 'No active sessions.';
-    } else {
-      for (const s of sessions) {
-        const row = document.createElement('div');
-        row.className = 'row-item';
-        row.innerHTML = `
-          <div>
-            <strong style="color:#fff;">${escapeHtml(s.client || 'Browser')}</strong>
-            ${s.current ? '<span class="status-pill online" style="margin-left:6px;">Current</span>' : ''}
-            <div style="font-size:11px; color:var(--text-dim);">IP ${escapeHtml(s.ip || 'unknown')} · Last seen ${new Date(s.last_seen).toLocaleString()}</div>
-          </div>
-          ${!s.current ? '<button class="btn btn-danger" style="padding:3px 8px; font-size:11px;">Revoke</button>' : ''}
-        `;
-        const btn = row.querySelector('button');
-        if (btn) {
-          btn.onclick = async () => {
-            await state.api.del(`/api/me/sessions/${s.id}`);
-            loadSettingsData();
-          };
-        }
-        el.mySessionsList.appendChild(row);
-      }
-    }
+    el.mySessionsList.replaceChildren(...sessions.map((s) => h('div', {},
+      h('span', {}, clientName(s.client), s.current && ' (this one)', h('small', {}, `${s.ip || 'unknown address'}, last used ${when(s.last_seen)}`)),
+      !s.current && h('button', { class: 'btn btn-small btn-danger', onclick: async () => {
+        try { await state.api.del(`/api/me/sessions/${s.id}`); loadSettingsData(); } catch (err) { showToast(err.message, 'error'); }
+      } }, 'Sign out'))));
+    el.btnRevokeOtherSessions.hidden = sessions.length < 2;
 
-    el.myAuditList.textContent = events.map((a) =>
-      `[${new Date(a.ts).toLocaleString()}] ${String(a.event || 'event').toUpperCase()}${a.device_name ? ` (${a.device_name})` : ''} · ${a.ip || 'local'}`
-    ).join('\n') || 'No recent activity.';
+    el.myAuditList.replaceChildren(...auditRows(events, false));
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -1886,12 +1723,11 @@ async function loadSettingsData() {
 
 el.btnSaveProfileName.addEventListener('click', async () => {
   const name = el.inputProfileName.value.trim();
-  if (!name) return showToast('Name cannot be empty.', 'error');
+  if (!name) return showToast('Type a name first.', 'error');
   try {
     await state.api.patch('/api/me', { name });
     if (state.user) state.user.name = name;
-    el.userAvatar.textContent = name[0].toUpperCase();
-    showToast('Profile name updated.', 'success');
+    showToast('Saved.');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -1900,20 +1736,21 @@ el.btnSaveProfileName.addEventListener('click', async () => {
 el.btnRevokeOtherSessions.addEventListener('click', async () => {
   try {
     const r = await state.api.post('/api/me/sessions/revoke-others', {});
-    showToast(`Signed out ${r.revoked || 0} other session(s).`, 'success');
+    showToast(r.revoked === 1 ? 'Signed out 1 other device.' : `Signed out ${r.revoked || 0} other devices.`);
     loadSettingsData();
   } catch (err) {
     showToast(err.message, 'error');
   }
 });
 
-el.btnChangePassword.addEventListener('click', async () => {
+el.passwordForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
   const current = el.inputOldPassword.value;
   const next = el.inputNewPassword.value;
-  if (!current || !next) return showToast('Please fill in password fields', 'error');
+  if (!current || !next) return showToast('Fill in both passwords.', 'error');
   try {
     await state.api.post('/api/me/password', { current, next });
-    showToast('Password changed successfully! Other sessions signed out.', 'success');
+    showToast('Password changed. Your other devices were signed out.');
     el.inputOldPassword.value = '';
     el.inputNewPassword.value = '';
     loadSettingsData();
@@ -1921,11 +1758,6 @@ el.btnChangePassword.addEventListener('click', async () => {
     showToast(err.message, 'error');
   }
 });
-
-// Utilities
-function escapeHtml(str) {
-  return String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-}
 
 function formatBytes(bytes) {
   if (!bytes) return '0 B';

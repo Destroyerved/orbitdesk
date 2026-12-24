@@ -1,59 +1,51 @@
-import fs from 'node:fs';
+// Draws the OrbitDesk mark (an O standing on a desk) in every size the apps need.
+// web/assets/icon.svg is the same drawing; keep the two in step.
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const sourceIcon = path.join(root, 'web', 'assets', 'icon.jpg');
 
-if (!fs.existsSync(sourceIcon)) {
-  throw new Error(`Missing canonical source icon: ${sourceIcon}`);
-}
-
-const targets = [
-  'host/assets',
-  'client-desktop/assets',
-  'web/assets',
-  'website/assets',
-];
-
-for (const rel of targets) {
-  fs.mkdirSync(path.join(root, rel), { recursive: true });
-}
-
-const pyScript = `
+const py = `
 import os, sys
-from PIL import Image
+from PIL import Image, ImageDraw
 
 root = sys.argv[1]
-src_path = sys.argv[2]
-targets = sys.argv[3:]
+TAPE, INK = (255, 214, 10, 255), (23, 25, 27, 255)
 
-img = Image.open(src_path).convert('RGBA')
-icon_512 = img.resize((512, 512), Image.Resampling.LANCZOS)
-icon_192 = img.resize((192, 192), Image.Resampling.LANCZOS)
-tray_32 = img.resize((32, 32), Image.Resampling.LANCZOS)
+def mark(size, bleed=False):
+    k = max(4, 2048 // size)  # drawn large, then scaled down, for smooth edges
+    s = size * k / 512
+    img = Image.new('RGBA', (size * k, size * k), TAPE if bleed else (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    if not bleed:
+        d.rounded_rectangle((0, 0, 512 * s - 1, 512 * s - 1), radius=76 * s, fill=TAPE)
+    # On a phone the launcher crops the edges, so the drawing sits further in.
+    z, o = (0.78, 512 * 0.11) if bleed else (1, 0)
+    p = lambda v: (v * z + o) * s
+    d.ellipse((p(114), p(74), p(398), p(358)), fill=INK)
+    d.ellipse((p(174), p(134), p(338), p(298)), fill=TAPE)
+    d.rounded_rectangle((p(82), p(346), p(430), p(406)), radius=8 * z * s, fill=INK)
+    return img.resize((size, size), Image.Resampling.LANCZOS)
 
-for rel in targets:
-    out_dir = os.path.join(root, rel)
-    os.makedirs(out_dir, exist_ok=True)
-    jpg_dst = os.path.join(out_dir, 'icon.jpg')
-    if os.path.abspath(src_path) != os.path.abspath(jpg_dst):
-        img.convert('RGB').save(jpg_dst, format='JPEG', quality=95)
-    icon_512.save(os.path.join(out_dir, 'icon.png'), format='PNG')
-    tray_32.save(os.path.join(out_dir, 'tray.png'), format='PNG')
+def save(img, *rel):
+    path = os.path.join(root, *rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    img.save(path)
 
-web_assets = os.path.join(root, 'web', 'assets')
-icon_192.save(os.path.join(web_assets, 'icon-192.png'), format='PNG')
-icon_512.save(os.path.join(web_assets, 'icon-512.png'), format='PNG')
-
-ico_sizes = [(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
-for rel in ('host/assets', 'client-desktop/assets'):
-    ico_dst = os.path.join(root, rel, 'icon.ico')
-    img.save(ico_dst, format='ICO', sizes=ico_sizes)
+for app in ('host', 'client-desktop'):
+    save(mark(512), app, 'assets', 'icon.png')
+    save(mark(32), app, 'assets', 'tray.png')
+    sizes = [16, 24, 32, 48, 64, 128, 256]
+    big = mark(256)
+    big.save(os.path.join(root, app, 'assets', 'icon.ico'), format='ICO',
+             sizes=[(n, n) for n in sizes], append_images=[mark(n) for n in sizes[:-1]])
+save(mark(512), 'web', 'assets', 'icon.png')
+save(mark(192), 'web', 'assets', 'icon-192.png')
+save(mark(512), 'web', 'assets', 'icon-512.png')
+save(mark(512, bleed=True), 'web', 'assets', 'icon-maskable.png')
+save(mark(180, bleed=True), 'web', 'assets', 'apple-touch-icon.png')
 `;
 
-const pyBin = process.platform === 'win32' ? 'python' : 'python3';
-execFileSync(pyBin, ['-c', pyScript, root, sourceIcon, ...targets], { stdio: 'inherit' });
-
-console.log('OrbitDesk icons generated (PNG, ICO, PWA sizes) and placed successfully.');
+execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', py, root], { stdio: 'inherit' });
+console.log('Icons written.');

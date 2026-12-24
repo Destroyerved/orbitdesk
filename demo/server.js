@@ -58,7 +58,7 @@ export async function createDemoServer({ machines, token = 'ods_demo' }) {
   }
   log('account.created', { ts: now - 90 * DAY });
   for (const d of devices.values()) log('device.enrolled', { device: d.name, ts: now - 40 * DAY });
-  log('session.relay_open', { device: machines[0].name, email: 'maya@orbitdesk.demo', ip: '198.51.100.31', ts: now - 3 * 3600e3 });
+  log('session.connected', { device: machines[0].name, email: 'maya@orbitdesk.demo', ip: '198.51.100.31', ts: now - 3 * 3600e3 });
   log('login', { ts: now });
 
   // ---------------------------------------------------------------- live state

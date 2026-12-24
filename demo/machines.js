@@ -4,14 +4,11 @@ import { DemoFiles } from './files.js';
 const GB = 1024 ** 3;
 const ALL = { view: true, control: true, clipboard: true, terminal: true, files: true, tunnels: false, power: true, audio: false };
 
-const WELCOME = `Welcome to OrbitDesk!
+const WELCOME = `This PC isn't real. It lives in your
+browser tab. The app around it is the
+real one, encryption included.
 
-This PC lives in your browser tab, but
-the web app around it is the real one.
-Every click, key and picture is encrypted
-end to end before it reaches this screen.
-
-Try this:
+Things to try:
 - type here
 - drag a window by its title
 - draw something in Paint
@@ -42,14 +39,14 @@ export const machines = [
   {
     id: 'studio', name: 'Studio PC', platform: 'win32', online: true, user: 'demo', permissions: ALL,
     notes: 'C:\\Users\\demo\\Documents\\notes.txt', displays: 2,
-    colors: ['#0c4a6e', '#0369a1', '#0f766e'],
+    colors: ['#a9c6cf', '#5d8a8c', '#2f5d5a'],
     files: windowsDisk({ 'project-plan.md': '# Project plan\n\n1. Ship the relay\n2. Invite the team\n3. Celebrate\n' }),
     info: { hostname: 'STUDIO-01', os: 'Windows 11 Pro', arch: 'x64', cpu: 23, cpuModel: 'AMD Ryzen 7 7700', cores: 16, memTotal: 32 * GB, memFree: 18.4 * GB, uptime: 3 * 86400 + 4000 },
   },
   {
     id: 'atlas', name: 'Home Server', platform: 'linux', online: true, user: 'demo', permissions: ALL,
     notes: '/home/demo/Documents/notes.txt', displays: 1,
-    colors: ['#3b0764', '#6d28d9', '#9d174d'],
+    colors: ['#c9b8a8', '#8d6a5b', '#4f3a37'],
     files: new DemoFiles({
       windows: false,
       home: '/home/demo',
@@ -67,7 +64,7 @@ export const machines = [
   {
     id: 'office', name: 'Office PC', platform: 'win32', online: true, user: 'demo', permissions: ALL, password: 'orbit',
     notes: 'C:\\Users\\demo\\Documents\\notes.txt', displays: 1,
-    colors: ['#7c2d12', '#c2410c', '#a16207'],
+    colors: ['#b9c0cb', '#6f7d94', '#3c4961'],
     files: windowsDisk(),
     info: { hostname: 'OFFICE-14', os: 'Windows 11 Pro', arch: 'x64', cpu: 34, cpuModel: 'Intel Core i5-13500', cores: 20, memTotal: 16 * GB, memFree: 6.1 * GB, uptime: 9 * 3600 },
   },
@@ -75,7 +72,7 @@ export const machines = [
     id: 'maya', name: "Maya's Laptop", platform: 'win32', online: true, user: 'maya', owner: false, ownerEmail: 'maya@orbitdesk.demo',
     permissions: { ...ALL, terminal: false, power: false }, viewOnly: true,
     notes: 'C:\\Users\\demo\\Documents\\notes.txt', displays: 1,
-    colors: ['#14532d', '#15803d', '#0e7490'],
+    colors: ['#c4cfb2', '#7f9a63', '#48623c'],
     files: windowsDisk(),
     info: { hostname: 'MAYA-LT', os: 'Windows 11 Home', arch: 'x64', cpu: 17, cpuModel: 'Intel Core Ultra 5', cores: 14, memTotal: 16 * GB, memFree: 7.7 * GB, uptime: 5 * 3600 },
   },

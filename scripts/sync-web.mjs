@@ -1,6 +1,7 @@
 // Copies shared code into the places that load it without a bundler:
 //   packages/protocol/src  -> web/lib/protocol, host/engine/protocol
 //   xterm (node_modules)   -> web/vendor
+//   packages/ui + font     -> vendor/ of the web app, the host windows and the website
 //   web/                   -> client-desktop/app, mobile/www
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,6 +37,15 @@ const nm = r('node_modules');
 copyFile(path.join(nm, '@xterm/xterm/lib/xterm.mjs'), r('web/vendor/xterm.mjs'));
 copyFile(path.join(nm, '@xterm/xterm/css/xterm.css'), r('web/vendor/xterm.css'));
 copyFile(path.join(nm, '@xterm/addon-fit/lib/addon-fit.mjs'), r('web/vendor/addon-fit.mjs'));
+
+const font = path.join(nm, '@fontsource-variable/archivo');
+for (const dir of ['web/vendor', 'host/ui/vendor', 'website/vendor']) {
+  if (!fs.existsSync(r(path.dirname(dir)))) continue;
+  copyFile(r('packages/ui/base.css'), r(dir, 'base.css'));
+  copyFile(r('web/assets/icon.svg'), r(dir, 'icon.svg'));
+  for (const f of ['archivo-latin-wdth-normal.woff2', 'archivo-latin-ext-wdth-normal.woff2']) copyFile(path.join(font, 'files', f), r(dir, 'fonts', f));
+  copyFile(path.join(font, 'LICENSE'), r(dir, 'fonts', 'LICENSE'));
+}
 
 if (fs.existsSync(r('web/index.html'))) {
   copyDir(r('web'), r('client-desktop/app'));

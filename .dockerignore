@@ -10,6 +10,8 @@ out/
 server/data/
 server/public/
 web/vendor/
+website/vendor/
+host/ui/vendor/
 web/lib/protocol/
 host/engine/protocol/
 client-desktop/app/

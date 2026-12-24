@@ -12,6 +12,7 @@ COPY cli/package.json cli/
 RUN ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci --ignore-scripts
 
 COPY packages/protocol packages/protocol
+COPY packages/ui packages/ui
 COPY server server
 COPY web web
 COPY website website

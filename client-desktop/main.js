@@ -1,5 +1,5 @@
 // OrbitDesk Client for Windows — Main Process.
-const { app, BrowserWindow, Tray, Menu, ipcMain, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, shell, nativeImage, nativeTheme } = require('electron');
 const path = require('node:path');
 
 if (!app.requestSingleInstanceLock()) {
@@ -40,7 +40,7 @@ function createWindow() {
     minHeight: 640,
     title: 'OrbitDesk',
     icon: ICON,
-    backgroundColor: '#090d16',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#17191b' : '#e9ebed',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
