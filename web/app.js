@@ -16,6 +16,7 @@ const state = {
   control: null,
   devices: [],
   activeSession: null,
+  connecting: null, // the connection attempt in progress, if any
   authMode: 'login', // 'login' | 'register' | 'setup'
 };
 
@@ -271,6 +272,22 @@ function promptTrustNewKey(pinned, presented) {
     el.btnAbortHostKey.onclick = () => { cleanup(); resolve(false); };
     el.btnTrustNewHostKey.onclick = () => { cleanup(); resolve(true); };
   });
+}
+
+/**
+ * Connects, unless the person closes the session screen first. In that case the
+ * finished connection is dropped instead of staying open out of sight.
+ */
+async function connectForView(opts) {
+  const attempt = {};
+  state.connecting = attempt;
+  const mux = await connectDeviceWithTofu(opts);
+  if (state.connecting !== attempt) {
+    mux.close('cancelled');
+    return null;
+  }
+  state.connecting = null;
+  return mux;
 }
 
 async function connectDeviceWithTofu(opts) {
@@ -641,9 +658,10 @@ async function startDesktopSession(device) {
   el.selectDisplaySource.style.display = 'none';
   el.selectPowerAction.style.display = 'none';
   el.sessionStateText.textContent = 'Connecting…';
+  resetScreen();
 
   try {
-    const mux = await connectDeviceWithTofu({
+    const mux = await connectForView({
       server: state.serverUrl,
       control: state.control,
       deviceId: device.id,
@@ -651,6 +669,7 @@ async function startDesktopSession(device) {
       askPin: promptHostPin,
       onState: (s) => { el.sessionStateText.textContent = s; },
     });
+    if (!mux) return;
 
     const perms = mux.host?.permissions || {};
     state.activeSession = { mux, device, type: 'desktop', perms };
@@ -700,7 +719,7 @@ async function startDesktopSession(device) {
     setupCanvasViewer(mux);
     setupInputHandlers(mux);
   } catch (err) {
-    showToast(err.message, 'error');
+    if (el.remoteDesktopView.classList.contains('active')) showToast(err.message, 'error');
     closeDesktopSession();
   }
 }
@@ -719,6 +738,14 @@ async function setupWebRtcViewer(mux) {
       if (e.candidate && !mux.closed) mux.sendJson(CH.CTRL, { t: 'webrtc:candidate', candidate: e.candidate });
     };
 
+    // If the direct link dies, go back to the relay's frames instead of
+    // leaving the last video frame frozen on screen.
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState !== 'failed' || state.activeSession?.mux !== mux) return;
+      el.remoteVideo.srcObject = null;
+      el.remoteVideo.style.display = 'none';
+    };
+
     pc.ontrack = (e) => {
       el.remoteVideo.srcObject = e.streams[0];
       el.remoteVideo.style.display = 'block';
@@ -726,12 +753,15 @@ async function setupWebRtcViewer(mux) {
       el.remoteVideo.play().catch(() => {});
     };
 
+    const early = []; // candidates that arrive before the answer
+    const addCandidate = (c) => pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
     mux.on('json:' + CH.CTRL, async (m) => {
       if (pc.signalingState === 'closed') return;
       if (m.t === 'webrtc:answer') {
         await pc.setRemoteDescription(new RTCSessionDescription(m.sdp));
+        early.splice(0).forEach(addCandidate);
       } else if (m.t === 'webrtc:candidate' && m.candidate) {
-        await pc.addIceCandidate(new RTCIceCandidate(m.candidate)).catch(() => {});
+        if (pc.remoteDescription) addCandidate(m.candidate); else early.push(m.candidate);
       }
     });
 
@@ -902,13 +932,22 @@ function setupInputHandlers(mux) {
   });
 }
 
+/** Forget the last picture so it can't show up in the next session. */
+function resetScreen() {
+  el.remoteVideo.srcObject = null;
+  el.remoteVideo.style.display = 'none';
+  el.remoteCanvas.style.display = 'none';
+  el.remoteCanvas.width = el.remoteCanvas.width; // clears it
+}
+
 function closeDesktopSession() {
   const s = state.activeSession;
   state.activeSession = null;
+  state.connecting = null;
   s?.cleanupInput?.();
   if (s?.mux) s.mux.close();
   if (s?.pc) s.pc.close();
-  el.remoteVideo.srcObject = null;
+  resetScreen();
   el.remoteDesktopView.classList.remove('active');
 }
 
@@ -975,13 +1014,14 @@ async function startTerminalSession(device) {
   el.terminalContainer.innerHTML = '';
 
   try {
-    const mux = await connectDeviceWithTofu({
+    const mux = await connectForView({
       server: state.serverUrl,
       control: state.control,
       deviceId: device.id,
       purpose: 'shell',
       askPin: promptHostPin,
     });
+    if (!mux) return;
 
     const term = new Terminal({
       cursorBlink: true,
@@ -1059,7 +1099,7 @@ async function startTerminalSession(device) {
     };
     term.focus();
   } catch (err) {
-    showToast(err.message, 'error');
+    if (el.remoteTerminalView.classList.contains('active')) showToast(err.message, 'error');
     closeTerminalSession();
   }
 }
@@ -1067,6 +1107,7 @@ async function startTerminalSession(device) {
 function closeTerminalSession() {
   const s = state.activeSession;
   state.activeSession = null;
+  state.connecting = null;
   s?.cleanupTerm?.();
   if (s?.mux) s.mux.close();
   el.remoteTerminalView.classList.remove('active');
@@ -1106,13 +1147,14 @@ async function startFilesSession(device) {
   el.filesDeviceName.textContent = `${device.name} — Files`;
 
   try {
-    const mux = await connectDeviceWithTofu({
+    const mux = await connectForView({
       server: state.serverUrl,
       control: state.control,
       deviceId: device.id,
       purpose: 'files',
       askPin: promptHostPin,
     });
+    if (!mux) return;
 
     state.activeSession = { mux, device, type: 'files' };
     mux.on('close', (reason) => {
@@ -1137,7 +1179,7 @@ async function startFilesSession(device) {
     currentRemotePath = driveRes.home || drives[0] || remotePathSep;
     await loadRemoteDirectory(currentRemotePath);
   } catch (err) {
-    showToast(err.message, 'error');
+    if (el.remoteFilesView.classList.contains('active')) showToast(err.message, 'error');
     closeFilesSession();
   }
 }
@@ -1354,6 +1396,7 @@ el.fileDropZone.addEventListener('drop', async (e) => {
 function closeFilesSession() {
   const s = state.activeSession;
   state.activeSession = null;
+  state.connecting = null;
   if (s?.mux) s.mux.close();
   el.remoteFilesView.classList.remove('active');
 }

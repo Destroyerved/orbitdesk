@@ -46,6 +46,7 @@ export class HostSession {
     this.tunnels = new Map();         // sid -> net.Socket
     this.activeTransfers = new Map(); // sid -> readStream / { stream, error, close }
     this.frameInterval = null;
+    this._earlyCandidates = [];       // ICE candidates received before the offer is applied
   }
 
   describe() {
@@ -184,6 +185,7 @@ export class HostSession {
     const mux = new Mux(this.pipe);
     this.mux = mux;
     mux.on('close', (reason) => this.close(reason));
+    mux.on('transport', () => { if (this.ready && !this.closed) this.ctx.changed(); });
 
     this._setupControlChannel();
     this._setupInputChannel();
@@ -314,9 +316,10 @@ export class HostSession {
 
       if (req.t === 'webrtc:candidate') {
         try {
-          if (this.pc && req.candidate) {
-            await this.pc.addIceCandidate(new RTCIceCandidate(req.candidate));
-          }
+          if (!req.candidate) return;
+          // They arrive while the screen capture is still starting; keep them for later.
+          if (this.pc?.remoteDescription) await this.pc.addIceCandidate(new RTCIceCandidate(req.candidate));
+          else if (this._earlyCandidates.length < 100) this._earlyCandidates.push(req.candidate);
         } catch {}
         return;
       }
@@ -881,6 +884,9 @@ export class HostSession {
     }
 
     await pc.setRemoteDescription(new RTCSessionDescription(offerSdp));
+    for (const c of this._earlyCandidates.splice(0)) {
+      pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+    }
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
 
