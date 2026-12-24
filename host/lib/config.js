@@ -22,7 +22,8 @@ const DEFAULTS = {
   showBorder: true,
   paused: false,
   autoStart: true,
-  embeddedServer: { enabled: false, port: 7443, publicUrl: '', exposure: 'none' },
+  embeddedServer: { enabled: false, port: 7443, publicUrl: '', exposure: 'none' }, // publicPort: the one Tailscale Funnel uses
+  sshCommand: '', // set once SSH works from outside
   setupDone: false,
 };
 
@@ -107,7 +108,7 @@ class Config {
       publicKey: d.publicKey, linked: this.linked, unattended: d.unattended, hasPin: !!d.pinHash,
       approvalTimeout: d.approvalTimeout, permissions: d.permissions, tunnelTargets: d.tunnelTargets,
       notifyOnSession: d.notifyOnSession, showBorder: d.showBorder, paused: d.paused, autoStart: d.autoStart,
-      embeddedServer: d.embeddedServer, setupDone: d.setupDone,
+      embeddedServer: d.embeddedServer, sshCommand: d.sshCommand, setupDone: d.setupDone,
     };
   }
 }

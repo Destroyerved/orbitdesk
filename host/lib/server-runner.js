@@ -1,23 +1,16 @@
-// Runs the OrbitDesk server inside the host app ("all-in-one" mode) using
-// Electron's bundled Node, and publishes it to the internet through Tailscale
-// Funnel or a Cloudflare quick tunnel — no router/port-forwarding needed.
+// Runs the OrbitDesk server inside the host app, using Electron's bundled Node.
+// lib/anywhere.js gives it a public address; a temporary Cloudflare one is made here.
 const { app } = require('electron');
-const { spawn, execFile } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-
-const run = (cmd, args, timeout = 20000) => new Promise((resolve) => {
-  execFile(cmd, args, { timeout, windowsHide: true }, (err, stdout, stderr) =>
-    resolve({ ok: !err, code: err?.code ?? 0, stdout: String(stdout), stderr: String(stderr) }));
-});
 
 function findExe(name, candidates) {
   for (const c of candidates) if (fs.existsSync(c)) return c;
   return name; // rely on PATH
 }
 
-const TAILSCALE = findExe('tailscale', ['C:\\Program Files\\Tailscale\\tailscale.exe']);
 const CLOUDFLARED = findExe('cloudflared', ['C:\\Program Files (x86)\\cloudflared\\cloudflared.exe', 'C:\\Program Files\\cloudflared\\cloudflared.exe']);
 
 class EmbeddedServer extends EventEmitter {
@@ -85,36 +78,8 @@ class EmbeddedServer extends EventEmitter {
     this.emit('state');
   }
 
-  async restart(opts) { await this.stop(); await new Promise((r) => setTimeout(r, 800)); return this.start(opts); }
-
-  // ----------------------------------------------------------- exposure
-  async tailscaleStatus() {
-    const r = await run(TAILSCALE, ['status', '--json'], 8000);
-    if (!r.ok && !r.stdout) return { installed: false };
-    try {
-      const j = JSON.parse(r.stdout);
-      return {
-        installed: true,
-        running: j.BackendState === 'Running',
-        dnsName: (j.Self?.DNSName || '').replace(/\.$/, ''),
-        ip: j.Self?.TailscaleIPs?.[0] || null,
-      };
-    } catch { return { installed: true, running: false }; }
-  }
-
-  /** Publish via Tailscale Funnel on :8443 (keeps :443 free for anything else you already serve). */
-  async enableFunnel(port, httpsPort = 8443) {
-    const st = await this.tailscaleStatus();
-    if (!st.installed) throw new Error('Tailscale is not installed. Get it from tailscale.com/download.');
-    if (!st.running) throw new Error('Tailscale is not connected. Open Tailscale and sign in.');
-    const r = await run(TAILSCALE, ['funnel', '--bg', `--https=${httpsPort}`, `http://127.0.0.1:${port}`], 30000);
-    if (!r.ok) throw new Error((r.stderr || r.stdout || 'tailscale funnel failed').trim() + '\n\nFunnel must be allowed in your tailnet policy (admin console → Access controls).');
-    return `https://${st.dnsName}${httpsPort === 443 ? '' : ':' + httpsPort}`;
-  }
-
-  async disableFunnel(httpsPort = 8443) {
-    await run(TAILSCALE, ['funnel', `--https=${httpsPort}`, 'off'], 15000);
-  }
+  /** The running server shows this address to people who add a computer. */
+  setPublicUrl(url) { try { this.proc?.send({ t: 'public-url', url }); } catch { /* it reads it at the next start */ } }
 
   /** Temporary public URL through Cloudflare (changes on every restart). */
   startCloudflare(port) {
@@ -139,4 +104,4 @@ class EmbeddedServer extends EventEmitter {
   stopCloudflare() { try { this.cf?.kill(); } catch {} this.cf = null; this.cfUrl = null; }
 }
 
-module.exports = { EmbeddedServer, run };
+module.exports = { EmbeddedServer };

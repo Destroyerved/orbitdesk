@@ -2,508 +2,210 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>OrbitDesk Host</title>
-  <style>
-    :root {
-      --bg: #090d16;
-      --card-bg: rgba(18, 24, 38, 0.7);
-      --border: rgba(255, 255, 255, 0.08);
-      --border-accent: rgba(56, 189, 248, 0.3);
-      --primary: #0ea5e9;
-      --primary-hover: #0284c7;
-      --primary-glow: rgba(14, 165, 233, 0.25);
-      --accent: #a855f7;
-      --success: #10b981;
-      --danger: #ef4444;
-      --text: #f8fafc;
-      --text-muted: #94a3b8;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
-    input, textarea, .selectable { user-select: text; }
-    body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      height: 100vh;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    .app-container { display: flex; flex: 1; overflow: hidden; }
-    .sidebar {
-      width: 240px;
-      background: rgba(13, 17, 28, 0.95);
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      padding: 20px 14px;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 28px;
-      padding: 0 8px;
-    }
-    .brand-logo { width: 34px; height: 34px; border-radius: 8px; object-fit: cover; }
-    .brand-text {
-      font-size: 17px;
-      font-weight: 700;
-      letter-spacing: 0.5px;
-      background: linear-gradient(135deg, #38bdf8, #c084fc);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .nav-list { display: flex; flex-direction: column; gap: 4px; list-style: none; flex: 1; }
-    .nav-item {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 10px 14px;
-      border-radius: 8px;
-      color: var(--text-muted);
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .nav-item:hover { background: rgba(255, 255, 255, 0.05); color: #fff; }
-    .nav-item.active { background: var(--primary-glow); color: #38bdf8; font-weight: 600; }
-    .sidebar-footer {
-      border-top: 1px solid var(--border);
-      padding-top: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-    .status-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 8px;
-      border-radius: 9999px;
-      background: rgba(16, 185, 129, 0.15);
-      color: #34d399;
-      font-size: 11px;
-      font-weight: 600;
-    }
-    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-    .main-content {
-      flex: 1;
-      padding: 28px 36px;
-      overflow-y: auto;
-      background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.04), transparent 60%);
-    }
-    .page-title { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
-    .page-subtitle { font-size: 13px; color: var(--text-muted); margin-bottom: 24px; }
-    .section-card {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
-      margin-bottom: 20px;
-      backdrop-filter: blur(10px);
-    }
-    .card-header {
-      font-size: 15px;
-      font-weight: 600;
-      margin-bottom: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .form-group { margin-bottom: 16px; }
-    .form-group:last-child { margin-bottom: 0; }
-    label { display: block; font-size: 12px; font-weight: 500; color: var(--text-muted); margin-bottom: 6px; }
-    input[type="text"], input[type="email"], input[type="password"], input[type="number"], select {
-      width: 100%;
-      background: rgba(11, 14, 20, 0.8);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 9px 12px;
-      color: var(--text);
-      font-size: 13px;
-      outline: none;
-      transition: border-color 0.15s ease;
-    }
-    input:focus, select:focus { border-color: var(--primary); }
-    .btn {
-      padding: 8px 16px;
-      border-radius: 6px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      border: none;
-      transition: all 0.15s ease;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
-    .btn-secondary { background: rgba(255, 255, 255, 0.08); color: var(--text); border: 1px solid var(--border); }
-    .btn-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
-    .btn-danger { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.3); }
-    .btn-danger:hover:not(:disabled) { background: #ef4444; color: #fff; }
-    .checkbox-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 13px; cursor: pointer; }
-    .checkbox-row input { cursor: pointer; width: 16px; height: 16px; accent-color: var(--primary); }
-    .badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-    .tab-content { display: none; }
-    .tab-content.active { display: block; }
-    .banner {
-      padding: 12px 16px;
-      border-radius: 8px;
-      margin-bottom: 20px;
-      font-size: 13px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .banner-warning { background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.3); color: #fcd34d; }
-    .log-box {
-      background: #06080d;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12px;
-      color: #94a3b8;
-      max-height: 220px;
-      overflow-y: auto;
-      white-space: pre-wrap;
-      user-select: text;
-    }
-    .pill-tabs { display: inline-flex; background: rgba(0, 0, 0, 0.35); border-radius: 8px; padding: 3px; border: 1px solid var(--border); margin-bottom: 14px; }
-    .pill-tab { padding: 6px 12px; font-size: 12px; font-weight: 600; border-radius: 6px; border: none; background: transparent; color: var(--text-muted); cursor: pointer; }
-    .pill-tab.active { background: var(--primary); color: #fff; }
-    .session-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 10px 12px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: rgba(11, 14, 20, 0.55);
-      margin-bottom: 8px;
-      font-size: 13px;
-    }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-    #toastContainer {
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      z-index: 9999;
-    }
-    .toast {
-      padding: 10px 16px;
-      border-radius: 8px;
-      background: rgba(15, 23, 42, 0.96);
-      border: 1px solid var(--border);
-      color: #f8fafc;
-      font-size: 13px;
-      box-shadow: 0 10px 28px rgba(0,0,0,0.6);
-    }
-    .toast.success { border-color: rgba(16, 185, 129, 0.5); color: #6ee7b7; }
-    .toast.error { border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
-  </style>
+  <link rel="stylesheet" href="vendor/base.css">
+  <link rel="stylesheet" href="settings.css">
 </head>
 <body>
-  <div class="app-container">
-    <div class="sidebar">
-      <div class="brand">
-        <img class="brand-logo" src="../assets/icon.png" alt="OrbitDesk">
-        <span class="brand-text">OrbitDesk Host</span>
+  <!-- First run -->
+  <main id="setupScreen" class="setup" hidden>
+    <img src="vendor/icon.svg" alt="" width="48" height="48">
+    <h1>Set up this PC</h1>
+
+    <form id="setupForm">
+      <p class="quiet">Create the account you'll sign in with from your other devices.</p>
+      <div class="pair">
+        <div class="field"><label for="aioEmail">Email</label><input type="email" id="aioEmail" required autocomplete="off"></div>
+        <div class="field"><label for="aioPassword">Password</label><input type="password" id="aioPassword" required minlength="10" autocomplete="new-password"><small>At least 10 characters</small></div>
       </div>
-      <ul class="nav-list">
-        <li class="nav-item active" data-tab="tab-overview">💻 Device &amp; Link</li>
-        <li class="nav-item" data-tab="tab-security">🛡️ Security &amp; Access</li>
-        <li class="nav-item" data-tab="tab-server">🌐 Embedded Server</li>
-        <li class="nav-item" data-tab="tab-services">⚡ SSH &amp; Tunnels</li>
-        <li class="nav-item" data-tab="tab-history">📋 Session History</li>
-      </ul>
-      <div class="sidebar-footer">
-        <span id="hostStatusBadge" class="status-badge">
-          <span class="status-dot"></span> <span id="hostStatusText">OFFLINE</span>
-        </span>
-        <span id="versionText">v1.0.0</span>
+      <div class="pair">
+        <div class="field"><label for="aioDevice">Name for this PC</label><input type="text" id="aioDevice" maxlength="60" required></div>
+        <div class="field"><label for="aioPin">Access password for this PC</label><input type="password" id="aioPin" minlength="8" autocomplete="new-password"><small>Asked when you connect. Leave it empty and someone here has to press Allow each time.</small></div>
       </div>
-    </div>
-
-    <div class="main-content">
-      <!-- TAB 1: OVERVIEW / LINK -->
-      <div id="tab-overview" class="tab-content active">
-        <h1 class="page-title">Device &amp; Link Status</h1>
-        <p class="page-subtitle">Configure how this host computer connects to your OrbitDesk network.</p>
-
-        <div id="unlinkedBanner" class="banner banner-warning" style="display: none;">
-          ⚠️ This computer is not yet linked to an OrbitDesk account or server. Link it below or run All-in-One setup.
-        </div>
-
-        <div class="section-card">
-          <div class="card-header">
-            <span>Machine Profile</span>
-            <button id="btnSaveProfile" class="btn btn-secondary">Save Changes</button>
-          </div>
-          <div class="form-group">
-            <label>Device Name (as seen by clients)</label>
-            <input type="text" id="inputDeviceName" placeholder="My Desktop PC">
-          </div>
-          <div class="form-group">
-            <label>OrbitDesk Server Address</label>
-            <input type="text" id="inputServerUrl" placeholder="https://orbit.example.com:7443">
-          </div>
-          <div class="form-group" id="ownerGroup" style="display: none;">
-            <label>Linked Account</label>
-            <input type="text" id="inputOwnerEmail" disabled style="opacity: 0.7;">
-          </div>
-          <div class="form-group" id="fingerprintGroup" style="display: none;">
-            <label>Host Identity Key Fingerprint (ECDSA P-256)</label>
-            <input type="text" id="inputFingerprint" class="mono selectable" readonly style="opacity: 0.85; color: #38bdf8;">
-          </div>
-        </div>
-
-        <!-- LINK ACTIONS -->
-        <div id="linkSection" class="section-card">
-          <div class="card-header">
-            <span>Account Linking</span>
-            <button id="btnUnlinkAccount" class="btn btn-danger" style="display: none;">Unlink This Device</button>
-          </div>
-          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
-            Link this PC using a one-time enrollment code from your web dashboard, or sign in with your account credentials.
-          </p>
-
-          <div class="pill-tabs">
-            <button id="modeCredsBtn" class="pill-tab active" type="button">Email &amp; Password</button>
-            <button id="modeCodeBtn" class="pill-tab" type="button">1-Time Link Code</button>
-          </div>
-
-          <div id="linkCredsFields">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
-              <div class="form-group">
-                <label>Account Email</label>
-                <input type="email" id="inputLinkEmail" placeholder="admin@example.com">
-              </div>
-              <div class="form-group">
-                <label>Password</label>
-                <input type="password" id="inputLinkPassword" placeholder="••••••••••••">
-              </div>
-            </div>
-            <div class="form-group" id="totpGroup" style="display: none; margin-top: 10px;">
-              <label>Two-Factor Authentication (TOTP Code)</label>
-              <input type="text" id="inputLinkTotp" placeholder="123456" maxlength="6">
-            </div>
-          </div>
-
-          <div id="linkCodeFields" style="display: none;">
-            <div class="form-group">
-              <label>One-Time Enrollment Code</label>
-              <input type="text" id="inputLinkCode" class="mono" placeholder="ABCD-EFGH">
-            </div>
-          </div>
-
-          <div style="margin-top: 16px; display: flex; gap: 10px;">
-            <button id="btnLinkAccount" class="btn btn-primary">Link to Account</button>
-          </div>
-        </div>
-
-        <!-- ONE-CLICK ALL-IN-ONE SETUP -->
-        <div id="allInOneSection" class="section-card" style="display: none;">
-          <div class="card-header">One-Click Setup (Standalone PC)</div>
-          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">
-            Don't have a dedicated OrbitDesk server? Start the built-in server, create your admin account, and link this PC in one step.
-          </p>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
-            <div class="form-group">
-              <label>Your Name</label>
-              <input type="text" id="aioName" placeholder="Owner">
-            </div>
-            <div class="form-group">
-              <label>Listen Port</label>
-              <input type="number" id="aioPort" value="7443" min="1024" max="65535">
-            </div>
-            <div class="form-group">
-              <label>Admin Email</label>
-              <input type="email" id="aioEmail" placeholder="admin@example.com">
-            </div>
-            <div class="form-group">
-              <label>Admin Password (min 10 chars)</label>
-              <input type="password" id="aioPassword" placeholder="Strong password">
-            </div>
-          </div>
-          <button id="btnSetupAllInOne" class="btn btn-primary">Run All-in-One Local Setup</button>
-        </div>
+      <label class="check"><input type="checkbox" id="aioAnywhere" checked><span>Make it reachable from anywhere<small>Installs Tailscale, a free service that gives this PC an address on the internet, and opens your browser so you can sign in to it. Without this, only this PC can open OrbitDesk.</small></span></label>
+      <label class="check"><input type="checkbox" id="aioSsh" checked><span>Turn on SSH too<small>Only your own Tailscale devices will be able to connect to it.</small></span></label>
+      <p id="setupError" class="bad" role="alert" hidden></p>
+      <div class="setup-actions">
+        <button class="btn btn-primary" id="btnSetup">Set up this PC</button>
+        <button type="button" class="link" id="btnShowLink">Use an existing server</button>
       </div>
+    </form>
 
-      <!-- TAB 2: SECURITY & PERMISSIONS -->
-      <div id="tab-security" class="tab-content">
-        <h1 class="page-title">Security &amp; Remote Access</h1>
-        <p class="page-subtitle">Control unattended access, confirmation prompts, and allowed permissions.</p>
-
-        <div class="section-card">
-          <div class="card-header">
-            <span>Unattended Access</span>
-            <span id="pinStatusBadge" class="status-badge" style="background: rgba(100,116,139,0.2); color: #94a3b8;">No Password Set</span>
-          </div>
-          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
-            Allow connections when no one is physically present by setting a strong host access password.
-          </p>
-          <div style="display: grid; grid-template-columns: 1fr auto auto; gap: 10px; margin-bottom: 14px; align-items: end;">
-            <div class="form-group" style="margin-bottom: 0;">
-              <label>New Host Password (minimum 8 characters)</label>
-              <input type="password" id="inputPin" placeholder="Enter secure password">
-            </div>
-            <button id="btnSetPin" class="btn btn-primary">Update Password</button>
-            <button id="btnClearPin" class="btn btn-secondary" style="display: none;">Clear</button>
-          </div>
-          <label class="checkbox-row">
-            <input type="checkbox" id="checkUnattended"> Enable unattended access with this password
-          </label>
-          <div class="form-group" style="max-width: 240px; margin-top: 10px;">
-            <label>Approval Prompt Timeout (10–300 seconds)</label>
-            <input type="number" id="inputApprovalTimeout" min="10" max="300" value="30">
-          </div>
-        </div>
-
-        <div class="section-card">
-          <div class="card-header">Remote Session Permissions</div>
-          <div class="badge-grid" id="permissionsGrid">
-            <label class="checkbox-row"><input type="checkbox" data-perm="view"> View Screen</label>
-            <label class="checkbox-row"><input type="checkbox" data-perm="control"> Mouse &amp; Keyboard Control</label>
-            <label class="checkbox-row"><input type="checkbox" data-perm="clipboard"> Clipboard Synchronization</label>
-            <label class="checkbox-row"><input type="checkbox" data-perm="terminal"> Remote Terminal Shells</label>
-            <label class="checkbox-row"><input type="checkbox" data-perm="files"> File Manager &amp; Transfers</label>
-            <label class="checkbox-row"><input type="checkbox" data-perm="tunnels"> TCP Tunnels (SSH, RDP)</label>
-            <label class="checkbox-row"><input type="checkbox" data-perm="power"> Power Control (Lock, Restart)</label>
-          </div>
-        </div>
-
-        <div class="section-card">
-          <div class="card-header">Host UI &amp; Indicators</div>
-          <label class="checkbox-row"><input type="checkbox" id="checkShowBorder"> Show floating on-screen indicator when remote user is connected</label>
-          <label class="checkbox-row"><input type="checkbox" id="checkNotify"> Show desktop notifications on remote connect</label>
-          <label class="checkbox-row"><input type="checkbox" id="checkAutoStart"> Launch OrbitDesk Host on system startup</label>
-          <label class="checkbox-row"><input type="checkbox" id="checkPaused" style="accent-color: var(--danger);"> Pause host (reject all incoming connections)</label>
-        </div>
+    <form id="linkForm" hidden>
+      <p class="quiet">In OrbitDesk on your other device, press Add a computer. It shows the address and the code.</p>
+      <div class="field"><label for="inputServerUrl">Server address</label><input type="text" id="inputServerUrl" class="mono" required spellcheck="false" placeholder="https://"></div>
+      <div class="pair">
+        <div class="field"><label for="inputLinkCode">Code</label><input type="text" id="inputLinkCode" class="mono" autocomplete="off" spellcheck="false" placeholder="ABCD-EFGH"></div>
+        <div class="field"><label for="linkDevice">Name for this PC</label><input type="text" id="linkDevice" maxlength="60" required></div>
       </div>
+      <details id="linkWithPassword">
+        <summary>No code? Sign in with your account</summary>
+        <div class="pair">
+          <div class="field"><label for="inputLinkEmail">Email</label><input type="email" id="inputLinkEmail" autocomplete="off"></div>
+          <div class="field"><label for="inputLinkPassword">Password</label><input type="password" id="inputLinkPassword" autocomplete="off"></div>
+        </div>
+        <div class="field" id="totpGroup" hidden><label for="inputLinkTotp">6-digit code from your authenticator app</label><input type="text" id="inputLinkTotp" class="mono" maxlength="6" inputmode="numeric"></div>
+      </details>
+      <p id="linkError" class="bad" role="alert" hidden></p>
+      <div class="setup-actions">
+        <button class="btn btn-primary" id="btnLink">Connect this PC</button>
+        <button type="button" class="link" id="btnShowSetup">Back</button>
+      </div>
+    </form>
+  </main>
 
-      <!-- TAB 3: EMBEDDED SERVER -->
-      <div id="tab-server" class="tab-content">
-        <h1 class="page-title">Embedded OrbitDesk Server</h1>
-        <p class="page-subtitle">Run the OrbitDesk account relay directly on this computer and optionally expose it over HTTPS.</p>
+  <!-- Everyday -->
+  <div id="mainScreen" hidden>
+    <nav aria-label="Main">
+      <button class="nav-link" data-page="pc">This PC</button>
+      <button class="nav-link" data-page="access">Who gets in</button>
+      <button class="nav-link" data-page="server">Server</button>
+      <button class="nav-link" data-page="history">History</button>
+      <span id="versionText" class="quiet"></span>
+    </nav>
 
-        <div class="section-card">
-          <div class="card-header">
-            <span>Server State</span>
-            <button id="btnToggleServer" class="btn btn-primary">Start Server</button>
+    <main>
+      <section id="page-pc">
+        <div class="pc-head">
+          <div>
+            <span class="tape" id="pcName"></span>
+            <p id="hostStatusText" role="status"></p>
           </div>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
-            <div class="form-group">
-              <label>Listen Port</label>
-              <input type="number" id="inputServerPort" value="7443" min="1024" max="65535">
-            </div>
-            <div class="form-group">
-              <label>Local Address</label>
-              <input type="text" id="inputLocalUrl" class="selectable" readonly value="http://127.0.0.1:7443">
-            </div>
-          </div>
+          <div class="pc-head-actions"><button class="btn" id="btnRename">Rename</button><button class="btn" id="btnPause">Pause</button></div>
+        </div>
 
-          <div id="activePublicUrlBox" style="display: none; margin-bottom: 14px; padding: 12px; border-radius: 8px; background: rgba(14,165,233,0.08); border: 1px solid var(--border-accent);">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+        <div class="panel" id="sessionsPanel" hidden>
+          <div class="panel-head"><h2>Connected now</h2><button class="btn btn-small btn-danger" id="btnDisconnectAll">Disconnect everyone</button></div>
+          <div id="activeSessionsList" class="rows"></div>
+        </div>
+
+        <div class="panel" id="reachPanel">
+          <h2>Reach it from anywhere</h2>
+          <!-- set up -->
+          <div id="reachOn" hidden>
+            <div class="reach" id="reachWeb">
               <div>
-                <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 3px;">Active Public URL</div>
-                <div id="publicUrlText" class="mono selectable" style="font-size: 13px; color: #38bdf8;"></div>
+                <h3>In a browser</h3>
+                <div class="copyline"><code id="webUrl"></code><button class="btn" id="btnCopyWeb">Copy</button><button class="btn" id="btnOpenWeb">Open</button></div>
+                <p class="hint">Open this on any device and sign in as <span id="ownerText"></span>. The whole internet can see the sign-in page, so turn on two-step sign-in there, under Account.</p>
               </div>
-              <div style="display: flex; gap: 8px;">
-                <button id="btnCopyPublicUrl" class="btn btn-secondary">Copy URL</button>
-                <button id="btnOpenWebApp" class="btn btn-primary">Open Web App</button>
-                <button id="btnShowQr" class="btn btn-secondary">QR Code</button>
+              <img id="qrImage" alt="QR code of the address" width="132" height="132">
+            </div>
+            <div class="reach" id="reachSsh">
+              <div>
+                <h3>With SSH</h3>
+                <div class="copyline"><code id="sshText"></code><button class="btn" id="btnCopySsh">Copy</button></div>
+                <p class="hint">Works from devices that have Tailscale and are signed in to the same Tailscale account. The password is your Windows account's password; a PIN doesn't work.</p>
               </div>
             </div>
-            <div id="qrBox" style="display: none; margin-top: 12px; text-align: center;">
-              <img id="qrImage" alt="QR Code" style="width: 170px; height: 170px; border-radius: 8px; border: 2px solid #fff;">
-            </div>
+            <p id="reachWarning" class="bad" hidden></p>
+            <p id="reachExpiry" class="hint" hidden><span></span> <button class="link" id="btnMachines">Open Tailscale's machine list</button></p>
+            <div class="reach-foot"><button class="btn" id="btnRepair" hidden>Fix it</button><button class="btn" id="btnAddSsh" hidden>Turn on SSH</button><button class="link" id="btnReachOff">Turn off</button></div>
           </div>
-
-          <div class="form-group">
-            <label>Public Internet Exposure <span id="tailscaleHint" style="color: #38bdf8; font-weight: 400;"></span></label>
-            <select id="selectExposure">
-              <option value="none">Local Only (LAN / VPN)</option>
-              <option value="cloudflare">Cloudflare Tunnel (Instant HTTPS)</option>
-              <option value="funnel">Tailscale Funnel</option>
-              <option value="custom">Custom Public URL</option>
-            </select>
+          <!-- not set up -->
+          <div id="reachOffered">
+            <p id="reachPitch"></p>
+            <label class="check" id="reachSshOption"><input type="checkbox" id="reachWithSsh" checked><span>Turn on SSH too<small>Only your own Tailscale devices will be able to connect to it.</small></span></label>
+            <button class="btn btn-primary" id="btnReach">Set it up</button>
           </div>
-          <div class="form-group" id="customUrlGroup" style="display: none;">
-            <label>Custom Public URL</label>
-            <input type="text" id="inputCustomUrl" placeholder="https://remote.mydomain.com">
+          <!-- working -->
+          <div id="reachProgress" hidden>
+            <ol id="reachSteps"></ol>
+            <button class="btn" id="btnReachCancel">Stop</button>
           </div>
-          <button id="btnApplyExposure" class="btn btn-secondary" style="margin-top: 10px;">Apply Exposure</button>
+          <p id="reachError" class="bad" role="alert" hidden></p>
         </div>
 
-        <div class="section-card">
-          <div class="card-header">Server Console Logs</div>
-          <div id="serverLogs" class="log-box">Server is stopped.</div>
+        <details class="panel">
+          <summary>Details</summary>
+          <dl class="facts">
+            <dt>Account</dt><dd id="ownerDetail"></dd>
+            <dt>Server</dt><dd id="serverDetail" class="mono"></dd>
+            <dt>Identity key</dt><dd id="inputFingerprint" class="mono"></dd>
+          </dl>
+          <button class="btn btn-danger" id="btnUnlinkAccount">Remove this PC from the account</button>
+        </details>
+      </section>
+
+      <section id="page-access" hidden>
+        <h1>Who gets in</h1>
+        <div class="panel">
+          <h2>Access password</h2>
+          <p class="quiet" id="pinStatus"></p>
+          <form id="pinForm" class="inline-form">
+            <div class="field"><label for="inputPin">New access password</label><input type="password" id="inputPin" minlength="8" autocomplete="new-password"></div>
+            <button class="btn btn-primary">Save</button>
+            <button type="button" class="btn" id="btnClearPin">Remove</button>
+          </form>
+          <label class="check"><input type="checkbox" id="checkUnattended"><span>Let people in with the access password<small>Otherwise someone at this PC has to press Allow for every connection.</small></span></label>
+          <div class="field narrow"><label for="inputApprovalTimeout">Seconds to wait for Allow</label><input type="number" id="inputApprovalTimeout" min="10" max="300"></div>
         </div>
-      </div>
-
-      <!-- TAB 4: SERVICES & TUNNELS -->
-      <div id="tab-services" class="tab-content">
-        <h1 class="page-title">SSH &amp; Network Tunnels</h1>
-        <p class="page-subtitle">Configure OpenSSH server integration and allowed port-forwarding targets.</p>
-
-        <div class="section-card">
-          <div class="card-header">
-            <span>OpenSSH Server</span>
-            <span id="sshStatusBadge" class="status-badge" style="background: rgba(239, 68, 68, 0.2); color: #fca5a5;">Stopped</span>
+        <div class="panel">
+          <h2>What they can do</h2>
+          <div id="permissionsGrid">
+            <label class="check"><input type="checkbox" data-perm="view">See the screen</label>
+            <label class="check"><input type="checkbox" data-perm="control">Use the mouse and keyboard</label>
+            <label class="check"><input type="checkbox" data-perm="clipboard">Read and change the clipboard</label>
+            <label class="check"><input type="checkbox" data-perm="terminal">Open a shell</label>
+            <label class="check"><input type="checkbox" data-perm="files">Browse, copy and delete files</label>
+            <label class="check"><input type="checkbox" data-perm="tunnels">Open tunnels to ports</label>
+            <label class="check"><input type="checkbox" data-perm="power">Lock, restart and shut down</label>
           </div>
-          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
-            Enables secure terminal &amp; SFTP access through OrbitDesk encrypted tunnels without opening firewall ports.
-          </p>
-          <button id="btnEnableSsh" class="btn btn-primary">Enable OpenSSH Server (Localhost Only)</button>
+          <form id="tunnelForm" class="inline-form">
+            <div class="field"><label for="inputTunnelTargets">Ports a tunnel may reach</label><input type="text" id="inputTunnelTargets" class="mono" spellcheck="false"><small>Separate them with commas. A star allows everything.</small></div>
+            <button class="btn">Save</button>
+          </form>
         </div>
-
-        <div class="section-card">
-          <div class="card-header">Whitelisted Port-Forwarding Targets</div>
-          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
-            Comma-separated IP:Port destinations (or <code>*</code>) that remote clients are permitted to tunnel to:
-          </p>
-          <input type="text" id="inputTunnelTargets" value="127.0.0.1:22, 127.0.0.1:3389, 127.0.0.1:5900">
-          <button id="btnSaveTunnels" class="btn btn-secondary" style="margin-top: 14px;">Save Whitelist</button>
+        <div class="panel">
+          <h2>On this PC</h2>
+          <label class="check"><input type="checkbox" data-set="showBorder">Show a bar at the top of the screen while someone is connected</label>
+          <label class="check"><input type="checkbox" data-set="notifyOnSession">Send a notification when someone connects</label>
+          <label class="check"><input type="checkbox" data-set="autoStart">Start with Windows</label>
         </div>
-      </div>
+      </section>
 
-      <!-- TAB 5: HISTORY -->
-      <div id="tab-history" class="tab-content">
-        <h1 class="page-title">Connection History &amp; Sessions</h1>
-        <p class="page-subtitle">Monitor active connections and recent remote access audit logs.</p>
-
-        <div class="section-card">
-          <div class="card-header">
-            <span>Active Remote Sessions</span>
-            <button id="btnDisconnectAll" class="btn btn-danger" style="display: none; padding: 5px 12px; font-size: 12px;">Disconnect Everyone</button>
-          </div>
-          <div id="activeSessionsList" style="font-size: 13px; color: var(--text-muted);">
-            No active remote connections.
-          </div>
+      <section id="page-server" hidden>
+        <h1>Server</h1>
+        <div class="panel">
+          <div class="panel-head"><h2 id="serverState"></h2><button class="btn" id="btnToggleServer"></button></div>
+          <p class="quiet">Handles sign-in and passes sessions along without being able to read them. Your other computers can use it too.</p>
+          <div class="field narrow"><label for="inputServerPort">Port on this PC</label><input type="number" id="inputServerPort" min="1024" max="65535"></div>
         </div>
-
-        <div class="section-card">
-          <div class="card-header">Recent Audit History</div>
-          <div id="historyList" class="log-box" style="max-height: 280px;">No history recorded yet.</div>
+        <form class="panel" id="exposeForm">
+          <h2>Other ways to reach it</h2>
+          <p class="quiet" id="exposeNote"></p>
+          <label class="check"><input type="radio" name="exposure" value="none"><span>Only this PC</span></label>
+          <label class="check"><input type="radio" name="exposure" value="cloudflare"><span>Cloudflare quick tunnel<small>Needs <code>cloudflared</code> installed. The address changes every time the server starts.</small></span></label>
+          <label class="check"><input type="radio" name="exposure" value="custom"><span>My own address<small>For a reverse proxy you run yourself.</small></span></label>
+          <div class="field" id="customUrlGroup" hidden><input type="text" id="inputCustomUrl" class="mono" aria-label="Your address" placeholder="https://remote.example.com"></div>
+          <p id="exposeResult" class="mono" hidden></p>
+          <button class="btn">Apply</button>
+        </form>
+        <div class="panel" id="sshOnlyPanel">
+          <h2>SSH without Tailscale</h2>
+          <p class="quiet">Turns on Windows' SSH server for this PC only. The <code>orbit ssh</code> command reaches it through OrbitDesk.</p>
+          <button class="btn" id="btnSshOnly">Turn on</button>
         </div>
-      </div>
-    </div>
+        <details class="panel"><summary>Log</summary><div id="serverLogs" class="log"></div></details>
+      </section>
+
+      <section id="page-history" hidden>
+        <h1>History</h1>
+        <div class="panel"><div id="historyList" class="events"></div></div>
+      </section>
+    </main>
   </div>
 
-  <div id="toastContainer"></div>
+  <dialog id="dialog">
+    <form method="dialog">
+      <h2 id="dialogTitle"></h2>
+      <p id="dialogText" class="quiet"></p>
+      <input type="text" id="dialogInput" aria-labelledby="dialogTitle" maxlength="60">
+      <div class="dialog-actions"><button class="btn" value="">Cancel</button><button class="btn btn-primary" id="dialogOk" value="ok"></button></div>
+    </form>
+  </dialog>
+  <div id="toastContainer" aria-live="polite"></div>
   <script src="settings.js"></script>
 </body>
 </html>

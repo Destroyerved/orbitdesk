@@ -71,4 +71,7 @@ const shutdown = () => {
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
-process.on('message', (m) => { if (m === 'shutdown') shutdown(); });
+process.on('message', (m) => {
+  if (m === 'shutdown') shutdown();
+  else if (m?.t === 'public-url') config.publicUrl = String(m.url || '').replace(/\/$/, '');
+});

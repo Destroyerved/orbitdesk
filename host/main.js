@@ -2,10 +2,10 @@
 //  * tray app + settings GUI + first-run wizard
 //  * hidden "engine" renderer that runs sessions (WebRTC capture, terminal, files, tunnels)
 //  * input injection, approval prompts, on-screen "being controlled" indicator
-//  * optional embedded OrbitDesk server with one-click internet exposure
+//  * optional embedded OrbitDesk server, reachable from anywhere with one button
 const {
   app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, screen, clipboard,
-  Notification, shell, nativeImage,
+  Notification, shell, nativeImage, nativeTheme,
 } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
@@ -13,6 +13,7 @@ const QRCode = require('qrcode');
 const { Config } = require('./lib/config');
 const { InputInjector } = require('./lib/input');
 const { EmbeddedServer } = require('./lib/server-runner');
+const { Anywhere } = require('./lib/anywhere');
 const system = require('./lib/system');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
@@ -21,6 +22,7 @@ app.setAppUserModelId('dev.orbitdesk.host');
 let cfg, tray, engineWin, settingsWin, indicatorWin;
 const input = new InputInjector();
 const server = new EmbeddedServer();
+const anywhere = new Anywhere({ openUrl: (url) => safeOpen(url) });
 const state = { control: 'offline', controlError: null, sessions: [], owner: null };
 const pendingApprovals = new Map();
 const ICON = path.join(__dirname, 'assets', 'icon.png');
@@ -57,8 +59,8 @@ function openSettings(page) {
     return;
   }
   settingsWin = new BrowserWindow({
-    width: 1080, height: 740, minWidth: 900, minHeight: 620, show: false,
-    title: 'OrbitDesk Host', icon: ICON, backgroundColor: '#0b0e14', autoHideMenuBar: true,
+    width: 900, height: 760, minWidth: 720, minHeight: 560, show: false,
+    title: 'OrbitDesk Host', icon: ICON, backgroundColor: ground(), autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   settingsWin.webContents.setWindowOpenHandler(({ url }) => { safeOpen(url); return { action: 'deny' }; });
@@ -71,6 +73,9 @@ function toUi(ch, data) {
   if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send(ch, data);
 }
 
+/** Window colour before the page has loaded; the same as --ground in base.css. */
+const ground = () => (nativeTheme.shouldUseDarkColors ? '#17191b' : '#e9ebed');
+
 function safeOpen(url) {
   if (/^https?:\/\//i.test(String(url))) shell.openExternal(url);
 }
@@ -80,11 +85,11 @@ function askApproval(info) {
   return new Promise((resolve) => {
     const id = Math.random().toString(36).slice(2);
     const { workArea } = screen.getPrimaryDisplay();
-    const w = 420, h = 300;
+    const w = 420, h = 262;
     const win = new BrowserWindow({
       width: w, height: h, x: workArea.x + workArea.width - w - 16, y: workArea.y + workArea.height - h - 16,
       frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: false, show: false, icon: ICON,
-      backgroundColor: '#0b0e14', title: 'Incoming OrbitDesk connection',
+      backgroundColor: ground(), title: 'Someone wants to connect',
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
     });
     win.setAlwaysOnTop(true, 'screen-saver');
@@ -117,9 +122,9 @@ function updateIndicator() {
   const text = active.length === 1 ? `${active[0].email} is connected` : `${active.length} people are connected`;
   if (!indicatorWin || indicatorWin.isDestroyed()) {
     const { workArea } = screen.getPrimaryDisplay();
-    const w = 380;
+    const w = 440;
     indicatorWin = new BrowserWindow({
-      width: w, height: 44, x: Math.round(workArea.x + (workArea.width - w) / 2), y: workArea.y + 6,
+      width: w, height: 48, x: Math.round(workArea.x + (workArea.width - w) / 2), y: workArea.y + 6,
       frame: false, transparent: true, resizable: false, alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false,
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
     });
@@ -144,21 +149,21 @@ function setControl(s, err = null) {
 function refreshTray() {
   if (!tray) return;
   const labels = { online: 'Online', offline: 'Connecting…', unlinked: 'Not set up', error: 'Error' };
-  const status = cfg.get('paused') ? 'Paused — new connections blocked' : (labels[state.control] || state.control);
-  tray.setToolTip(`OrbitDesk Host — ${status}`);
+  const status = cfg.get('paused') ? 'Paused, nobody can connect' : (labels[state.control] || state.control);
+  tray.setToolTip(`OrbitDesk Host: ${status}`);
   const sessionItems = state.sessions.map((s) => ({
     label: `Disconnect ${s.email} (${s.purpose})`, click: () => toEngine('kick', s.sid),
   }));
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: `OrbitDesk Host · ${status}`, enabled: false },
     { label: cfg.get('deviceName') || os.hostname(), enabled: false },
+    { label: status, enabled: false },
     { type: 'separator' },
     { label: 'Open OrbitDesk Host', click: () => openSettings() },
     ...(sessionItems.length ? [{ type: 'separator' }, ...sessionItems,
       { label: 'Disconnect everyone', click: () => toEngine('kick', '*') }] : []),
     { type: 'separator' },
     {
-      label: 'Block new connections', type: 'checkbox', checked: !!cfg.get('paused'),
+      label: 'Pause (nobody can connect)', type: 'checkbox', checked: !!cfg.get('paused'),
       click: (i) => { cfg.set({ paused: i.checked }); toEngine('config', engineConfig()); refreshTray(); toUi('config', cfg.publicView()); },
     },
     { type: 'separator' },
@@ -195,7 +200,7 @@ ipcMain.on('engine:state', (e, s) => {
     if (!state.sessions.some((x) => x.control)) input.releaseAll();
     for (const x of s.sessions) {
       if (!before.has(x.sid) && cfg.get('notifyOnSession')) {
-        new Notification({ title: 'OrbitDesk — remote session started', body: `${x.email} connected (${x.purpose}) from ${x.ip || 'unknown IP'}`, icon: ICON }).show();
+        new Notification({ title: `${x.email} is connected`, body: `${{ desktop: 'Screen', shell: 'Shell', files: 'Files', tunnel: 'Tunnel' }[x.purpose] || x.purpose}, from ${x.ip || 'an unknown address'}`, icon: ICON }).show();
       }
     }
     refreshTray();
@@ -253,16 +258,16 @@ const uiHandle = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
 ipcMain.on('approve:answer', (e, id, answer) => pendingApprovals.get(id)?.({ accept: !!answer?.accept, viewOnly: !!answer?.viewOnly }));
 ipcMain.on('indicator:disconnect', () => toEngine('kick', '*'));
 
+const serverView = () => ({
+  running: server.running,
+  port: server.port,
+  localUrl: server.running ? server.localUrl : null,
+  publicUrl: cfg.get('embeddedServer').publicUrl || server.cfUrl || '',
+});
+
 uiHandle('ui:get', async () => ({
   config: cfg.publicView(), state, version: app.getVersion(),
-  server: {
-    running: server.running,
-    port: server.port,
-    localUrl: server.running ? server.localUrl : null,
-    cfUrl: server.cfUrl,
-    publicUrl: cfg.get('embeddedServer').publicUrl || server.cfUrl || '',
-  },
-  hostname: os.hostname(),
+  server: serverView(), hostname: os.hostname(), user: os.userInfo().username,
 }));
 
 const EDITABLE = {
@@ -298,7 +303,8 @@ uiHandle('ui:setPin', async (pin) => {
 
 async function enroll({ serverUrl, code, email, password, totp, deviceName }) {
   serverUrl = String(serverUrl || '').trim().replace(/\/$/, '');
-  if (!/^https?:\/\//.test(serverUrl)) throw new Error('Server address must start with https:// (or http:// for this PC/LAN).');
+  if (!serverUrl) throw new Error("Enter the server's address.");
+  if (!/^https?:\/\//.test(serverUrl)) serverUrl = `https://${serverUrl}`;
   const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const publicKey = Buffer.from(await crypto.subtle.exportKey('raw', kp.publicKey)).toString('base64url');
   const privateJwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
@@ -336,11 +342,47 @@ uiHandle('ui:unlink', async () => {
 
 uiHandle('ui:kick', (sid) => toEngine('kick', sid));
 uiHandle('ui:history', () => cfg.history());
-uiHandle('ui:qr', (text) => QRCode.toDataURL(String(text), { margin: 1, width: 220, color: { dark: '#0b0e14', light: '#ffffff' } }));
+uiHandle('ui:qr', (text) => QRCode.toDataURL(String(text), { margin: 1, width: 220, color: { dark: '#17191b', light: '#ffffff' } }));
 uiHandle('ui:open', (url) => safeOpen(url));
-uiHandle('ui:ssh-status', () => system.sshStatus());
-uiHandle('ui:ssh-enable', () => system.enableSsh({ localhostOnly: true }));
-uiHandle('ui:tailscale', () => server.tailscaleStatus());
+
+// ------------------------------------------------------------------ reach this PC from anywhere
+let settingUp = null;
+const publicPort = () => (cfg.get('embeddedServer').exposure === 'funnel' ? cfg.get('embeddedServer').publicPort || 8443 : null);
+
+/** @param {{ ssh:boolean }} o  Steps are reported to the window as 'anywhere' events. */
+async function reachFromAnywhere({ ssh }) {
+  if (settingUp) return settingUp;
+  settingUp = (async () => {
+    const r = await anywhere.setup({
+      webPort: server.running ? server.port : null, ssh: !!ssh,
+      onStep: (step, status, text) => toUi('anywhere', { step, status, text }),
+    });
+    const es = { ...cfg.get('embeddedServer') };
+    if (r.url) {
+      server.stopCloudflare();
+      Object.assign(es, { exposure: 'funnel', publicUrl: r.url, publicPort: r.webPort });
+      server.setPublicUrl(r.url);
+    }
+    cfg.set({ embeddedServer: es, sshCommand: r.ssh || cfg.get('sshCommand') });
+    return { ...r, config: cfg.publicView(), server: serverView() };
+  })().finally(() => { settingUp = null; });
+  return settingUp;
+}
+
+uiHandle('ui:anywhere', async (action, opts = {}) => {
+  if (action === 'overview') return anywhere.overview(publicPort());
+  if (action === 'setup') return reachFromAnywhere(opts);
+  if (action === 'cancel') return anywhere.cancel();
+  if (action === 'ssh-only') return anywhere.enableSshOnly();
+  if (action === 'off') {
+    await anywhere.turnOff({ webPort: publicPort() });
+    const es = cfg.get('embeddedServer');
+    if (es.exposure === 'funnel') { cfg.set({ embeddedServer: { ...es, exposure: 'none', publicUrl: '' } }); server.setPublicUrl(''); }
+    cfg.set({ sshCommand: '' });
+    return { config: cfg.publicView(), server: serverView() };
+  }
+  throw new Error('Unknown action.');
+});
 uiHandle('ui:server-log', () => server.log);
 
 uiHandle('ui:server', async (action, opts = {}) => {
@@ -351,37 +393,28 @@ uiHandle('ui:server', async (action, opts = {}) => {
     cfg.set({ embeddedServer: es });
     await server.start({ port: es.port, publicUrl: es.publicUrl });
   } else if (action === 'stop') {
+    if (es.exposure === 'funnel') { await anywhere.turnOff({ webPort: publicPort(), ssh: false }); es.exposure = 'none'; es.publicUrl = ''; }
     es.enabled = false;
     cfg.set({ embeddedServer: es });
-    if (es.exposure === 'funnel') await server.disableFunnel();
     server.stopCloudflare();
     await server.stop();
   } else if (action === 'expose') {
     if (!server.running) throw new Error('Start the server first.');
-    if (es.exposure === 'funnel' && opts.method !== 'funnel') await server.disableFunnel();
+    if (es.exposure === 'funnel') await anywhere.turnOff({ webPort: publicPort(), ssh: false });
     if (opts.method !== 'cloudflare') server.stopCloudflare();
-    if (opts.method === 'funnel') es.publicUrl = await server.enableFunnel(server.port);
-    else if (opts.method === 'cloudflare') es.publicUrl = await server.startCloudflare(server.port);
-    else if (opts.method === 'custom') es.publicUrl = String(opts.url || '').replace(/\/$/, '');
+    if (opts.method === 'cloudflare') es.publicUrl = await server.startCloudflare(server.port);
+    else if (opts.method === 'custom') es.publicUrl = String(opts.url || '').trim().replace(/\/$/, '');
     else es.publicUrl = '';
     es.exposure = opts.method;
     cfg.set({ embeddedServer: es });
-    await server.restart({ port: es.port, publicUrl: es.publicUrl });
+    server.setPublicUrl(es.publicUrl);
   }
-  return {
-    config: cfg.publicView(),
-    server: {
-      running: server.running,
-      port: server.port,
-      localUrl: server.running ? server.localUrl : null,
-      cfUrl: server.cfUrl,
-      publicUrl: cfg.get('embeddedServer').publicUrl || server.cfUrl || '',
-    },
-  };
+  return { config: cfg.publicView(), server: serverView() };
 });
 
-/** One-click all-in-one setup: start server → create admin account → link this PC. */
-uiHandle('ui:setup-allinone', async ({ name, email, password, deviceName, port }) => {
+/** First-run setup: start the server, create the account, link this PC. */
+uiHandle('ui:setup-allinone', async ({ name, email, password, deviceName, port, accessPassword }) => {
+  if (accessPassword && accessPassword.length < 8) throw new Error('Use at least 8 characters for the access password.');
   port = Number(port) || 7443;
   cfg.set({ embeddedServer: { ...cfg.get('embeddedServer'), enabled: true, port } });
   const localUrl = await server.start({ port, publicUrl: cfg.get('embeddedServer').publicUrl });
@@ -394,7 +427,14 @@ uiHandle('ui:setup-allinone', async ({ name, email, password, deviceName, port }
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Could not create the account.');
   }
-  return enroll({ serverUrl: localUrl, email, password, deviceName });
+  const linked = await enroll({ serverUrl: localUrl, email, password, deviceName });
+  if (linked.ok && accessPassword) {
+    cfg.setPin(accessPassword);
+    cfg.set({ unattended: true });
+    toEngine('config', engineConfig());
+    linked.config = cfg.publicView();
+  }
+  return linked;
 });
 
 uiHandle('ui:finish-setup', () => { cfg.set({ setupDone: true }); return cfg.publicView(); });
@@ -407,7 +447,7 @@ function applyAutoStart() {
 // ------------------------------------------------------------------ lifecycle
 app.on('second-instance', () => openSettings());
 app.on('window-all-closed', (e) => e.preventDefault?.()); // stay in the tray
-app.on('before-quit', () => { app.isQuitting = true; input.stop(); server.stopCloudflare(); server.stop(); });
+app.on('before-quit', () => { app.isQuitting = true; anywhere.cancel(); input.stop(); server.stopCloudflare(); server.stop(); });
 
 app.whenReady().then(async () => {
   cfg = new Config();
@@ -418,13 +458,7 @@ app.whenReady().then(async () => {
   applyAutoStart();
   input.start();
 
-  server.on('state', () => toUi('server', {
-    running: server.running,
-    port: server.port,
-    localUrl: server.running ? server.localUrl : null,
-    cfUrl: server.cfUrl,
-    publicUrl: cfg.get('embeddedServer').publicUrl || server.cfUrl || '',
-  }));
+  server.on('state', () => toUi('server', serverView()));
   server.on('log', (l) => toUi('server-log-line', l));
   const es = cfg.get('embeddedServer');
   if (es.enabled) {

@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const invoke = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
-const events = ['state', 'config', 'server', 'server-log-line', 'navigate', 'indicator'];
+const events = ['state', 'config', 'server', 'server-log-line', 'navigate', 'indicator', 'anywhere'];
 
 contextBridge.exposeInMainWorld('host', {
   get: invoke('ui:get'),
@@ -14,9 +14,7 @@ contextBridge.exposeInMainWorld('host', {
   history: invoke('ui:history'),
   qr: invoke('ui:qr'),
   open: invoke('ui:open'),
-  sshStatus: invoke('ui:ssh-status'),
-  sshEnable: invoke('ui:ssh-enable'),
-  tailscale: invoke('ui:tailscale'),
+  anywhere: invoke('ui:anywhere'),
   server: invoke('ui:server'),
   serverLog: invoke('ui:server-log'),
   setupAllInOne: invoke('ui:setup-allinone'),

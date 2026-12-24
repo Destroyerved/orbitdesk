@@ -1,8 +1,7 @@
 // OS-level helpers used by the host main process.
-const { execFile, spawn } = require('node:child_process');
+const { execFile } = require('node:child_process');
 const os = require('node:os');
 const fs = require('node:fs');
-const { run } = require('./server-runner');
 
 const POWER_WIN = {
   lock: ['rundll32.exe', ['user32.dll,LockWorkStation']],
@@ -35,53 +34,6 @@ function power(action) {
   const cmd = table[action];
   if (!cmd) throw new Error(`Power action "${action}" is not supported on ${process.platform}`);
   execFile(cmd[0], cmd[1], { windowsHide: true }, () => {});
-}
-
-/** OpenSSH Server status: 'missing' | 'stopped' | 'running' */
-async function sshStatus() {
-  if (process.platform === 'win32') {
-    const r = await run('powershell.exe', ['-NoProfile', '-Command', '(Get-Service sshd -ErrorAction SilentlyContinue).Status'], 15000);
-    const s = r.stdout.trim().toLowerCase();
-    if (!s) return 'missing';
-    return s === 'running' ? 'running' : 'stopped';
-  }
-  if (process.platform === 'linux') {
-    const r = await run('sh', ['-c', 'systemctl is-active ssh || systemctl is-active sshd'], 5000);
-    const s = r.stdout.trim().toLowerCase();
-    if (s === 'active') return 'running';
-    if (s === 'inactive' || s === 'failed') return 'stopped';
-    return fs.existsSync('/usr/sbin/sshd') ? 'stopped' : 'missing';
-  }
-  return fs.existsSync('/usr/sbin/sshd') ? 'stopped' : 'missing';
-}
-
-/**
- * Installs & starts the built-in Windows OpenSSH Server (UAC prompt), then — for
- * safety — binds it to localhost and disables its LAN firewall rule, so it is only
- * reachable through authenticated OrbitDesk tunnels.
- */
-function enableSsh({ localhostOnly = true } = {}) {
-  if (process.platform !== 'win32') {
-    return Promise.reject(new Error('One-click OpenSSH setup is only supported on Windows.'));
-  }
-  const script = [
-    "$ErrorActionPreference='Continue'",
-    "if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) { Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 | Out-Null }",
-    'Set-Service sshd -StartupType Automatic',
-    'Start-Service sshd',
-    localhostOnly ? [
-      "$cfg = \"$env:ProgramData\\ssh\\sshd_config\"",
-      "if ((Test-Path $cfg) -and -not (Select-String -Path $cfg -Pattern '^ListenAddress 127.0.0.1' -Quiet)) { Add-Content $cfg \"`nListenAddress 127.0.0.1\" }",
-      "Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue | Disable-NetFirewallRule",
-      'Restart-Service sshd',
-    ].join('; ') : '',
-  ].filter(Boolean).join('; ');
-  const encoded = Buffer.from(script, 'utf16le').toString('base64');
-  return new Promise((resolve) => {
-    const p = spawn('powershell.exe', ['-NoProfile', '-Command',
-      `Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-EncodedCommand','${encoded}'`], { windowsHide: true });
-    p.on('exit', async () => resolve(await sshStatus()));
-  });
 }
 
 let lastCpu = os.cpus();
@@ -142,4 +94,4 @@ function details() {
   return { ...summary(), disks: disks(), networks: nets };
 }
 
-module.exports = { power, sshStatus, enableSsh, summary, details };
+module.exports = { power, summary, details };

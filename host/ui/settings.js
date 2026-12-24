@@ -1,506 +1,365 @@
-let currentConfig = {};
-let currentState = { control: 'offline', sessions: [] };
-let currentServer = {};
-let linkMode = 'creds';
+// The host window: first-run setup, and everything about this PC afterwards.
+// `host` is what preload.js offers this page.
+const $ = (id) => document.getElementById(id);
 
-function showToast(msg, type = 'info') {
-  const c = document.getElementById('toastContainer');
+let config = {};
+let live = { control: 'offline', sessions: [] };
+let server = {};
+let reach = null; // what Tailscale reports, see Anywhere.overview()
+let busy = false; // "reach it from anywhere" is being set up
+
+/** Errors from the main process arrive as "Error invoking remote method 'x': Error: message". */
+const plain = (err) => String(err?.message || err).replace(/^Error invoking remote method '[^']*': (\w*Error: )?/, '');
+
+function toast(msg, type = 'info') {
   const t = document.createElement('div');
   t.className = `toast ${type}`;
   t.textContent = msg;
-  c.appendChild(t);
-  setTimeout(() => t.remove(), 4000);
+  $('toastContainer').append(t);
+  setTimeout(() => t.remove(), type === 'error' ? 7000 : 3500);
+}
+const attempt = (fn) => async (...a) => { try { await fn(...a); } catch (err) { toast(plain(err), 'error'); } };
+const copy = (id, done) => attempt(async () => { await navigator.clipboard.writeText($(id).textContent); toast(done); });
+const showError = (id, text) => { $(id).textContent = text; $(id).hidden = !text; };
+
+function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) if (k.startsWith('on')) node[k] = v; else node.setAttribute(k, v);
+  node.append(...children.filter(Boolean));
+  return node;
 }
 
-function switchTab(tabId) {
-  document.querySelectorAll('.nav-item').forEach((i) => i.classList.toggle('active', i.getAttribute('data-tab') === tabId));
-  document.querySelectorAll('.tab-content').forEach((c) => c.classList.toggle('active', c.id === tabId));
+function ask({ title, text = '', input = null, ok }) {
+  $('dialogTitle').textContent = title;
+  $('dialogText').textContent = text;
+  $('dialogText').hidden = !text;
+  $('dialogInput').hidden = input === null;
+  $('dialogInput').value = input ?? '';
+  $('dialogOk').textContent = ok;
+  $('dialog').returnValue = '';
+  $('dialog').showModal();
+  if (input !== null) $('dialogInput').select();
+  return new Promise((resolve) => {
+    $('dialog').onclose = () => resolve($('dialog').returnValue !== 'ok' ? null : input === null ? true : $('dialogInput').value.trim());
+  });
 }
+// Enter in the text box means OK, not the first button (Cancel).
+$('dialogInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('dialog').close('ok'); } });
 
-document.querySelectorAll('.nav-item').forEach((item) => {
-  item.addEventListener('click', () => switchTab(item.getAttribute('data-tab')));
-});
-
-async function computeFingerprint(publicKeyB64) {
-  if (!publicKeyB64) return '—';
-  let s = publicKeyB64.replace(/-/g, '+').replace(/_/g, '/');
-  while (s.length % 4) s += '=';
-  const bin = atob(s);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+async function fingerprint(publicKey) {
+  if (!publicKey) return '';
+  const bytes = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  const hex = Array.from(hash.subarray(0, 12), (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-  return hex.match(/.{4}/g).join('-');
+  return Array.from(hash.subarray(0, 12), (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase().match(/.{4}/g).join('-');
 }
 
+// ------------------------------------------------------------------ pages
+function showPage(name) {
+  for (const p of ['pc', 'access', 'server', 'history']) $(`page-${p}`).hidden = p !== name;
+  document.querySelectorAll('.nav-link').forEach((b) => { if (b.dataset.page === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  if (name === 'history') renderHistory();
+  if (name === 'pc') refreshReach();
+}
+document.querySelectorAll('.nav-link').forEach((b) => b.addEventListener('click', () => showPage(b.dataset.page)));
+
+// ------------------------------------------------------------------ this PC
 function renderStatus() {
-  const statusText = document.getElementById('hostStatusText');
-  const badge = document.getElementById('hostStatusBadge');
-  const s = currentConfig.paused ? 'paused' : (currentState.control || 'offline');
-  statusText.textContent = s.toUpperCase();
-  if (s === 'online') {
-    badge.style.background = 'rgba(16, 185, 129, 0.15)';
-    badge.style.color = '#34d399';
-  } else if (s === 'paused') {
-    badge.style.background = 'rgba(245, 158, 11, 0.2)';
-    badge.style.color = '#fcd34d';
-  } else {
-    badge.style.background = 'rgba(239, 68, 68, 0.2)';
-    badge.style.color = '#fca5a5';
+  const online = live.control === 'online' && !config.paused;
+  $('pcName').textContent = config.deviceName || '';
+  $('pcName').classList.toggle('off', !online);
+  $('btnPause').textContent = config.paused ? 'Resume' : 'Pause';
+  $('hostStatusText').textContent = config.paused ? 'Paused. Nobody can connect until you resume.'
+    : live.control === 'online' ? `Online. ${config.unattended ? 'It asks for the access password.' : 'Someone here has to press Allow for each connection.'}`
+      : live.controlError ? `Offline. ${live.controlError}` : 'Connecting to the server…';
+}
+
+function renderSessions() {
+  const sessions = live.sessions || [];
+  $('sessionsPanel').hidden = !sessions.length;
+  $('activeSessionsList').replaceChildren(...sessions.map((s) => h('div', {},
+    h('span', {}, s.email || 'Someone', h('small', {}, [PURPOSE[s.purpose] || s.purpose, s.control ? '' : 'can only watch', s.ip, `since ${new Date(s.started).toLocaleTimeString([], { timeStyle: 'short' })}`].filter(Boolean).join(' · '))),
+    h('button', { class: 'btn btn-small btn-danger', onclick: () => host.kick(s.sid) }, 'Disconnect'))));
+}
+const PURPOSE = { desktop: 'Screen', shell: 'Shell', files: 'Files', tunnel: 'Tunnel' };
+
+/** The built-in server is on, so a web address for it makes sense. Otherwise only SSH does. */
+const hasWeb = () => !!config.embeddedServer?.enabled;
+const isPublic = () => /^(funnel|cloudflare|custom)$/.test(config.embeddedServer?.exposure || '') && !!server.publicUrl;
+
+async function renderReach() {
+  const web = hasWeb() && isPublic();
+  const on = web || !!config.sshCommand;
+  $('reachProgress').hidden = !busy;
+  $('reachOn').hidden = busy || !on;
+  $('reachOffered').hidden = busy || on;
+  if (busy) return;
+
+  $('reachPitch').textContent = hasWeb()
+    ? 'Gives this PC a web address that works from any browser, wherever you are. It uses Tailscale, which is free and needs no changes to your router. If Tailscale isn’t on this PC yet, it gets installed and your browser opens so you can sign in.'
+    : `The server at ${config.serverUrl} already makes this PC's screen, shell and files reachable in a browser. This adds plain SSH from outside, over Tailscale.`;
+  $('reachSshOption').hidden = !hasWeb();
+
+  $('reachWeb').hidden = !web;
+  if (web) {
+    const url = `${server.publicUrl.replace(/\/$/, '')}/app`;
+    if ($('webUrl').textContent !== url) { $('webUrl').textContent = url; $('qrImage').src = await host.qr(url); }
+    $('ownerText').textContent = config.ownerEmail || 'your account';
+  }
+  $('reachSsh').hidden = !config.sshCommand;
+  $('sshText').textContent = config.sshCommand || '';
+  $('btnAddSsh').hidden = !!config.sshCommand;
+
+  const funnel = config.embeddedServer?.exposure === 'funnel';
+  const usesTailscale = funnel || !!config.sshCommand;
+  const problem = !reach || !usesTailscale ? ''
+    : !reach.installed ? 'Tailscale was removed from this PC, so these addresses no longer work.'
+      : !reach.running ? 'Tailscale is not connected, so these addresses don’t work right now.'
+        : funnel && !reach.web ? 'The web address was turned off in Tailscale.'
+          : config.sshCommand && !reach.ssh ? 'SSH isn’t answering.' : '';
+  showError('reachWarning', problem);
+  $('btnRepair').hidden = !problem;
+  $('btnReachOff').hidden = !usesTailscale;
+  $('reachExpiry').hidden = !!problem || !reach?.keyExpiry || !usesTailscale;
+  if (reach?.keyExpiry) $('reachExpiry').querySelector('span').textContent = `Tailscale will want you to sign in again at this PC by ${new Date(reach.keyExpiry).toLocaleDateString([], { dateStyle: 'long' })}. To stop that, choose “Disable key expiry” for ${config.deviceName}.`;
+}
+
+async function refreshReach() {
+  if (busy) return;
+  try { reach = await host.anywhere('overview'); } catch { reach = null; }
+  $('sshOnlyPanel').hidden = !!reach?.sshServer;
+  renderReach();
+}
+
+const STEPS = { install: 'Install what’s missing', signin: 'Sign in to Tailscale', web: 'Get a web address', ssh: 'Turn on SSH' };
+function step({ step: name, status, text }) {
+  const li = $('reachSteps').querySelector(`[data-step=${name}]`);
+  if (!li) return;
+  li.dataset.status = status;
+  li.querySelector('small').textContent = text || '';
+}
+
+async function setUpReach(ssh) {
+  busy = true;
+  showError('reachError', '');
+  const names = Object.keys(STEPS).filter((s) => (s !== 'web' || hasWeb()) && (s !== 'ssh' || ssh));
+  $('reachSteps').replaceChildren(...names.map((s) => h('li', { 'data-step': s }, h('span', {}, STEPS[s]), h('small', {}))));
+  renderReach();
+  try {
+    const r = await host.anywhere('setup', { ssh });
+    server = r.server;
+    applyConfig(r.config);
+    if (r.url && !r.ready) toast('The address is new, so it can take up to ten minutes before it opens everywhere.');
+  } catch (err) {
+    if (plain(err) !== 'Stopped.') showError('reachError', plain(err));
+  } finally {
+    busy = false;
+    await refreshReach();
   }
 }
 
-function renderActiveSessions() {
-  const list = document.getElementById('activeSessionsList');
-  const btnAll = document.getElementById('btnDisconnectAll');
-  const sessions = currentState.sessions || [];
-  if (!sessions.length) {
-    btnAll.style.display = 'none';
-    list.innerHTML = 'No active remote connections.';
-    return;
-  }
-  btnAll.style.display = 'inline-flex';
-  list.innerHTML = '';
-  for (const s of sessions) {
-    const row = document.createElement('div');
-    row.className = 'session-row';
-    const meta = document.createElement('div');
-    const title = document.createElement('div');
-    title.style.fontWeight = '600';
-    title.textContent = `${s.email || 'user'} · ${s.purpose || 'desktop'} (${s.transport || 'relay'})`;
-    const sub = document.createElement('div');
-    sub.style.fontSize = '11px';
-    sub.style.color = 'var(--text-muted)';
-    sub.textContent = `${s.ip || 'unknown'} · ${s.control ? 'Full control' : 'View only'} · Started ${new Date(s.started).toLocaleTimeString()}`;
-    meta.append(title, sub);
+host.on('anywhere', step);
+$('btnReach').addEventListener('click', () => setUpReach(!hasWeb() || $('reachWithSsh').checked));
+$('btnRepair').addEventListener('click', () => setUpReach(!!config.sshCommand));
+$('btnAddSsh').addEventListener('click', () => setUpReach(true));
+$('btnReachCancel').addEventListener('click', () => host.anywhere('cancel'));
+$('btnReachOff').addEventListener('click', attempt(async () => {
+  if (!await ask({ title: 'Turn off access from outside?', text: 'The web address and SSH stop working until you set them up again. Tailscale stays installed.', ok: 'Turn off' })) return;
+  const r = await host.anywhere('off');
+  server = r.server;
+  applyConfig(r.config);
+  refreshReach();
+}));
+$('btnMachines').addEventListener('click', () => host.open('https://login.tailscale.com/admin/machines'));
+$('btnCopyWeb').addEventListener('click', copy('webUrl', 'Address copied.'));
+$('btnCopySsh').addEventListener('click', copy('sshText', 'Command copied.'));
+$('btnOpenWeb').addEventListener('click', () => host.open($('webUrl').textContent));
 
-    const kickBtn = document.createElement('button');
-    kickBtn.className = 'btn btn-danger';
-    kickBtn.style.padding = '5px 10px';
-    kickBtn.style.fontSize = '12px';
-    kickBtn.textContent = 'Disconnect';
-    kickBtn.addEventListener('click', () => window.host?.kick(s.sid));
+$('btnRename').addEventListener('click', attempt(async () => {
+  const name = await ask({ title: 'Rename this PC', input: config.deviceName, ok: 'Rename' });
+  if (name) applyConfig(await host.set({ deviceName: name }));
+}));
+$('btnPause').addEventListener('click', attempt(async () => applyConfig(await host.set({ paused: !config.paused }))));
+$('btnDisconnectAll').addEventListener('click', () => host.kick('*'));
+$('btnUnlinkAccount').addEventListener('click', attempt(async () => {
+  if (!await ask({ title: `Remove ${config.deviceName}?`, text: 'Nobody will be able to connect to this PC until you set it up again.', ok: 'Remove' })) return;
+  await host.unlink();
+  load();
+}));
 
-    row.append(meta, kickBtn);
-    list.appendChild(row);
-  }
+// ------------------------------------------------------------------ who gets in
+$('pinForm').addEventListener('submit', attempt(async (e) => {
+  e.preventDefault();
+  if (!$('inputPin').value) return;
+  applyConfig(await host.setPin($('inputPin').value));
+  $('inputPin').value = '';
+  toast('Access password saved.');
+}));
+$('btnClearPin').addEventListener('click', attempt(async () => applyConfig(await host.setPin(null))));
+$('checkUnattended').addEventListener('change', attempt(async (e) => {
+  if (e.target.checked && !config.hasPin) { e.target.checked = false; $('inputPin').focus(); toast('Choose an access password first.', 'error'); return; }
+  applyConfig(await host.set({ unattended: e.target.checked }));
+}));
+$('inputApprovalTimeout').addEventListener('change', attempt(async (e) => applyConfig(await host.set({ approvalTimeout: Number(e.target.value) || 30 }))));
+const permissionBoxes = [...document.querySelectorAll('[data-perm]')];
+for (const box of permissionBoxes) {
+  box.addEventListener('change', attempt(async () => applyConfig(await host.set({ permissions: Object.fromEntries(permissionBoxes.map((b) => [b.dataset.perm, b.checked])) }))));
+}
+for (const box of document.querySelectorAll('[data-set]')) {
+  box.addEventListener('change', attempt(async () => applyConfig(await host.set({ [box.dataset.set]: box.checked }))));
+}
+$('tunnelForm').addEventListener('submit', attempt(async (e) => {
+  e.preventDefault();
+  applyConfig(await host.set({ tunnelTargets: $('inputTunnelTargets').value.split(',').map((s) => s.trim()).filter(Boolean) }));
+  toast('Saved.');
+}));
+
+// ------------------------------------------------------------------ server
+function renderServer() {
+  $('serverState').textContent = server.running ? 'This PC runs its own server' : 'No server runs on this PC';
+  $('btnToggleServer').textContent = server.running ? 'Stop' : 'Start';
+  $('inputServerPort').disabled = !!server.running;
+  const exposure = config.embeddedServer?.exposure || 'none';
+  const radio = document.querySelector(`[name=exposure][value=${exposure}]`);
+  document.querySelectorAll('[name=exposure]').forEach((r) => { r.checked = r === radio; });
+  $('customUrlGroup').hidden = exposure !== 'custom';
+  $('exposeNote').textContent = exposure === 'funnel'
+    ? 'Tailscale gives it its web address now. Choosing one of these replaces that address.'
+    : 'Tailscale, on the This PC page, is the simplest. These are for when you don’t want it.';
+  $('exposeResult').hidden = !server.running || !/^(cloudflare|custom)$/.test(exposure) || !server.publicUrl;
+  $('exposeResult').textContent = server.publicUrl ? `${server.publicUrl}/app` : '';
+}
+document.querySelectorAll('[name=exposure]').forEach((r) => r.addEventListener('change', () => { $('customUrlGroup').hidden = r.value !== 'custom'; }));
+$('btnToggleServer').addEventListener('click', attempt(async () => {
+  if (server.running && !await ask({ title: 'Stop the server?', text: 'This PC and any other computers that use it go offline.', ok: 'Stop' })) return;
+  const r = await host.server(server.running ? 'stop' : 'start', { port: Number($('inputServerPort').value) || 7443 });
+  server = r.server;
+  applyConfig(r.config);
+}));
+$('exposeForm').addEventListener('submit', attempt(async (e) => {
+  e.preventDefault();
+  const method = document.querySelector('[name=exposure]:checked')?.value;
+  if (!method) return;
+  const r = await host.server('expose', { method, url: $('inputCustomUrl').value });
+  server = r.server;
+  applyConfig(r.config);
+  toast('Saved.');
+}));
+$('btnSshOnly').addEventListener('click', attempt(async (e) => {
+  e.target.disabled = true;
+  try { await host.anywhere('ssh-only'); toast("Windows' SSH server is on."); } finally { e.target.disabled = false; refreshReach(); }
+}));
+
+function addLog(lines) {
+  const box = $('serverLogs');
+  box.textContent = `${box.textContent}${lines.join('\n')}\n`.slice(-20000);
+  box.scrollTop = box.scrollHeight;
 }
 
-function renderServerState(srv) {
-  currentServer = srv || {};
-  const toggleBtn = document.getElementById('btnToggleServer');
-  toggleBtn.textContent = currentServer.running ? 'Stop Server' : 'Start Server';
-  toggleBtn.className = currentServer.running ? 'btn btn-danger' : 'btn btn-primary';
-  if (currentServer.localUrl) document.getElementById('inputLocalUrl').value = currentServer.localUrl;
-
-  const publicUrl = currentServer.publicUrl || currentServer.cfUrl || currentServer.localUrl || '';
-  const box = document.getElementById('activePublicUrlBox');
-  if (currentServer.running && publicUrl) {
-    box.style.display = 'block';
-    document.getElementById('publicUrlText').textContent = publicUrl;
-  } else {
-    box.style.display = 'none';
-    document.getElementById('qrBox').style.display = 'none';
-  }
+// ------------------------------------------------------------------ history
+async function renderHistory() {
+  const events = await host.history();
+  const text = { connected: 'connected', ended: 'disconnected', rejected: 'was refused' };
+  $('historyList').replaceChildren(...(events.length ? events.flatMap((e) => [
+    h('time', {}, new Date(e.ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })),
+    h('span', {}, `${e.email || 'Someone'} ${text[e.event] || e.event}${e.purpose ? ` (${(PURPOSE[e.purpose] || e.purpose).toLowerCase()})` : ''}${e.ip ? `, from ${e.ip}` : ''}`),
+  ]) : [h('span', {}, 'Nobody has connected yet.')]));
 }
 
-async function applyConfig(cfg, hostname = '') {
-  currentConfig = cfg || {};
-  document.getElementById('inputDeviceName').value = currentConfig.deviceName || hostname || '';
-  document.getElementById('inputServerUrl').value = currentConfig.serverUrl || '';
+// ------------------------------------------------------------------ first run
+function showLinkForm(on) {
+  $('setupForm').hidden = on;
+  $('linkForm').hidden = !on;
+  document.querySelector('.setup h1').textContent = on ? 'Use an existing server' : 'Set up this PC';
+}
+$('btnShowLink').addEventListener('click', () => showLinkForm(true));
+$('btnShowSetup').addEventListener('click', () => showLinkForm(false));
+$('aioAnywhere').addEventListener('change', (e) => { $('aioSsh').disabled = !e.target.checked; });
 
-  if (currentConfig.ownerEmail || currentConfig.linked) {
-    document.getElementById('ownerGroup').style.display = 'block';
-    document.getElementById('inputOwnerEmail').value = currentConfig.ownerEmail || 'Linked';
-    document.getElementById('btnUnlinkAccount').style.display = 'inline-flex';
-    document.getElementById('unlinkedBanner').style.display = 'none';
-    document.getElementById('allInOneSection').style.display = 'none';
-  } else {
-    document.getElementById('ownerGroup').style.display = 'none';
-    document.getElementById('btnUnlinkAccount').style.display = 'none';
-    document.getElementById('unlinkedBanner').style.display = 'flex';
-    document.getElementById('allInOneSection').style.display = 'block';
+$('setupForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  showError('setupError', '');
+  $('btnSetup').disabled = true;
+  try {
+    const email = $('aioEmail').value.trim();
+    const r = await host.setupAllInOne({
+      name: email.split('@')[0], email, password: $('aioPassword').value,
+      deviceName: $('aioDevice').value.trim(), accessPassword: $('aioPin').value,
+    });
+    if (r.needTotp) throw new Error('This server already has an account with two-step sign-in. Choose “Use an existing server” and sign in there.');
+    const anywhere = $('aioAnywhere').checked;
+    await load();
+    if (anywhere) setUpReach($('aioSsh').checked);
+    for (const id of ['aioPassword', 'aioPin']) $(id).value = '';
+  } catch (err) {
+    showError('setupError', plain(err));
+  } finally {
+    $('btnSetup').disabled = false;
   }
+});
 
-  if (currentConfig.publicKey) {
-    document.getElementById('fingerprintGroup').style.display = 'block';
-    document.getElementById('inputFingerprint').value = await computeFingerprint(currentConfig.publicKey);
-  } else {
-    document.getElementById('fingerprintGroup').style.display = 'none';
+$('linkForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  showError('linkError', '');
+  $('btnLink').disabled = true;
+  try {
+    const code = $('inputLinkCode').value.trim();
+    const withPassword = $('linkWithPassword').open && $('inputLinkEmail').value;
+    if (!code && !withPassword) throw new Error('Enter the code, or sign in with your account below.');
+    const r = await host.link({
+      serverUrl: $('inputServerUrl').value, deviceName: $('linkDevice').value.trim(),
+      ...(withPassword ? { email: $('inputLinkEmail').value.trim(), password: $('inputLinkPassword').value, totp: $('inputLinkTotp').value.trim() } : { code }),
+    });
+    if (r.needTotp) { $('totpGroup').hidden = false; $('inputLinkTotp').focus(); return; }
+    for (const id of ['inputLinkCode', 'inputLinkPassword', 'inputLinkTotp']) $(id).value = '';
+    await load();
+  } catch (err) {
+    showError('linkError', plain(err));
+  } finally {
+    $('btnLink').disabled = false;
   }
+});
 
-  const pinBadge = document.getElementById('pinStatusBadge');
-  const clearBtn = document.getElementById('btnClearPin');
-  if (currentConfig.hasPin) {
-    pinBadge.textContent = 'Password Configured';
-    pinBadge.style.background = 'rgba(16, 185, 129, 0.15)';
-    pinBadge.style.color = '#34d399';
-    clearBtn.style.display = 'inline-flex';
-  } else {
-    pinBadge.textContent = 'No Password Set';
-    pinBadge.style.background = 'rgba(100,116,139,0.2)';
-    pinBadge.style.color = '#94a3b8';
-    clearBtn.style.display = 'none';
-  }
-
-  document.getElementById('checkUnattended').checked = !!currentConfig.unattended;
-  document.getElementById('inputApprovalTimeout').value = currentConfig.approvalTimeout || 30;
-  document.getElementById('checkShowBorder').checked = !!currentConfig.showBorder;
-  document.getElementById('checkNotify').checked = !!currentConfig.notifyOnSession;
-  document.getElementById('checkAutoStart').checked = !!currentConfig.autoStart;
-  document.getElementById('checkPaused').checked = !!currentConfig.paused;
-
-  const perms = currentConfig.permissions || {};
-  document.querySelectorAll('#permissionsGrid input').forEach((chk) => {
-    const p = chk.getAttribute('data-perm');
-    chk.checked = perms[p] !== false;
-  });
-
-  if (Array.isArray(currentConfig.tunnelTargets)) {
-    document.getElementById('inputTunnelTargets').value = currentConfig.tunnelTargets.join(', ');
-  }
-
-  const es = currentConfig.embeddedServer || {};
-  document.getElementById('inputServerPort').value = es.port || 7443;
-  document.getElementById('selectExposure').value = es.exposure || 'none';
-  document.getElementById('customUrlGroup').style.display = es.exposure === 'custom' ? 'block' : 'none';
-  if (es.exposure === 'custom' && es.publicUrl) {
-    document.getElementById('inputCustomUrl').value = es.publicUrl;
-  }
-
+// ------------------------------------------------------------------ data
+async function applyConfig(next) {
+  if (!next) return;
+  config = next;
+  $('setupScreen').hidden = config.linked;
+  $('mainScreen').hidden = !config.linked;
   renderStatus();
+  renderReach();
+  renderServer();
+  $('ownerDetail').textContent = config.ownerEmail || '';
+  $('serverDetail').textContent = config.serverUrl || '';
+  $('pinStatus').textContent = !config.hasPin ? 'Not set, so someone has to be at this PC to let you in.'
+    : config.unattended ? 'Set. It is asked for every time someone connects.' : 'Set, but not in use: the box below is off.';
+  $('btnClearPin').hidden = !config.hasPin;
+  $('checkUnattended').checked = !!config.unattended;
+  $('inputApprovalTimeout').value = config.approvalTimeout || 30;
+  for (const box of permissionBoxes) box.checked = config.permissions?.[box.dataset.perm] !== false;
+  for (const box of document.querySelectorAll('[data-set]')) box.checked = !!config[box.dataset.set];
+  $('inputTunnelTargets').value = (config.tunnelTargets || []).join(', ');
+  $('inputServerPort').value = config.embeddedServer?.port || 7443;
+  if (config.embeddedServer?.exposure === 'custom') $('inputCustomUrl').value = config.embeddedServer.publicUrl;
+  $('inputFingerprint').textContent = await fingerprint(config.publicKey);
 }
 
-async function loadData() {
-  if (!window.host) return;
-  const data = await window.host.get();
-  currentState = data.state || { control: 'offline', sessions: [] };
-  document.getElementById('versionText').textContent = 'v' + (data.version || '1.0.0');
-
-  await applyConfig(data.config, data.hostname);
-  renderServerState(data.server);
-  renderActiveSessions();
-
-  const logs = await window.host.serverLog().catch(() => []);
-  if (Array.isArray(logs) && logs.length) {
-    const el = document.getElementById('serverLogs');
-    el.textContent = logs.join('\n');
-    el.scrollTop = el.scrollHeight;
-  }
-
-  checkSsh();
-  checkTailscale();
-  loadHistory();
+async function load() {
+  const data = await host.get();
+  live = data.state;
+  server = data.server;
+  $('versionText').textContent = data.version;
+  for (const id of ['aioDevice', 'linkDevice']) if (!$(id).value) $(id).value = data.config.deviceName || data.hostname;
+  await applyConfig(data.config);
+  renderSessions();
+  refreshReach();
 }
 
-async function checkSsh() {
-  if (!window.host) return;
-  try {
-    const status = await window.host.sshStatus();
-    const badge = document.getElementById('sshStatusBadge');
-    badge.textContent = status.toUpperCase();
-    if (status === 'running') {
-      badge.style.background = 'rgba(16, 185, 129, 0.15)';
-      badge.style.color = '#34d399';
-      document.getElementById('btnEnableSsh').style.display = 'none';
-    } else {
-      badge.style.background = 'rgba(239, 68, 68, 0.2)';
-      badge.style.color = '#fca5a5';
-      document.getElementById('btnEnableSsh').style.display = 'inline-flex';
-    }
-  } catch {}
-}
+host.on('state', (s) => { live = s; renderStatus(); renderSessions(); if (!$('page-history').hidden) renderHistory(); });
+host.on('config', applyConfig);
+host.on('server', (s) => { server = s; renderServer(); renderReach(); });
+host.on('server-log-line', (line) => addLog([line]));
+host.on('navigate', showPage);
 
-async function checkTailscale() {
-  if (!window.host) return;
-  try {
-    const ts = await window.host.tailscale();
-    const hint = document.getElementById('tailscaleHint');
-    if (ts?.installed && ts.running && ts.dnsName) {
-      hint.textContent = `· Tailscale ready (${ts.dnsName})`;
-    } else if (ts?.installed) {
-      hint.textContent = '· Tailscale installed (not signed in)';
-    } else {
-      hint.textContent = '';
-    }
-  } catch {}
-}
-
-async function loadHistory() {
-  if (!window.host) return;
-  const history = await window.host.history();
-  const container = document.getElementById('historyList');
-  if (!history || !history.length) {
-    container.textContent = 'No past connections.';
-    return;
-  }
-  container.textContent = history.map((h) =>
-    `[${new Date(h.ts).toLocaleTimeString()}] ${String(h.event || 'event').toUpperCase()} - ${h.email || 'remote'} (${h.purpose || 'session'}) from ${h.ip || 'LAN'}`
-  ).join('\n');
-}
-
-// Link mode toggle
-document.getElementById('modeCredsBtn').addEventListener('click', () => {
-  linkMode = 'creds';
-  document.getElementById('modeCredsBtn').classList.add('active');
-  document.getElementById('modeCodeBtn').classList.remove('active');
-  document.getElementById('linkCredsFields').style.display = 'block';
-  document.getElementById('linkCodeFields').style.display = 'none';
-});
-
-document.getElementById('modeCodeBtn').addEventListener('click', () => {
-  linkMode = 'code';
-  document.getElementById('modeCodeBtn').classList.add('active');
-  document.getElementById('modeCredsBtn').classList.remove('active');
-  document.getElementById('linkCodeFields').style.display = 'block';
-  document.getElementById('linkCredsFields').style.display = 'none';
-});
-
-document.getElementById('btnSaveProfile').addEventListener('click', async () => {
-  try {
-    const cfg = await window.host?.set({ deviceName: document.getElementById('inputDeviceName').value });
-    if (cfg) await applyConfig(cfg);
-    showToast('Machine profile saved.', 'success');
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
-});
-
-document.getElementById('btnLinkAccount').addEventListener('click', async () => {
-  try {
-    const payload = {
-      serverUrl: document.getElementById('inputServerUrl').value,
-      deviceName: document.getElementById('inputDeviceName').value,
-    };
-    if (linkMode === 'code') {
-      payload.code = document.getElementById('inputLinkCode').value.trim();
-    } else {
-      payload.email = document.getElementById('inputLinkEmail').value.trim();
-      payload.password = document.getElementById('inputLinkPassword').value;
-      payload.totp = document.getElementById('inputLinkTotp').value.trim();
-    }
-    const res = await window.host?.link(payload);
-    if (res?.needTotp) {
-      document.getElementById('totpGroup').style.display = 'block';
-      showToast('Enter your 6-digit TOTP code and click Link again.', 'info');
-      return;
-    }
-    showToast('Device linked to OrbitDesk account!', 'success');
-    await loadData();
-  } catch (err) {
-    showToast('Linking failed: ' + err.message, 'error');
-  }
-});
-
-document.getElementById('btnUnlinkAccount').addEventListener('click', async () => {
-  if (!confirm('Unlink this PC? It will no longer be remotely accessible.')) return;
-  try {
-    await window.host?.unlink();
-    showToast('Device unlinked.', 'success');
-    await loadData();
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
-});
-
-document.getElementById('btnSetupAllInOne').addEventListener('click', async () => {
-  const btn = document.getElementById('btnSetupAllInOne');
-  btn.disabled = true;
-  btn.textContent = 'Setting up…';
-  try {
-    await window.host?.setupAllInOne({
-      name: document.getElementById('aioName').value.trim() || 'Owner',
-      email: document.getElementById('aioEmail').value.trim(),
-      password: document.getElementById('aioPassword').value,
-      port: Number(document.getElementById('aioPort').value) || 7443,
-      deviceName: document.getElementById('inputDeviceName').value,
-    });
-    showToast('Embedded server started and PC linked!', 'success');
-    await loadData();
-  } catch (err) {
-    showToast(err.message, 'error');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Run All-in-One Local Setup';
-  }
-});
-
-document.getElementById('btnSetPin').addEventListener('click', async () => {
-  const pin = document.getElementById('inputPin').value;
-  if (!pin) return showToast('Enter a password of at least 8 characters.', 'error');
-  try {
-    const cfg = await window.host?.setPin(pin);
-    document.getElementById('inputPin').value = '';
-    if (cfg) await applyConfig(cfg);
-    showToast('Access password updated and unattended access enabled.', 'success');
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
-});
-
-document.getElementById('btnClearPin').addEventListener('click', async () => {
-  try {
-    const cfg = await window.host?.setPin(null);
-    if (cfg) await applyConfig(cfg);
-    showToast('Access password cleared; unattended access disabled.', 'success');
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
-});
-
-document.getElementById('checkUnattended').addEventListener('change', async (e) => {
-  if (e.target.checked && !currentConfig.hasPin) {
-    e.target.checked = false;
-    showToast('Set an access password above before enabling unattended access.', 'error');
-    return;
-  }
-  const cfg = await window.host?.set({ unattended: e.target.checked });
-  if (cfg) await applyConfig(cfg);
-});
-
-document.getElementById('inputApprovalTimeout').addEventListener('change', async (e) => {
-  const cfg = await window.host?.set({ approvalTimeout: Number(e.target.value) || 30 });
-  if (cfg) await applyConfig(cfg);
-  showToast('Approval timeout updated.', 'success');
-});
-
-document.querySelectorAll('#permissionsGrid input').forEach((chk) => {
-  chk.addEventListener('change', async () => {
-    const permissions = {};
-    document.querySelectorAll('#permissionsGrid input').forEach((c) => {
-      permissions[c.getAttribute('data-perm')] = c.checked;
-    });
-    await window.host?.set({ permissions });
-  });
-});
-
-['checkShowBorder', 'checkNotify', 'checkAutoStart', 'checkPaused'].forEach((id) => {
-  document.getElementById(id).addEventListener('change', async (e) => {
-    const map = {
-      checkShowBorder: 'showBorder',
-      checkNotify: 'notifyOnSession',
-      checkAutoStart: 'autoStart',
-      checkPaused: 'paused',
-    };
-    const cfg = await window.host?.set({ [map[id]]: e.target.checked });
-    if (cfg) await applyConfig(cfg);
-  });
-});
-
-document.getElementById('btnSaveTunnels').addEventListener('click', async () => {
-  const val = document.getElementById('inputTunnelTargets').value;
-  const targets = val.split(',').map((s) => s.trim()).filter(Boolean);
-  const cfg = await window.host?.set({ tunnelTargets: targets });
-  if (cfg) await applyConfig(cfg);
-  showToast('Tunnel whitelist saved.', 'success');
-});
-
-document.getElementById('btnEnableSsh').addEventListener('click', async () => {
-  const btn = document.getElementById('btnEnableSsh');
-  btn.disabled = true;
-  btn.textContent = 'Configuring SSH…';
-  try {
-    await window.host?.sshEnable();
-    await checkSsh();
-    showToast('OpenSSH status refreshed.', 'success');
-  } catch (err) {
-    showToast(err.message, 'error');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Enable OpenSSH Server (Localhost Only)';
-  }
-});
-
-document.getElementById('btnToggleServer').addEventListener('click', async () => {
-  const isRunning = document.getElementById('btnToggleServer').textContent.includes('Stop');
-  try {
-    const res = await window.host?.server(isRunning ? 'stop' : 'start', {
-      port: Number(document.getElementById('inputServerPort').value) || 7443,
-    });
-    if (res?.config) await applyConfig(res.config);
-    if (res?.server) renderServerState(res.server);
-    showToast(isRunning ? 'Embedded server stopped.' : 'Embedded server started.', 'success');
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
-});
-
-document.getElementById('selectExposure').addEventListener('change', (e) => {
-  document.getElementById('customUrlGroup').style.display = e.target.value === 'custom' ? 'block' : 'none';
-});
-
-document.getElementById('btnApplyExposure').addEventListener('click', async () => {
-  const method = document.getElementById('selectExposure').value;
-  const url = document.getElementById('inputCustomUrl').value.trim();
-  const btn = document.getElementById('btnApplyExposure');
-  btn.disabled = true;
-  try {
-    const res = await window.host?.server('expose', { method, url });
-    if (res?.config) await applyConfig(res.config);
-    if (res?.server) renderServerState(res.server);
-    showToast('Exposure settings applied.', 'success');
-  } catch (err) {
-    showToast(err.message, 'error');
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-document.getElementById('btnCopyPublicUrl').addEventListener('click', async () => {
-  const url = document.getElementById('publicUrlText').textContent;
-  if (!url) return;
-  await navigator.clipboard?.writeText(url).catch(() => {});
-  showToast('Public URL copied!', 'success');
-});
-
-document.getElementById('btnOpenWebApp').addEventListener('click', () => {
-  const url = document.getElementById('publicUrlText').textContent;
-  if (url) window.host?.open(url.replace(/\/$/, '') + '/app');
-});
-
-document.getElementById('btnShowQr').addEventListener('click', async () => {
-  const qrBox = document.getElementById('qrBox');
-  if (qrBox.style.display === 'block') {
-    qrBox.style.display = 'none';
-    return;
-  }
-  const url = document.getElementById('publicUrlText').textContent;
-  if (!url) return;
-  const dataUrl = await window.host?.qr(url.replace(/\/$/, '') + '/app');
-  if (dataUrl) {
-    document.getElementById('qrImage').src = dataUrl;
-    qrBox.style.display = 'block';
-  }
-});
-
-document.getElementById('btnDisconnectAll').addEventListener('click', () => {
-  window.host?.kick('*');
-});
-
-window.host?.on('server-log-line', (line) => {
-  const el = document.getElementById('serverLogs');
-  el.textContent = (el.textContent === 'Server is stopped.' ? '' : el.textContent + '\n') + line;
-  if (el.textContent.length > 8000) el.textContent = el.textContent.slice(-8000);
-  el.scrollTop = el.scrollHeight;
-});
-
-window.host?.on('state', (s) => {
-  currentState = s || currentState;
-  renderStatus();
-  renderActiveSessions();
-  loadHistory();
-});
-
-window.host?.on('config', (cfg) => {
-  applyConfig(cfg);
-});
-
-window.host?.on('server', (srv) => {
-  renderServerState(srv);
-});
-
-window.host?.on('navigate', (page) => {
-  if (page) switchTab('tab-' + page.replace(/^tab-/, ''));
-});
-
-window.addEventListener('DOMContentLoaded', loadData);
+showPage(new URLSearchParams(location.search).get('page') || 'pc');
+load();
+host.serverLog().then((lines) => { if (lines.length) addLog(lines); }).catch(() => {});
