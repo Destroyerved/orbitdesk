@@ -1,7 +1,7 @@
 {
   "name": "@orbitdesk/client-desktop",
   "productName": "OrbitDesk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "OrbitDesk for Windows — control your PCs, open terminals, move files and run SSH/SFTP/RDP tunnels.",
   "author": "OrbitDesk",
@@ -12,7 +12,7 @@
     "dist": "electron-builder --win --x64 --publish never"
   },
   "dependencies": {
-    "@orbitdesk/protocol": "1.0.0"
+    "@orbitdesk/protocol": "1.1.0"
   },
   "devDependencies": {
     "electron": "44.4.5",
