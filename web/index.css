@@ -593,7 +593,35 @@ main.app-main {
   outline: none;
 }
 
+/* Invisible, but focusable: it only exists to bring up the phone's keyboard.
+   16px keeps iOS from zooming in when it gets focus. */
+#remoteTextInput {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  resize: none;
+  font-size: 16px;
+  pointer-events: none;
+}
+
+.btn-action.active {
+  background: var(--primary);
+  border-color: var(--primary-light);
+  color: #fff;
+}
+
+.session-stage {
+  touch-action: none;
+}
+
 /* Virtual keyboard quick actions */
+.view-only .vk-bar, .view-only #btnRemoteKeyboard { display: none; }
+
 .vk-bar {
   display: flex;
   gap: 6px;

@@ -462,6 +462,7 @@ Host orbit-*
           <option value="restart">Restart</option>
           <option value="shutdown">Shut Down</option>
         </select>
+        <button class="btn btn-action" id="btnRemoteKeyboard" title="Type on the remote PC with your phone's keyboard">⌨️ Keyboard</button>
         <button class="btn btn-action" id="btnToggleFullscreen" title="Fullscreen">⛶ Fullscreen</button>
         <button class="btn btn-danger" id="btnDisconnectDesktop" style="padding: 6px 12px; font-size: 12px;">✕ Exit</button>
       </div>
@@ -485,6 +486,8 @@ Host orbit-*
     <div class="session-stage" id="desktopStage">
       <video id="remoteVideo" autoplay playsinline muted></video>
       <canvas id="remoteCanvas" tabindex="0" style="display: none;"></canvas>
+      <textarea id="remoteTextInput" aria-label="Type on the remote PC" tabindex="-1" rows="1"
+        autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
     </div>
   </div>
 

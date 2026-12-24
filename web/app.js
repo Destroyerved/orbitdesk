@@ -3,6 +3,7 @@ import {
 } from './lib/protocol/index.js';
 import { Terminal } from './vendor/xterm.mjs';
 import { FitAddon } from './vendor/addon-fit.mjs';
+import { createTouchInput, textEdits } from './remote-input.js';
 
 const defaultServer = window.location.protocol.startsWith('http')
   ? window.location.origin
@@ -110,6 +111,8 @@ const el = {
   btnGetClipboard: document.getElementById('btnGetClipboard'),
   btnSyncClipboard: document.getElementById('btnSyncClipboard'),
   selectPowerAction: document.getElementById('selectPowerAction'),
+  btnRemoteKeyboard: document.getElementById('btnRemoteKeyboard'),
+  remoteTextInput: document.getElementById('remoteTextInput'),
   btnToggleFullscreen: document.getElementById('btnToggleFullscreen'),
   btnDisconnectDesktop: document.getElementById('btnDisconnectDesktop'),
   desktopStage: document.getElementById('desktopStage'),
@@ -655,6 +658,7 @@ async function startDesktopSession(device) {
   el.sessionDeviceName.textContent = device.name;
   el.sessionTransportPill.textContent = 'Encrypted Relay';
   el.sessionViewOnlyBadge.style.display = 'none';
+  el.remoteDesktopView.classList.remove('view-only');
   el.selectDisplaySource.style.display = 'none';
   el.selectPowerAction.style.display = 'none';
   el.sessionStateText.textContent = 'Connecting…';
@@ -678,6 +682,7 @@ async function startDesktopSession(device) {
     const updatePermsUi = (p) => {
       state.activeSession.perms = p || {};
       el.sessionViewOnlyBadge.style.display = p?.control ? 'none' : 'inline-flex';
+      el.remoteDesktopView.classList.toggle('view-only', !p?.control);
       el.selectPowerAction.style.display = p?.power ? 'inline-block' : 'none';
     };
     updatePermsUi(perms);
@@ -796,6 +801,46 @@ function setupCanvasViewer(mux) {
   });
 }
 
+/** Opens the phone's keyboard and types what it produces on the remote PC. */
+function setupRemoteTyping(sendEvent) {
+  const box = el.remoteTextInput;
+  // Phones send no event for backspace in an empty box, so keep it filled.
+  const FILLER = ' '.repeat(40);
+  let last = FILLER;
+  const refill = () => { box.value = FILLER; last = FILLER; box.setSelectionRange(FILLER.length, FILLER.length); };
+
+  el.btnRemoteKeyboard.onclick = () => {
+    if (document.activeElement === box) { box.blur(); return; }
+    refill();
+    box.focus();
+  };
+  // Keep the box focused when its own button is pressed, so the click can close it.
+  el.btnRemoteKeyboard.onpointerdown = (e) => e.preventDefault();
+  box.onfocus = () => el.btnRemoteKeyboard.classList.add('active');
+  box.onblur = () => el.btnRemoteKeyboard.classList.remove('active');
+
+  box.oninput = (e) => {
+    const events = textEdits(last, box.value);
+    if (events.length) sendEvent(events);
+    last = box.value;
+    // Not while a word is still being composed: that would cancel it.
+    if (!e.isComposing && (last.length < 8 || last.length > 400 || last.endsWith('\n'))) refill();
+  };
+  // Keys that don't type anything (arrows, Esc, F-keys, shortcuts) go through as keys.
+  const isPlainText = (e) => !e.code || e.isComposing || e.key === 'Backspace' || e.key === 'Unidentified'
+    || (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey);
+  box.onkeydown = (e) => { if (!isPlainText(e)) { e.preventDefault(); sendEvent(['kd', e.code]); } };
+  box.onkeyup = (e) => { if (!isPlainText(e)) { e.preventDefault(); sendEvent(['ku', e.code]); } };
+
+  return () => {
+    box.blur();
+    for (const k of ['oninput', 'onfocus', 'onblur', 'onkeydown', 'onkeyup']) box[k] = null;
+    el.btnRemoteKeyboard.onclick = null;
+    el.btnRemoteKeyboard.onpointerdown = null;
+    el.btnRemoteKeyboard.classList.remove('active');
+  };
+}
+
 function setupInputHandlers(mux) {
   const target = el.desktopStage;
   let lastMoveSent = 0;
@@ -845,33 +890,20 @@ function setupInputHandlers(mux) {
     sendEvent(['w', Math.round(-e.deltaY * 1.2), Math.round(e.deltaX * 1.2)]);
   };
 
-  target.ontouchstart = (e) => {
-    if (!e.touches.length) return;
-    const t = e.touches[0];
-    const { x, y } = getCoords(t.clientX, t.clientY);
-    sendEvent([['m', x, y], ['d', 0]]);
-  };
-
+  // preventDefault() stops the browser from repeating every tap as a mouse click.
+  const touch = createTouchInput({ send: sendEvent, toRemote: getCoords });
+  target.ontouchstart = (e) => { e.preventDefault(); touch.start(e.touches); };
   target.ontouchmove = (e) => {
-    if (!e.touches.length) return;
     e.preventDefault();
     const now = performance.now();
     if (now - lastMoveSent < 16) return;
     lastMoveSent = now;
-    const t = e.touches[0];
-    const { x, y } = getCoords(t.clientX, t.clientY);
-    sendEvent(['m', x, y]);
+    touch.move(e.touches);
   };
+  target.ontouchend = (e) => { e.preventDefault(); touch.end(e.touches.length, e.changedTouches[0]); };
+  target.ontouchcancel = (e) => touch.end(e.touches.length);
 
-  target.ontouchend = (e) => {
-    const t = e.changedTouches[0];
-    if (t) {
-      const { x, y } = getCoords(t.clientX, t.clientY);
-      sendEvent([['m', x, y], ['u', 0]]);
-    } else {
-      sendEvent(['u', 0]);
-    }
-  };
+  const stopTyping = setupRemoteTyping(sendEvent);
 
   const onKeyDown = (e) => {
     if (!canControl() || state.activeSession.type !== 'desktop') return;
@@ -901,6 +933,8 @@ function setupInputHandlers(mux) {
       target.ontouchstart = null;
       target.ontouchmove = null;
       target.ontouchend = null;
+      target.ontouchcancel = null;
+      stopTyping();
       el.selectDisplaySource.onchange = null;
     };
   }
