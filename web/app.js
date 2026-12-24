@@ -1935,4 +1935,5 @@ function formatBytes(bytes) {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
 
-window.addEventListener('DOMContentLoaded', init);
+if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', init);
+else init();
