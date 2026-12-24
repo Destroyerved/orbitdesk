@@ -398,6 +398,23 @@ Host orbit-*
     </div>
   </div>
 
+  <!-- CONFIRM / TEXT DIALOG -->
+  <div class="modal-overlay" id="dialogModal">
+    <form class="modal-card" id="dialogForm" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+      <div class="modal-header">
+        <h2 class="modal-title" id="dialogTitle"></h2>
+      </div>
+      <div class="modal-body">
+        <p id="dialogMessage" style="font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere;"></p>
+        <input type="text" id="dialogInput" class="form-input" aria-labelledby="dialogTitle" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnDialogCancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="btnDialogOk">OK</button>
+      </div>
+    </form>
+  </div>
+
   <!-- HOST KEY CHANGED MODAL -->
   <div class="modal-overlay" id="hostKeyModal">
     <div class="modal-card">

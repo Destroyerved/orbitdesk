@@ -62,6 +62,14 @@ const el = {
   btnCancelPin: document.getElementById('btnCancelPin'),
   btnSubmitPin: document.getElementById('btnSubmitPin'),
 
+  dialogModal: document.getElementById('dialogModal'),
+  dialogForm: document.getElementById('dialogForm'),
+  dialogTitle: document.getElementById('dialogTitle'),
+  dialogMessage: document.getElementById('dialogMessage'),
+  dialogInput: document.getElementById('dialogInput'),
+  btnDialogCancel: document.getElementById('btnDialogCancel'),
+  btnDialogOk: document.getElementById('btnDialogOk'),
+
   hostKeyModal: document.getElementById('hostKeyModal'),
   hkPinnedFp: document.getElementById('hkPinnedFp'),
   hkPresentedFp: document.getElementById('hkPresentedFp'),
@@ -173,6 +181,47 @@ function showToast(msg, type = 'info') {
     setTimeout(() => toast.remove(), 300);
   }, 4000);
 }
+
+// In-page replacement for confirm() and prompt(). Electron has no prompt() at
+// all, so renaming files and creating folders did nothing in the desktop app.
+let closeDialog = null;
+function openDialog({ title, message = '', input = null, ok = 'OK', danger = false }) {
+  closeDialog?.(null);
+  return new Promise((resolve) => {
+    const asksForText = input !== null;
+    el.dialogTitle.textContent = title;
+    el.dialogMessage.textContent = message;
+    el.dialogMessage.style.display = message ? 'block' : 'none';
+    el.dialogInput.style.display = asksForText ? 'block' : 'none';
+    el.dialogInput.value = input ?? '';
+    el.btnDialogOk.textContent = ok;
+    el.btnDialogOk.className = `btn ${danger ? 'btn-danger' : 'btn-primary'}`;
+    el.dialogModal.classList.add('active');
+    if (asksForText) { el.dialogInput.focus(); el.dialogInput.select(); } else el.btnDialogOk.focus();
+
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      closeDialog(null);
+    };
+    closeDialog = (value) => {
+      closeDialog = null;
+      el.dialogModal.classList.remove('active');
+      el.dialogForm.onsubmit = null;
+      el.btnDialogCancel.onclick = null;
+      window.removeEventListener('keydown', onKey, true);
+      resolve(value);
+    };
+    window.addEventListener('keydown', onKey, true);
+    el.btnDialogCancel.onclick = () => closeDialog(null);
+    el.dialogForm.onsubmit = (e) => {
+      e.preventDefault();
+      closeDialog(asksForText ? el.dialogInput.value.trim() : true);
+    };
+  });
+}
+const askConfirm = async (opts) => (await openDialog(opts)) === true;
+const askText = (opts) => openDialog({ input: '', ...opts });
 
 function switchView(viewId) {
   document.querySelectorAll('.view-container').forEach((v) => v.classList.remove('active'));
@@ -901,8 +950,12 @@ el.selectPowerAction.addEventListener('change', async (e) => {
   const action = e.target.value;
   e.target.value = '';
   if (!action || !state.activeSession?.mux) return;
-  if ((action === 'restart' || action === 'shutdown') && !confirm(`Are you sure you want to ${action} this computer?`)) {
-    return;
+  if (action === 'restart' || action === 'shutdown') {
+    const verb = action === 'restart' ? 'Restart' : 'Shut down';
+    const sure = await askConfirm({
+      title: `${verb} this computer?`, message: 'Unsaved work on it will be lost.', ok: verb, danger: true,
+    });
+    if (!sure || !state.activeSession?.mux) return;
   }
   try {
     await state.activeSession.mux.request(CH.CTRL, { t: 'power', action });
@@ -1143,7 +1196,7 @@ async function loadRemoteDirectory(dirPath) {
           const p = b.getAttribute('data-path');
           const n = b.getAttribute('data-name');
           if (action === 'delete') {
-            if (confirm(`Delete ${p}?`)) {
+            if (await askConfirm({ title: 'Delete this item?', message: p, ok: 'Delete', danger: true })) {
               try {
                 await state.activeSession.mux.request(CH.FILES, { t: 'delete', path: p, trash: true });
                 loadRemoteDirectory(currentRemotePath);
@@ -1152,7 +1205,7 @@ async function loadRemoteDirectory(dirPath) {
               }
             }
           } else if (action === 'rename') {
-            const nextName = prompt('Rename to:', n);
+            const nextName = await askText({ title: 'Rename', input: n, ok: 'Rename' });
             if (nextName && nextName !== n) {
               try {
                 await state.activeSession.mux.request(CH.FILES, { t: 'rename', from: p, to: joinRemotePath(currentRemotePath, nextName) });
@@ -1259,7 +1312,7 @@ el.filePathInput.addEventListener('keydown', (e) => {
 });
 
 el.btnFileMkdir.addEventListener('click', async () => {
-  const name = prompt('New folder name:');
+  const name = await askText({ title: 'New folder', ok: 'Create' });
   if (!name || !state.activeSession?.mux) return;
   try {
     await state.activeSession.mux.request(CH.FILES, { t: 'mkdir', path: joinRemotePath(currentRemotePath, name) });
@@ -1477,7 +1530,10 @@ el.btnConfirmRename.addEventListener('click', async () => {
 });
 
 async function removeDevice(device) {
-  if (!confirm(`Are you sure you want to remove "${device.name}"?`)) return;
+  const sure = await askConfirm({
+    title: `Remove "${device.name}"?`, message: 'You will need a new link code to add it again.', ok: 'Remove', danger: true,
+  });
+  if (!sure) return;
   try {
     await state.api.del(`/api/devices/${device.id}`);
     showToast('Device removed.', 'success');
@@ -1550,7 +1606,10 @@ async function loadAdminData() {
               } else if (act === 'toggle') {
                 await state.api.patch(`/api/admin/users/${u.id}`, { disabled: !u.disabled });
               } else if (act === 'del') {
-                if (!confirm(`Delete user ${u.email} and all their devices?`)) return;
+                const sure = await askConfirm({
+                  title: 'Delete this user?', message: `${u.email} and all their devices will be removed.`, ok: 'Delete', danger: true,
+                });
+                if (!sure) return;
                 await state.api.del(`/api/admin/users/${u.id}`);
               }
               loadAdminData();
