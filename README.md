@@ -1,26 +1,36 @@
 # OrbitDesk
 
-<p align="center">
-  <img src="web/assets/icon.png" width="128" height="128" alt="OrbitDesk Logo" style="border-radius: 24px; box-shadow: 0 10px 30px rgba(56, 189, 248, 0.3);" />
-</p>
+<img src="web/assets/icon.png" width="72" height="72" alt="">
 
-<p align="center">
-  <strong>Self-hosted remote desktop &amp; remote shell infrastructure</strong><br>
-  End-to-end encrypted relay/account server, host agent, desktop/PWA clients, and CLI.
-</p>
+Open your own computers from anywhere: their screen, a shell, their files, and SSH. You run the server yourself, or let the host app run it for you. The server passes sessions along but can't read them.
+
+![A PC's desktop open in a browser tab](website/assets/screen.webp)
+
+- **Screen**: every monitor, the clipboard both ways, Ctrl+Alt+Del. Goes directly between the two devices when it can, and through the server when it can't.
+- **Shell**: PowerShell, Command Prompt, Bash, Zsh or WSL in a tab.
+- **Files**: browse, upload, download, rename, delete.
+- **Phone**: tap to click, hold to right-click, two fingers to scroll, and the phone's own keyboard.
+- **SSH and tunnels**: plain `ssh` over Tailscale, or any port through the desktop client and the `orbit` command.
+- **Access**: a password per PC or an Allow button on it, two-step sign-in, sharing, permissions per PC, and a history of who connected.
 
 ---
 
-## Highlights
+## Reach a PC from Anywhere
 
-- 🔒 **End-to-End Cryptography**: Ephemeral ECDH P-256 key exchange signed by host ECDSA P-256 identity keys (TOFU pinning) + HKDF-SHA256 + AES-256-GCM authenticated cipher streams with implicit counter nonces. The relay server is completely blind to your screen, keystrokes, shells, files, and tunnels.
-- ⚡ **WebRTC P2P + Encrypted Relay**: Hardware-accelerated 60 FPS remote desktop with order-preserving upgrade to direct WebRTC data channels and automatic encrypted relay fallback.
-- 💻 **Full PTY Remote Shell**: Powered by xterm.js with support for PowerShell, Command Prompt, Bash, Zsh, and WSL, including color, resize synchronization, and binary streaming.
-- 📁 **Remote File Manager**: Browse drives/directories, create folders, rename, trash/delete, and stream chunked uploads and downloads with backpressure control and drag-and-drop.
-- 📱 **Phone & Touch Control**: Tap to click, long-press to right-click, drag, scroll with two fingers, and type with the phone's own keyboard.
-- 🌐 **TCP Tunnels &amp; SSH ProxyCommand**: Forward RDP (`3389`), SSH (`22`), VNC (`5900`), and custom ports directly behind NATs and firewalls via the desktop client or `orbit` CLI.
-- 🛡️ **Zero Trust &amp; Unattended Access**: TOTP multi-factor authentication, DPAPI/`safeStorage` host secret encryption, on-screen approval prompts, per-session permissions, and audit trails.
-- 🚀 **Embedded Server &amp; Docker Support**: Run the server via Docker or directly inside the Windows Host Agent with one-click Tailscale Funnel or Cloudflare Tunnel exposure.
+1. Start OrbitDesk Host on the PC (`npm run host`, or the installer).
+2. Enter an email and a password, and press **Set up this PC**.
+3. Windows asks for permission once. Then your browser opens to sign in to [Tailscale](https://tailscale.com), and possibly a second time to allow a public address. A free account is enough.
+4. The app shows a web address with a code to scan, and an `ssh` command.
+
+That one button installs Tailscale if it is missing (after checking that Tailscale signed the download), turns on Windows' SSH server, starts the OrbitDesk server, and gives it an HTTPS address through Tailscale Funnel. Nothing changes on the router.
+
+Worth knowing:
+
+- The web address works from any browser, with nothing installed there. Everyone on the internet can see its sign-in page, and its name appears in public certificate logs, so turn on two-step sign-in under **Account**.
+- SSH is not public. It listens on the PC itself only, and Tailscale passes it on to your own Tailscale devices, so the device you connect *from* needs Tailscale too. The password is the Windows account's password, not a PIN. An SSH server you had set up yourself keeps its settings.
+- After a restart, the screen is available again once someone has signed in to Windows. SSH works before that.
+- Tailscale asks for a new sign-in after some months unless you choose "Disable key expiry" for the PC. The app shows the date.
+- **Turn off** takes both addresses back. Tailscale and the SSH server stay installed.
 
 ---
 
@@ -29,9 +39,10 @@
 ```text
 orbitdesk/
 ├── packages/
+│   ├── ui/              # Shared colours, type and form styles, copied into each app by npm run sync
 │   └── protocol/        # Isomorphic E2E crypto (ECDH/ECDSA/AES-GCM), Mux, API/Control clients, Node TunnelClient
 ├── server/              # Express + WebSocket blind relay, SQLite (node:sqlite), TOTP 2FA, accounts, audit
-├── host/                # Electron host agent: screen capture, Win32 input injection, PTY, files, tunnels, embedded server
+├── host/                # Electron host agent: screen capture, Win32 input injection, PTY, files, tunnels, embedded server, Tailscale setup
 ├── client-desktop/      # Electron desktop client with native local TCP tunnel listeners
 ├── cli/                 # "orbit" CLI tool for remote shells, tunnels, file transfers, and SSH ProxyCommand
 ├── web/                 # Progressive Web App (PWA) served by server at /app
@@ -81,7 +92,7 @@ Persistent SQLite data and downloads are stored in the `orbitdesk_data` volume (
 ```bash
 npm run host
 ```
-The host agent appears in your system tray and opens the setup UI to link to your server (with credentials or a 1-time enrollment code) or start the embedded all-in-one server.
+The host agent appears in your system tray and opens its setup screen. **Set up this PC** runs a server on the PC itself; **Use an existing server** connects it to one you already have, with the code from **Add a computer** in the web app.
 
 ### 6. Run the Desktop Client
 ```bash
@@ -129,6 +140,7 @@ Example `~/.ssh/config` integration:
 Host orbit-*
   ProxyCommand orbit tunnel %h 127.0.0.1:22 --stdio
 ```
+With that, `ssh you@orbit-studio-pc` reaches the computer called "Studio PC", through OrbitDesk and without Tailscale.
 
 ---
 
@@ -163,7 +175,7 @@ Run the full test suite across protocol, server, host session engine, CLI, web c
 npm test
 ```
 
-Regenerate PNG/ICO/PWA icons from `web/assets/icon.jpg`:
+Redraw the PNG, ICO and SVG icons (the shape is in `scripts/make-icons.mjs`):
 ```bash
 npm run icons
 ```
