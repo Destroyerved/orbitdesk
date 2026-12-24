@@ -32,6 +32,7 @@ let echoServer;
 let echoPort;
 
 const PW = 'Correct-Horse-9-battery';
+const testShell = process.platform === 'win32' ? 'cmd.exe' : '/bin/sh';
 
 // In-memory PIN verifier with scrypt + lockout matching host/lib/config.js
 function makePinStore(initialPin = null) {
@@ -363,9 +364,9 @@ test('Terminal round-trip spawns shell, runs command, resizes, and closes', asyn
     });
   });
 
-  await mux.request(CH.TERM, { t: 'open', sid, cols: 80, rows: 24, shell: '/bin/sh' });
+  await mux.request(CH.TERM, { t: 'open', sid, cols: 80, rows: 24, shell: testShell });
   mux.sendJson(CH.TERM, { t: 'resize', sid, cols: 100, rows: 30 });
-  mux.sendBin(CH.TERM, sid, Buffer.from('echo ORBIT_SHELL_OK\n'));
+  mux.sendBin(CH.TERM, sid, Buffer.from('echo ORBIT_SHELL_OK\r'));
   await gotMarker;
   assert.match(output, /ORBIT_SHELL_OK/);
 
