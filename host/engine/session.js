@@ -216,7 +216,7 @@ export class HostSession {
 
           if (this.ctx.config.unattended) {
             if (!req.pin) {
-              return this.mux.reply(CH.CTRL, req, { status: 'need-pin', reason: 'Access password required.' });
+              return this.mux.reply(CH.CTRL, req, { status: 'need-pin', reason: '' });
             }
             const pinResult = await this.ctx.ipc.invoke('engine:checkPin', req.pin);
             if (pinResult === 'ok') {
@@ -226,7 +226,7 @@ export class HostSession {
               this.ctx.logSession?.(this.sid, 'rejected', { reason: 'PIN locked out' });
               return this.mux.replyError(CH.CTRL, req, 'Host locked out due to too many failed password attempts.');
             } else {
-              return this.mux.reply(CH.CTRL, req, { status: 'need-pin', reason: 'Incorrect access password.' });
+              return this.mux.reply(CH.CTRL, req, { status: 'need-pin', reason: 'That password is not right. Try again.' });
             }
           }
 

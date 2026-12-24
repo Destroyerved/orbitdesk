@@ -141,7 +141,7 @@ async function openDeviceMux({ server, token, deviceId, purpose, promptStream = 
       acceptNewKey: flags.acceptNewKey,
       WS: globalThis.WebSocket,
       client: { name: 'orbit-cli', platform: process.platform, kind: 'cli' },
-      askPin: async (reason) => ask(`${reason} `, true, promptStream),
+      askPin: async (reason) => ask(`${reason || 'Access password for this computer:'} `, true, promptStream),
     });
     return { control, mux };
   } catch (err) {
@@ -160,11 +160,22 @@ async function openDeviceMux({ server, token, deviceId, purpose, promptStream = 
   }
 }
 
+/**
+ * "Studio PC", studio-pc and orbit-studio-pc are the same computer: SSH host names
+ * can't contain spaces, and ~/.ssh/config uses the orbit- prefix.
+ */
 async function resolveDevice(api, targetName) {
   const { devices = [] } = await api.get('/api/devices');
-  const match = devices.find((d) => d.id === targetName || d.name.toLowerCase() === targetName.toLowerCase());
-  if (!match) {
-    console.error(`Device "${targetName}" not found.`);
+  const slug = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+  const wanted = slug(targetName);
+  const matches = [
+    devices.filter((d) => d.id === targetName || d.name.toLowerCase() === targetName.toLowerCase()),
+    devices.filter((d) => slug(d.name) === wanted),
+    devices.filter((d) => `orbit-${slug(d.name)}` === wanted),
+  ].find((m) => m.length) || [];
+  const [match] = matches;
+  if (matches.length !== 1) {
+    console.error(match ? `Several computers are called "${targetName}". Use the id from "orbit devices --json".` : `Device "${targetName}" not found.`);
     process.exit(1);
   }
   return match;

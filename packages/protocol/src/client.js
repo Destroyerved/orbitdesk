@@ -198,7 +198,7 @@ export async function connectToDevice(o) {
       return mux;
     }
     if (r.status === 'need-pin' && o.askPin) {
-      pin = await o.askPin(r.reason || 'This device requires its access password.');
+      pin = await o.askPin(r.reason || '');
       if (pin == null) break;
       continue;
     }

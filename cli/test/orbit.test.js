@@ -133,6 +133,13 @@ test('orbit --help, whoami, and devices', async () => {
   assert.equal(devsJson[0].online, true);
 });
 
+test('a computer is found by its name the way SSH writes it', async () => {
+  for (const name of ['cli-host', 'orbit-cli-host', 'CLI Host']) {
+    const ls = await runCli(['files', name, 'ls', localWork, '--json']);
+    assert.ok(Array.isArray(JSON.parse(ls.stdout).items), name);
+  }
+});
+
 test('orbit files mkdir, put, ls, get, and rm', async () => {
   const targetSub = path.join(remoteDir, 'cli-sub');
   await runCli(['files', 'CLI-Host', 'mkdir', targetSub]);
