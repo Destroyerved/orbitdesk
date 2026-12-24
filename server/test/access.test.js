@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { WebSocket as WsClient } from 'ws';
 import { OrbitApi, ControlSocket, generateIdentity, openRelay } from '../../packages/protocol/src/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -94,4 +95,17 @@ test('revoking a login ends the remote sessions it opened, and only its own', as
   await owner.del(`/api/me/sessions/${id}`);
   assert.equal(await s.closed, 'signed out');
   s.ctl.close();
+});
+
+test('the host sees the address the proxy reported, not one the caller made up', async () => {
+  const ws = new WsClient(`${base.replace('http', 'ws')}/ws`, { headers: { 'X-Forwarded-For': '6.6.6.6, 203.0.113.9' } });
+  await new Promise((resolve, reject) => {
+    ws.on('open', () => ws.send(JSON.stringify({ t: 'auth', token: owner.token })));
+    ws.once('message', resolve);
+    ws.on('error', reject);
+  });
+  const incoming = host.wait('incoming', 5000);
+  ws.send(JSON.stringify({ t: 'connect', deviceId: device.deviceId, rid: 1 }));
+  assert.equal((await incoming).from.ip, '203.0.113.9');
+  ws.close();
 });

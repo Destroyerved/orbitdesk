@@ -12,8 +12,21 @@ const connectLimiter = new RateLimiter({ windowMs: 60e3, max: 30 });
 const TICKET_TTL = 60e3;
 const PRE_PAIR_BUFFER = 1024 * 1024;
 
+/**
+ * The visitor's address, resolved like Express does for HTTP: walk back from the
+ * socket through X-Forwarded-For and stop at the first hop that isn't a trusted
+ * proxy. Anything further left was written by the client and can't be believed.
+ */
+export function clientAddress(req, trust) {
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const hops = [req.socket.remoteAddress, ...forwarded.reverse()];
+  for (let i = 0; i < hops.length - 1; i++) if (!trust(hops[i], i)) return hops[i];
+  return hops[hops.length - 1];
+}
+
 class Hub {
   constructor() {
+    this.trustProxy = () => false; // set by index.js from ORBIT_TRUST_PROXY
     this.userConns = new Map();   // userId -> Set<ws>
     this.devices = new Map();     // deviceId -> ws
     this.deviceInfo = new Map();  // deviceId -> latest status info
@@ -28,9 +41,7 @@ class Hub {
     this.relay = new WebSocketServer({ noServer: true, maxPayload: config.maxRelayMessage, perMessageDeflate: false });
     httpServer.on('upgrade', (req, socket, head) => {
       const { pathname } = new URL(req.url, 'http://x');
-      const ip = req.socket.remoteAddress;
-      req.clientIp = (['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip) && req.headers['x-forwarded-for'])
-        ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : ip;
+      req.clientIp = clientAddress(req, this.trustProxy);
       if (pathname === '/ws') this.ctl.handleUpgrade(req, socket, head, (ws) => this._onControl(ws, req));
       else if (pathname === '/relay') this.relay.handleUpgrade(req, socket, head, (ws) => this._onRelay(ws, req));
       else socket.destroy();

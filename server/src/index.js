@@ -37,6 +37,7 @@ app.use('/', express.static(config.websiteDir, { extensions: ['html'] }));
 app.use((req, res) => res.status(404).sendFile(path.join(config.websiteDir, '404.html'), (e) => e && res.end()));
 
 hub.lookup = { userFromToken, deviceFromToken, accessibleDevice };
+hub.trustProxy = app.get('trust proxy fn');
 
 const server = config.tlsCert && config.tlsKey
   ? https.createServer({ cert: fs.readFileSync(config.tlsCert), key: fs.readFileSync(config.tlsKey) }, app)
