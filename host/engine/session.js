@@ -113,13 +113,13 @@ export class HostSession {
     for (const [sid, transfer] of this.activeTransfers) {
       try { transfer.close?.(); transfer.destroy?.(); } catch {}
       if (this.mux && !this.closed) {
-        this.mux.sendJson(CH.FILES, { t: 'download:error', sid, error: 'File access was turned off on the host.' });
+        this.mux.sendJson(CH.FILES, { t: 'download:error', sid, error: 'File access was turned off on that computer.' });
       }
     }
     this.activeTransfers.clear();
   }
 
-  close(reason = 'Session closed') {
+  close(reason = 'The session was closed.') {
     if (this.closed) return;
     this.closed = true;
 
@@ -168,16 +168,16 @@ export class HostSession {
 
   async run() {
     if (this.ctx.config.paused) {
-      this.ctx.logSession?.(this.sid, 'rejected', { reason: 'Host is paused' });
+      this.ctx.logSession?.(this.sid, 'rejected', { reason: 'Paused' });
       this.ctx.ipc.send('engine:history', {
         ts: Date.now(),
         event: 'rejected',
         email: this.from.email,
         ip: this.from.ip,
         purpose: this.purpose,
-        detail: { reason: 'Host is paused' },
+        detail: { reason: 'Paused' },
       });
-      throw new Error('Host is paused and refusing new connections.');
+      throw new Error('OrbitDesk is paused on that computer.');
     }
 
     const WS = this.ctx.WebSocket || globalThis.WebSocket;
@@ -212,8 +212,8 @@ export class HostSession {
             return this.mux.reply(CH.CTRL, req, { status: 'ready' });
           }
           if (this.ctx.config.paused) {
-            this.ctx.logSession?.(this.sid, 'rejected', { reason: 'Host is paused' });
-            return this.mux.replyError(CH.CTRL, req, 'Host is paused.');
+            this.ctx.logSession?.(this.sid, 'rejected', { reason: 'Paused' });
+            return this.mux.replyError(CH.CTRL, req, 'OrbitDesk is paused on that computer. Someone there has to resume it.');
           }
 
           let authorized = false;
@@ -227,8 +227,8 @@ export class HostSession {
               authorized = true;
               this.control = true;
             } else if (pinResult === 'locked') {
-              this.ctx.logSession?.(this.sid, 'rejected', { reason: 'PIN locked out' });
-              return this.mux.replyError(CH.CTRL, req, 'Host locked out due to too many failed password attempts.');
+              this.ctx.logSession?.(this.sid, 'rejected', { reason: 'Too many wrong passwords' });
+              return this.mux.replyError(CH.CTRL, req, 'Too many wrong passwords. That computer lets nobody in for ten minutes.');
             } else {
               return this.mux.reply(CH.CTRL, req, { status: 'need-pin', reason: 'That password is not right. Try again.' });
             }
@@ -244,7 +244,7 @@ export class HostSession {
             });
 
             if (!approval || !approval.accept) {
-              const reason = approval?.reason || 'Host rejected connection.';
+              const reason = approval?.reason || 'The other computer refused the connection.';
               this.ctx.logSession?.(this.sid, 'rejected', { reason });
               this.ctx.ipc.send('engine:history', {
                 ts: Date.now(),
@@ -304,7 +304,7 @@ export class HostSession {
       }
 
       if (!this.ready) {
-        if (req.rid !== undefined) this.mux.replyError(CH.CTRL, req, 'Not authenticated.');
+        if (req.rid !== undefined) this.mux.replyError(CH.CTRL, req, 'Not let in yet.');
         return;
       }
 
@@ -343,7 +343,7 @@ export class HostSession {
 
       if (req.t === 'screen:switch') {
         if (!this.ctx.config.permissions.view) {
-          return this.mux.replyError(CH.CTRL, req, 'Screen view permission disabled.');
+          return this.mux.replyError(CH.CTRL, req, 'Seeing the screen is turned off on that computer.');
         }
         const sources = await this.ctx.ipc.invoke('engine:sources');
         const found = sources.find((s) => s.id === req.sourceId || s.displayId === req.sourceId);
@@ -353,14 +353,14 @@ export class HostSession {
           this._capturePromise = this._startScreenCapture();
           this.mux.reply(CH.CTRL, req, { ok: true, activeSource: found });
         } else {
-          this.mux.replyError(CH.CTRL, req, 'Display source not found.');
+          this.mux.replyError(CH.CTRL, req, 'That display is no longer connected.');
         }
         return;
       }
 
       if (req.t === 'clipboard:read') {
         if (!this.ctx.config.permissions.clipboard) {
-          return this.mux.replyError(CH.CTRL, req, 'Clipboard permission disabled.');
+          return this.mux.replyError(CH.CTRL, req, 'The clipboard is turned off on that computer.');
         }
         const text = await this.ctx.ipc.invoke('engine:clipboard', 'read');
         this.mux.reply(CH.CTRL, req, { text });
@@ -369,7 +369,7 @@ export class HostSession {
 
       if (req.t === 'clipboard:write') {
         if (!this.ctx.config.permissions.clipboard) {
-          return this.mux.replyError(CH.CTRL, req, 'Clipboard permission disabled.');
+          return this.mux.replyError(CH.CTRL, req, 'The clipboard is turned off on that computer.');
         }
         await this.ctx.ipc.invoke('engine:clipboard', 'write', req.text);
         this.mux.reply(CH.CTRL, req, { ok: true });
@@ -384,7 +384,7 @@ export class HostSession {
 
       if (req.t === 'power') {
         if (!this.ctx.config.permissions.power) {
-          return this.mux.replyError(CH.CTRL, req, 'Power permission disabled.');
+          return this.mux.replyError(CH.CTRL, req, 'Locking and restarting is turned off on that computer.');
         }
         try {
           await this.ctx.ipc.invoke('engine:power', req.action);
@@ -412,12 +412,12 @@ export class HostSession {
     this.mux.on('json:' + CH.TERM, (req) => {
       if (!req || !req.t) return;
       if (!this.ready) {
-        if (req.rid !== undefined) this.mux.replyError(CH.TERM, req, 'Not authenticated.');
+        if (req.rid !== undefined) this.mux.replyError(CH.TERM, req, 'Not let in yet.');
         return;
       }
 
       if (!this.ctx.config.permissions.terminal) {
-        if (req.rid !== undefined) this.mux.replyError(CH.TERM, req, 'Remote terminal access disabled on host.');
+        if (req.rid !== undefined) this.mux.replyError(CH.TERM, req, 'Shell access is turned off on that computer.');
         return;
       }
 
@@ -532,12 +532,12 @@ export class HostSession {
     this.mux.on('json:' + CH.FILES, async (req) => {
       if (!req || !req.t) return;
       if (!this.ready) {
-        if (req.rid !== undefined) this.mux.replyError(CH.FILES, req, 'Not authenticated.');
+        if (req.rid !== undefined) this.mux.replyError(CH.FILES, req, 'Not let in yet.');
         return;
       }
 
       if (!this.ctx.config.permissions.files) {
-        if (req.rid !== undefined) this.mux.replyError(CH.FILES, req, 'File management permission disabled on host.');
+        if (req.rid !== undefined) this.mux.replyError(CH.FILES, req, 'File access is turned off on that computer.');
         return;
       }
 
@@ -610,7 +610,7 @@ export class HostSession {
           const streamId = req.sid ?? req.id ?? this.mux.nextStreamId();
           const stat = await fs.promises.stat(req.path);
           if (!stat.isFile()) {
-            return this.mux.replyError(CH.FILES, req, 'Target path is not a file.');
+            return this.mux.replyError(CH.FILES, req, 'That is a folder, not a file.');
           }
           this.mux.reply(CH.FILES, req, { ok: true, sid: streamId, size: stat.size });
 
@@ -664,7 +664,7 @@ export class HostSession {
           const streamId = req.sid ?? req.id;
           const transfer = this.activeTransfers.get(streamId);
           this.activeTransfers.delete(streamId);
-          if (!transfer) return this.mux.replyError(CH.FILES, req, 'No active upload transfer.');
+          if (!transfer) return this.mux.replyError(CH.FILES, req, 'This upload has already ended. Start it again.');
           if (transfer.error) return this.mux.replyError(CH.FILES, req, transfer.error.message);
           await new Promise((resolve, reject) => {
             if (transfer.stream.writableFinished) return resolve();
@@ -699,14 +699,14 @@ export class HostSession {
       const streamId = req.id ?? req.sid ?? this.mux.nextStreamId();
 
       if (!this.ready) {
-        if (req.t === 'open') failOpen(req, streamId, 'Not authenticated.');
-        else if (req.rid !== undefined) this.mux.replyError(CH.TUNNEL, req, 'Not authenticated.');
+        if (req.t === 'open') failOpen(req, streamId, 'Not let in yet.');
+        else if (req.rid !== undefined) this.mux.replyError(CH.TUNNEL, req, 'Not let in yet.');
         return;
       }
 
       if (!this.ctx.config.permissions.tunnels) {
-        if (req.t === 'open') failOpen(req, streamId, 'Network tunneling disabled on host.');
-        else if (req.rid !== undefined) this.mux.replyError(CH.TUNNEL, req, 'Network tunneling disabled on host.');
+        if (req.t === 'open') failOpen(req, streamId, 'Tunnels are turned off on that computer.');
+        else if (req.rid !== undefined) this.mux.replyError(CH.TUNNEL, req, 'Tunnels are turned off on that computer.');
         return;
       }
 
@@ -715,13 +715,13 @@ export class HostSession {
         const match = TARGET_RE.exec(target);
         const port = match ? Number(match[2]) : 0;
         if (!match || port < 1 || port > 65535) {
-          return failOpen(req, streamId, `Invalid tunnel target "${target}".`);
+          return failOpen(req, streamId, `"${target}" is not an address and a port, like 127.0.0.1:22.`);
         }
 
         const allowedTargets = this.ctx.config.tunnelTargets || [];
         const isAllowed = allowedTargets.includes('*') || allowedTargets.some((t) => t.toLowerCase() === target.toLowerCase());
         if (!isAllowed) {
-          return failOpen(req, streamId, `Target ${target} is not in host's allowed tunnel whitelist.`);
+          return failOpen(req, streamId, `That computer does not allow tunnels to ${target}. Its settings list the ports a tunnel may reach.`);
         }
 
         const socket = net.createConnection({ host: match[1], port });

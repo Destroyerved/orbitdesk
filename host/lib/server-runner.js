@@ -43,7 +43,7 @@ class EmbeddedServer extends EventEmitter {
     return new Promise((resolve, reject) => {
       const proc = spawn(process.execPath, [this.entry()], { env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true });
       this.proc = proc;
-      const timer = setTimeout(() => reject(new Error('Server did not start within 20 s — see the server log.')), 20000);
+      const timer = setTimeout(() => reject(new Error('The server did not start within 20 seconds. Another program may be using its port.')), 20000);
       proc.stdout.on('data', (d) => String(d).split(/\r?\n/).filter(Boolean).forEach((l) => this._log(l)));
       proc.stderr.on('data', (d) => String(d).split(/\r?\n/).filter(Boolean).forEach((l) => this._log('! ' + l)));
       proc.on('message', (m) => {

@@ -167,10 +167,10 @@ test('HostSession rejects unauthenticated requests on CTRL, TERM, FILES, and TUN
   await pipe.clientHandshake({ hostPublicKey: s.pubkey });
   const mux = new Mux(pipe);
 
-  await assert.rejects(mux.request(CH.CTRL, { t: 'sysinfo' }), /Not authenticated/);
-  await assert.rejects(mux.request(CH.TERM, { t: 'open', cols: 80, rows: 24 }), /Not authenticated/);
-  await assert.rejects(mux.request(CH.FILES, { t: 'drives' }), /Not authenticated/);
-  await assert.rejects(mux.request(CH.TUNNEL, { t: 'open', id: 1, target: `127.0.0.1:${echoPort}` }), /Not authenticated/);
+  await assert.rejects(mux.request(CH.CTRL, { t: 'sysinfo' }), /Not let in yet/);
+  await assert.rejects(mux.request(CH.TERM, { t: 'open', cols: 80, rows: 24 }), /Not let in yet/);
+  await assert.rejects(mux.request(CH.FILES, { t: 'drives' }), /Not let in yet/);
+  await assert.rejects(mux.request(CH.TUNNEL, { t: 'open', id: 1, target: `127.0.0.1:${echoPort}` }), /Not let in yet/);
 
   mux.close();
   ctl.close();
@@ -204,7 +204,7 @@ test('unattended PIN auth flow, wrong PIN, and lockout after 8 failures', async 
       deviceId,
       purpose: 'desktop',
       askPin: async () => 'bad-pin',
-    }), /cancelled|locked out/);
+    }), /Cancelled|Too many wrong passwords/);
   }
   await assert.rejects(connectToDevice({
     server: base,
@@ -212,7 +212,7 @@ test('unattended PIN auth flow, wrong PIN, and lockout after 8 failures', async 
     deviceId,
     purpose: 'desktop',
     pin: 'MyStrongPin99',
-  }), /locked out/);
+  }), /Too many wrong passwords/);
 
   hostCtxConfig.unattended = false;
   ctl.close();
@@ -339,7 +339,7 @@ test('TunnelClient end-to-end echo round-trip and whitelist enforcement', async 
 
   // Non-whitelisted target is rejected
   const blocked = tc.openStream('127.0.0.1:65432');
-  await assert.rejects(blocked.opened, /whitelist/);
+  await assert.rejects(blocked.opened, /does not allow tunnels to/);
 
   tcpServer.close();
   mux.close();
@@ -410,7 +410,7 @@ test('switching permissions off ends running shells and tunnels and tells the vi
     await tunnelClosed;
     assert.equal(session.terminals.size, 0);
     assert.equal(session.tunnels.size, 0);
-    await assert.rejects(mux.request(CH.TERM, { t: 'open', cols: 80, rows: 24 }), /disabled on host/);
+    await assert.rejects(mux.request(CH.TERM, { t: 'open', cols: 80, rows: 24 }), /turned off on that computer/);
 
     await new Promise((r) => setTimeout(r, 500)); // the killed shell must not report a second exit
     assert.deepEqual(exits, [{ t: 'exit', sid, code: null, reason: 'disabled' }]);

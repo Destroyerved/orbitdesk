@@ -81,7 +81,7 @@ test('login, 2FA enable/disable, password change, and session revocation', async
   assert.match(setup.qr, /^data:image\/png/);
   await api.post('/api/me/totp/enable', { code: totp(setup.secret) });
   assert.deepEqual(await anon.post('/api/auth/login', { email: 'owner@example.com', password: PW }), { needTotp: true });
-  await assert.rejects(anon.post('/api/auth/login', { email: 'owner@example.com', password: PW, totp: '000000' }), /two-factor/);
+  await assert.rejects(anon.post('/api/auth/login', { email: 'owner@example.com', password: PW, totp: '000000' }), /authenticator app/);
   await assert.rejects(api.post('/api/me/totp/disable', { password: PW, code: '000000' }), /wrong/);
 
   const { sessions } = await api.get('/api/me/sessions');
@@ -113,7 +113,7 @@ test('invites, enrollment, rename, sharing, unsharing, admin APIs, and server CL
     const invList = (await api.get('/api/admin/invites')).invites;
     assert.equal(invList.length, 2);
     await api.del(`/api/admin/invites/${invList[0].id}`);
-    await assert.rejects(api.del('/api/admin/invites/not-an-id'), /Invalid invite id/);
+    await assert.rejects(api.del('/api/admin/invites/not-an-id'), /invite code was not found/);
 
     const friend = await new OrbitApi(b2).post('/api/auth/register', { email: 'friend@example.com', password: PW, invite: inv.code });
     assert.equal(friend.user.role, 'user');
@@ -122,7 +122,7 @@ test('invites, enrollment, rename, sharing, unsharing, admin APIs, and server CL
     const id = await generateIdentity();
     const dev = await new OrbitApi(b2).post('/api/devices/enroll', { code, name: 'Main PC', pubkey: id.publicKey });
     assert.match(dev.token, /^odd_/);
-    await assert.rejects(new OrbitApi(b2).post('/api/devices/enroll', { code, name: 'again', pubkey: id.publicKey }), /invalid or expired/);
+    await assert.rejects(new OrbitApi(b2).post('/api/devices/enroll', { code, name: 'again', pubkey: id.publicKey }), /wrong or has expired/);
 
     // Rename device
     await api.patch(`/api/devices/${dev.deviceId}`, { name: 'Studio PC' });

@@ -82,7 +82,7 @@ export class Mux extends Emitter {
         const p = this._pending.get(obj.rid);
         this._pending.delete(obj.rid);
         clearTimeout(p.timer);
-        if (obj.ok) p.resolve(obj); else p.reject(new Error(obj.error || 'request failed'));
+        if (obj.ok) p.resolve(obj); else p.reject(new Error(obj.error || 'The other computer could not do that.'));
         return;
       }
       this.emit('json:' + ch, obj);
@@ -122,7 +122,7 @@ export class Mux extends Emitter {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this._pending.delete(rid);
-        reject(new Error('request timed out'));
+        reject(new Error('The other computer took too long to answer.'));
       }, timeoutMs);
       this._pending.set(rid, { resolve, reject, timer });
       this.sendJson(ch, { ...obj, rid });
@@ -151,7 +151,7 @@ export class Mux extends Emitter {
   _close(reason) {
     if (this.closed) return;
     this.closed = true;
-    for (const p of this._pending.values()) { clearTimeout(p.timer); p.reject(new Error('session closed')); }
+    for (const p of this._pending.values()) { clearTimeout(p.timer); p.reject(new Error('The connection was closed.')); }
     this._pending.clear();
     this.emit('close', reason);
   }

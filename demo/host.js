@@ -61,7 +61,7 @@ export function serveDemoSession(machine, { pipe, purpose, device, onPower }) {
     else if (m.t === 'clipboard:write') { for (const d of machine.desktops()) d.clipboard = String(m.text); mux.reply(CH.CTRL, m, { ok: true }); }
     else if (m.t === 'sysinfo') mux.reply(CH.CTRL, m, { info: device.info });
     else if (m.t === 'power') {
-      if (!permissions.power) return mux.replyError(CH.CTRL, m, 'Power permission disabled.');
+      if (!permissions.power) return mux.replyError(CH.CTRL, m, 'Locking and restarting is turned off on that computer.');
       mux.reply(CH.CTRL, m, { ok: true });
       onPower(m.action);
     }
@@ -74,7 +74,7 @@ export function serveDemoSession(machine, { pipe, purpose, device, onPower }) {
 
   // ------------------------------------------------------------------ shell
   mux.on('json:' + CH.TERM, (m) => {
-    if (!ready || !permissions.terminal) return m.rid !== undefined && mux.replyError(CH.TERM, m, 'Remote terminal access disabled on host.');
+    if (!ready || !permissions.terminal) return m.rid !== undefined && mux.replyError(CH.TERM, m, 'Shell access is turned off on that computer.');
     if (m.t === 'open') {
       mux.reply(CH.TERM, m, { ok: true, sid: m.sid });
       shells.set(m.sid, new DemoShell({
@@ -90,7 +90,7 @@ export function serveDemoSession(machine, { pipe, purpose, device, onPower }) {
   // ------------------------------------------------------------------ files
   mux.on('json:' + CH.FILES, async (m) => {
     const { files } = machine;
-    if (!ready || !permissions.files) return m.rid !== undefined && mux.replyError(CH.FILES, m, 'File management permission disabled on host.');
+    if (!ready || !permissions.files) return m.rid !== undefined && mux.replyError(CH.FILES, m, 'File access is turned off on that computer.');
     try {
       if (m.t === 'drives') mux.reply(CH.FILES, m, { drives: [files.root], sep: files.sep, home: files.home, platform: device.platform });
       else if (m.t === 'list') mux.reply(CH.FILES, m, { path: files.resolve(m.path), items: files.list(m.path) });

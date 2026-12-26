@@ -66,7 +66,7 @@ test('unsharing a device disconnects the person who is using it', async () => {
   const s = await openSession(friend);
   const told = s.ctl.wait('devices-changed', 5000);
   await owner.del(`/api/devices/${device.deviceId}/shares/${friendUser.id}`);
-  assert.equal(await s.closed, 'share revoked');
+  assert.equal(await s.closed, 'This computer is no longer shared with you.');
   await told;
   s.ctl.close();
 });
@@ -93,7 +93,7 @@ test('revoking a login ends the remote sessions it opened, and only its own', as
   assert.equal(first, 'still open');
 
   await owner.del(`/api/me/sessions/${id}`);
-  assert.equal(await s.closed, 'signed out');
+  assert.equal(await s.closed, 'You were signed out.');
   s.ctl.close();
 });
 

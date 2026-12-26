@@ -72,10 +72,10 @@ ipcRenderer.on('config', (_e, c) => {
 });
 
 ipcRenderer.on('kick', (_e, sid) => {
-  for (const s of sessions.values()) if (sid === '*' || s.sid === sid) s.close('Disconnected by the person at the PC');
+  for (const s of sessions.values()) if (sid === '*' || s.sid === sid) s.close('Someone at that computer ended the connection.');
 });
 
 window.addEventListener('beforeunload', () => {
-  for (const s of sessions.values()) s.close('Host shutting down');
+  for (const s of sessions.values()) s.close('OrbitDesk Host was closed there.');
   control.close();
 });

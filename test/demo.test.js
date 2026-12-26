@@ -131,7 +131,7 @@ test('uploads and downloads come back byte for byte', async () => {
 test("a shared PC's limits hold, and offline PCs can't be reached", async () => {
   const mux = await connect('maya', { purpose: 'shell' });
   assert.equal(mux.host.control, false);
-  await assert.rejects(mux.request(P.CH.TERM, { t: 'open', sid: 1 }), /disabled on host/);
+  await assert.rejects(mux.request(P.CH.TERM, { t: 'open', sid: 1 }), /turned off on that computer/);
   mux.close();
   await assert.rejects(connect('attic'), /offline/);
 });

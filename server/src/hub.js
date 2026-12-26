@@ -79,7 +79,7 @@ class Hub {
       const user = this.lookup.userFromToken(m.token);
       const device = user ? null : this.lookup.deviceFromToken(m.token);
       if (!user && !device) {
-        ws.send(JSON.stringify({ t: 'auth-failed', error: 'Session expired or device revoked. Sign in again.' }));
+        ws.send(JSON.stringify({ t: 'auth-failed', error: 'Your sign-in has ended. Sign in again.' }));
         return ws.close(4003, 'auth failed');
       }
       if (user) this._userOnline(ws, user);
@@ -131,10 +131,10 @@ class Hub {
     const reply = (ok, data) => ws.send(JSON.stringify({ t: 'res', rid: m.rid, ok, ...data }));
     if (m.t === 'pong') return;
     if (m.t === 'connect') {
-      if (connectLimiter.blocked(user.id)) return reply(false, { error: 'Too many connection attempts. Wait a minute.' });
+      if (connectLimiter.blocked(user.id)) return reply(false, { error: 'That was a lot of connections at once. Wait a minute, then try again.' });
       connectLimiter.hit(user.id);
       const device = this.lookup.accessibleDevice(user.id, String(m.deviceId));
-      if (!device) return reply(false, { error: 'Device not found or not shared with you.' });
+      if (!device) return reply(false, { error: 'This computer was not found, or it is no longer shared with you.' });
       const host = this.devices.get(device.id);
       if (!host) return reply(false, { error: `${device.name} is offline.` });
 
@@ -195,25 +195,25 @@ class Hub {
   notifyDevice(deviceId, msg) { this.devices.get(deviceId)?.send(JSON.stringify(msg)); }
 
   dropDevice(deviceId) {
-    for (const [sid, s] of this.sessions) if (s.deviceId === deviceId) this._endSession(sid, 'device removed');
-    this.devices.get(deviceId)?.close(4003, 'device removed');
+    for (const [sid, s] of this.sessions) if (s.deviceId === deviceId) this._endSession(sid, 'This computer was removed from the account.');
+    this.devices.get(deviceId)?.close(4003, 'This computer was removed from the account.');
   }
 
   dropUser(userId) {
-    for (const [sid, s] of this.sessions) if (s.userId === userId) this._endSession(sid, 'account disabled');
-    for (const ws of this.userConns.get(userId) || []) ws.close(4003, 'signed out');
+    for (const [sid, s] of this.sessions) if (s.userId === userId) this._endSession(sid, 'This account was disabled.');
+    for (const ws of this.userConns.get(userId) || []) ws.close(4003, 'You were signed out.');
   }
 
   dropUserDeviceSessions(userId, deviceId) {
     for (const [sid, s] of this.sessions) {
-      if (s.userId === userId && s.deviceId === deviceId) this._endSession(sid, 'share revoked');
+      if (s.userId === userId && s.deviceId === deviceId) this._endSession(sid, 'This computer is no longer shared with you.');
     }
   }
 
   /** A login was signed out or revoked: drop its sockets and the remote sessions it opened. */
   revokeUserSession(loginSessionId) {
-    for (const [sid, s] of this.sessions) if (s.loginSession === loginSessionId) this._endSession(sid, 'signed out');
-    for (const set of this.userConns.values()) for (const ws of set) if (ws.loginSession === loginSessionId) ws.close(4003, 'signed out');
+    for (const [sid, s] of this.sessions) if (s.loginSession === loginSessionId) this._endSession(sid, 'You were signed out.');
+    for (const set of this.userConns.values()) for (const ws of set) if (ws.loginSession === loginSessionId) ws.close(4003, 'You were signed out.');
   }
 
   stats() {
@@ -232,10 +232,10 @@ class Hub {
       let m;
       try { m = isBinary ? null : JSON.parse(raw); } catch {}
       const t = m && this.tickets.get(m.ticket);
-      if (!t) return ws.close(4003, 'invalid ticket');
+      if (!t) return ws.close(4003, 'This connection took too long to start. Try again.');
       this.tickets.delete(m.ticket);
       const s = this.sessions.get(t.sid);
-      if (!s || s.sides[t.side]) return ws.close(4003, 'session gone');
+      if (!s || s.sides[t.side]) return ws.close(4003, 'This connection has already ended. Try again.');
       this._joinRelay(s, t.side, ws, req.clientIp);
     });
   }
@@ -263,11 +263,11 @@ class Hub {
         }
       } else {
         s.bufSize[side] += data.length;
-        if (s.bufSize[side] > PRE_PAIR_BUFFER) return this._endSession(s.sid, 'buffer overflow');
+        if (s.bufSize[side] > PRE_PAIR_BUFFER) return this._endSession(s.sid, 'The other computer did not answer in time.');
         s.buffers[side].push([data, isBinary]);
       }
     });
-    ws.on('close', () => this._endSession(s.sid, `${side} left`));
+    ws.on('close', () => this._endSession(s.sid, 'The connection was lost.'));
 
     if (s.sides[other]) {
       s.paired = true;

@@ -14,18 +14,7 @@ export const CH = Object.freeze({
 export const FRAME_JSON = 0;
 export const FRAME_BIN = 1;
 
-// Permissions a host can grant to remote sessions.
-export const PERMISSIONS = Object.freeze({
-  view: 'See the screen',
-  control: 'Control mouse & keyboard',
-  clipboard: 'Sync clipboard',
-  terminal: 'Open terminals (PowerShell / CMD / WSL)',
-  files: 'Browse & transfer files',
-  tunnels: 'TCP tunnels (SSH, SFTP, RDP…)',
-  power: 'Lock / restart / shut down',
-  audio: 'Stream system audio',
-});
-
+// What a computer lets others do.
 export const DEFAULT_PERMISSIONS = Object.freeze({
   view: true, control: true, clipboard: true, terminal: true,
   files: true, tunnels: true, power: true, audio: false,

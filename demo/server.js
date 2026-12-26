@@ -83,7 +83,7 @@ export async function createDemoServer({ machines, token = 'ods_demo' }) {
 
   const mine = (deviceId) => {
     const d = devices.get(deviceId);
-    if (!d || d.owner === false) throw new HttpError(404, 'Device not found.');
+    if (!d || d.owner === false) throw new HttpError(404, 'This computer was not found.');
     return d;
   };
 
@@ -206,7 +206,7 @@ export async function createDemoServer({ machines, token = 'ods_demo' }) {
     if (m.t !== 'connect') return;
     const reply = (ok, data) => ws.deliver(JSON.stringify({ t: 'res', rid: m.rid, ok, ...data }));
     const d = devices.get(m.deviceId);
-    if (!d) return reply(false, { error: 'Device not found or not shared with you.' });
+    if (!d) return reply(false, { error: 'This computer was not found, or it is no longer shared with you.' });
     if (!d.online) return reply(false, { error: `${d.name} is offline.` });
     const session = { sid: id() + id(), device: d, sides: {}, waiting: { client: [], host: [] }, open: true };
     const ticket = { client: id(), host: id() };

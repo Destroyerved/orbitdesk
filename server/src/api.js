@@ -68,18 +68,18 @@ const bearer = (req) => (req.headers.authorization || '').replace(/^Bearer\s+/i,
 
 function requireUser(req, res, next) {
   const u = userFromToken(bearer(req));
-  if (!u) return bad(res, 401, 'Not signed in or session expired.');
+  if (!u) return bad(res, 401, 'Not signed in. Sign in again.');
   req.user = u;
   next();
 }
 
 function requireAdmin(req, res, next) {
-  requireUser(req, res, () => (req.user.role === 'admin' ? next() : bad(res, 403, 'Administrator only.')));
+  requireUser(req, res, () => (req.user.role === 'admin' ? next() : bad(res, 403, 'Only an administrator can do this.')));
 }
 
 function requireDevice(req, res, next) {
   const d = deviceFromToken(bearer(req));
-  if (!d) return bad(res, 401, 'Unknown device.');
+  if (!d) return bad(res, 401, 'This server does not know that computer.');
   req.device = d;
   next();
 }
@@ -103,7 +103,7 @@ async function checkCredentials(req, res, { email, password, totp }) {
   if (!user || !ok || user.disabled) {
     loginIp.hit(ipKey); loginAccount.hit(acctKey);
     audit('login.failed', { userId: user?.id, ip: req.ip, detail: { email: acctKey } });
-    bad(res, 401, user?.disabled ? 'This account is disabled.' : 'Wrong email or password.');
+    bad(res, 401, user?.disabled ? 'This account is disabled. Ask the person who runs the server.' : 'Wrong email or password.');
     return null;
   }
   if (user.totp_enabled) {
@@ -112,7 +112,7 @@ async function checkCredentials(req, res, { email, password, totp }) {
     if (!step) {
       loginIp.hit(ipKey); loginAccount.hit(acctKey);
       audit('login.failed_2fa', { userId: user.id, ip: req.ip });
-      bad(res, 401, 'Invalid two-factor code.');
+      bad(res, 401, 'That code is not right. Use the newest one from your authenticator app.');
       return null;
     }
     q('UPDATE users SET totp_last_step=? WHERE id=?').run(step, user.id);
@@ -149,24 +149,24 @@ api.get('/downloads', (req, res) => {
 
 // ---------------------------------------------------------------- auth
 api.post('/auth/register', wrap(async (req, res) => {
-  if (registerIp.blocked(req.ip)) return bad(res, 429, 'Too many sign-ups from this address.');
+  if (registerIp.blocked(req.ip)) return bad(res, 429, 'Too many accounts were created from this address. Try again in an hour.');
   const { email, password, name, invite } = req.body || {};
   const cleanEmail = String(email || '').trim();
   const users = q('SELECT COUNT(*) AS n FROM users').get().n;
   const mode = getSetting('registration');
   let inviteRow = null;
   if (users > 0) {
-    if (mode === 'closed') return bad(res, 403, 'Registration is closed on this server.');
+    if (mode === 'closed') return bad(res, 403, 'This server does not take new accounts.');
     if (mode === 'invite') {
       inviteRow = invite && q('SELECT * FROM invites WHERE code_hash=? AND used_by IS NULL AND expires_at>?')
         .get(sha256(String(invite).trim().toUpperCase()), Date.now());
-      if (!inviteRow) return bad(res, 403, 'A valid invite code is required to create an account.');
+      if (!inviteRow) return bad(res, 403, 'You need a valid invite code to create an account here.');
     }
   }
   if (!EMAIL_RE.test(cleanEmail)) return bad(res, 400, 'Enter a valid email address.');
   const problem = passwordProblem(password);
   if (problem) return bad(res, 400, problem);
-  if (q('SELECT 1 FROM users WHERE email=?').get(cleanEmail)) return bad(res, 409, 'An account with that email already exists.');
+  if (q('SELECT 1 FROM users WHERE email=?').get(cleanEmail)) return bad(res, 409, 'There is already an account with this email. Sign in instead.');
   registerIp.hit(req.ip);
 
   const user = {
@@ -200,17 +200,17 @@ api.get('/me', requireUser, (req, res) => res.json({ user: publicUser(req.user) 
 
 api.patch('/me', requireUser, (req, res) => {
   const name = String(req.body?.name || '').trim().slice(0, 60);
-  if (!name) return bad(res, 400, 'Name cannot be empty.');
+  if (!name) return bad(res, 400, 'Type a name first.');
   q('UPDATE users SET name=? WHERE id=?').run(name, req.user.id);
   res.json({ ok: true });
 });
 
 api.post('/me/password', requireUser, wrap(async (req, res) => {
-  if (sensitive.blocked(req.user.id)) return bad(res, 429, 'Too many attempts, slow down.');
+  if (sensitive.blocked(req.user.id)) return bad(res, 429, 'Too many attempts. Try again in a few minutes.');
   const { current, next: nextPw } = req.body || {};
   if (!(await verifyPassword(String(current || ''), req.user.pass_hash))) {
     sensitive.hit(req.user.id);
-    return bad(res, 401, 'Current password is wrong.');
+    return bad(res, 401, 'The current password is wrong.');
   }
   const problem = passwordProblem(nextPw);
   if (problem) return bad(res, 400, problem);
@@ -223,7 +223,7 @@ api.post('/me/password', requireUser, wrap(async (req, res) => {
 }));
 
 api.post('/me/totp/setup', requireUser, wrap(async (req, res) => {
-  if (req.user.totp_enabled) return bad(res, 400, 'Two-factor authentication is already on.');
+  if (req.user.totp_enabled) return bad(res, 400, 'Two-step sign-in is already on.');
   const secret = newTotpSecret();
   q('UPDATE users SET totp_secret=? WHERE id=?').run(secret, req.user.id);
   const label = encodeURIComponent(`${getSetting('serverName')}:${req.user.email}`);
@@ -232,19 +232,19 @@ api.post('/me/totp/setup', requireUser, wrap(async (req, res) => {
 }));
 
 api.post('/me/totp/enable', requireUser, (req, res) => {
-  if (!req.user.totp_secret) return bad(res, 400, 'Start the setup first.');
+  if (!req.user.totp_secret) return bad(res, 400, 'Press Set up first.');
   const step = verifyTotp(req.user.totp_secret, req.body?.code);
-  if (!step) return bad(res, 400, 'That code is not valid. Check the time on your phone.');
+  if (!step) return bad(res, 400, 'That code is not right. If it keeps failing, check that the time on your phone is correct.');
   q('UPDATE users SET totp_enabled=1, totp_last_step=? WHERE id=?').run(step, req.user.id);
   audit('account.2fa_enabled', { userId: req.user.id, ip: req.ip });
   res.json({ ok: true });
 });
 
 api.post('/me/totp/disable', requireUser, wrap(async (req, res) => {
-  if (sensitive.blocked(req.user.id)) return bad(res, 429, 'Too many attempts, slow down.');
+  if (sensitive.blocked(req.user.id)) return bad(res, 429, 'Too many attempts. Try again in a few minutes.');
   const okPw = await verifyPassword(String(req.body?.password || ''), req.user.pass_hash);
   const okCode = req.user.totp_enabled && verifyTotp(req.user.totp_secret, req.body?.code, req.user.totp_last_step);
-  if (!okPw || !okCode) { sensitive.hit(req.user.id); return bad(res, 401, 'Password or code is wrong.'); }
+  if (!okPw || !okCode) { sensitive.hit(req.user.id); return bad(res, 401, 'The password or the code is wrong.'); }
   q('UPDATE users SET totp_enabled=0, totp_secret=NULL WHERE id=?').run(req.user.id);
   audit('account.2fa_disabled', { userId: req.user.id, ip: req.ip });
   res.json({ ok: true });
@@ -297,9 +297,9 @@ api.get('/devices', requireUser, (req, res) => {
 
 api.patch('/devices/:id', requireUser, (req, res) => {
   const d = q('SELECT * FROM devices WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
-  if (!d) return bad(res, 404, 'Device not found.');
+  if (!d) return bad(res, 404, 'This computer was not found.');
   const name = String(req.body?.name || '').trim().slice(0, 60);
-  if (!name) return bad(res, 400, 'Name cannot be empty.');
+  if (!name) return bad(res, 400, 'Type a name first.');
   q('UPDATE devices SET name=? WHERE id=?').run(name, d.id);
   hub.notifyDevice(d.id, { t: 'renamed', name });
   res.json({ ok: true });
@@ -307,7 +307,7 @@ api.patch('/devices/:id', requireUser, (req, res) => {
 
 api.delete('/devices/:id', requireUser, (req, res) => {
   const d = q('SELECT * FROM devices WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
-  if (!d) return bad(res, 404, 'Device not found.');
+  if (!d) return bad(res, 404, 'This computer was not found.');
   hub.notifyDevice(d.id, { t: 'revoked' });
   hub.dropDevice(d.id);
   q('DELETE FROM devices WHERE id=?').run(d.id);
@@ -317,16 +317,16 @@ api.delete('/devices/:id', requireUser, (req, res) => {
 
 api.get('/devices/:id/shares', requireUser, (req, res) => {
   const d = q('SELECT * FROM devices WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
-  if (!d) return bad(res, 404, 'Device not found.');
+  if (!d) return bad(res, 404, 'This computer was not found.');
   res.json({ shares: q('SELECT u.id, u.email, u.name, s.created_at FROM shares s JOIN users u ON u.id=s.user_id WHERE s.device_id=?').all(d.id) });
 });
 
 api.post('/devices/:id/shares', requireUser, (req, res) => {
   const d = q('SELECT * FROM devices WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
-  if (!d) return bad(res, 404, 'Device not found.');
+  if (!d) return bad(res, 404, 'This computer was not found.');
   const u = q('SELECT * FROM users WHERE email=?').get(String(req.body?.email || '').trim());
-  if (!u) return bad(res, 404, 'No account with that email on this server.');
-  if (u.id === req.user.id) return bad(res, 400, 'You already own this device.');
+  if (!u) return bad(res, 404, 'Nobody on this server has that email.');
+  if (u.id === req.user.id) return bad(res, 400, 'This computer is already yours.');
   q('INSERT OR IGNORE INTO shares(device_id,user_id,created_at) VALUES(?,?,?)').run(d.id, u.id, Date.now());
   audit('device.shared', { userId: req.user.id, deviceId: d.id, ip: req.ip, detail: { with: u.email } });
   hub.notifyUser(u.id, { t: 'devices-changed' });
@@ -335,7 +335,7 @@ api.post('/devices/:id/shares', requireUser, (req, res) => {
 
 api.delete('/devices/:id/shares/:uid', requireUser, (req, res) => {
   const d = q('SELECT * FROM devices WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
-  if (!d) return bad(res, 404, 'Device not found.');
+  if (!d) return bad(res, 404, 'This computer was not found.');
   const removed = q('DELETE FROM shares WHERE device_id=? AND user_id=?').run(d.id, req.params.uid);
   if (removed.changes) {
     hub.dropUserDeviceSessions(req.params.uid, d.id);
@@ -358,21 +358,21 @@ api.post('/devices/enroll', wrap(async (req, res) => {
   const b = req.body || {};
   let user;
   if (b.code) {
-    if (loginIp.blocked(req.ip)) return bad(res, 429, 'Too many attempts.');
+    if (loginIp.blocked(req.ip)) return bad(res, 429, 'Too many attempts. Try again in a few minutes.');
     const row = q('SELECT * FROM enroll_codes WHERE code_hash=? AND expires_at>?').get(sha256(String(b.code).trim().toUpperCase()), Date.now());
-    if (!row) { loginIp.hit(req.ip); return bad(res, 401, 'That link code is invalid or expired.'); }
+    if (!row) { loginIp.hit(req.ip); return bad(res, 401, 'That code is wrong or has expired. Get a new one with Add a computer.'); }
     q('DELETE FROM enroll_codes WHERE code_hash=?').run(row.code_hash);
     user = q('SELECT * FROM users WHERE id=? AND disabled=0').get(row.user_id);
   } else {
     user = await checkCredentials(req, res, b);
     if (!user) return;
   }
-  if (!user) return bad(res, 401, 'Account not available.');
+  if (!user) return bad(res, 401, 'This account is no longer available.');
 
   // Validate the host identity key is a real P-256 public key.
   try {
     await crypto.subtle.importKey('raw', Buffer.from(String(b.pubkey), 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-  } catch { return bad(res, 400, 'Invalid device identity key.'); }
+  } catch { return bad(res, 400, 'This computer sent an identity key the server cannot read.'); }
 
   const token = newToken('odd_');
   const id = newId();
@@ -413,8 +413,8 @@ api.get('/admin/users', requireAdmin, (req, res) => {
 
 api.patch('/admin/users/:id', requireAdmin, (req, res) => {
   const u = q('SELECT * FROM users WHERE id=?').get(req.params.id);
-  if (!u) return bad(res, 404, 'User not found.');
-  if (u.id === req.user.id) return bad(res, 400, 'You cannot change your own role or status.');
+  if (!u) return bad(res, 404, 'This account was not found.');
+  if (u.id === req.user.id) return bad(res, 400, 'You cannot change your own rights. Ask another administrator.');
   const { role, disabled } = req.body || {};
   if (role && ['admin', 'user'].includes(role)) q('UPDATE users SET role=? WHERE id=?').run(role, u.id);
   if (disabled !== undefined) {
@@ -426,9 +426,9 @@ api.patch('/admin/users/:id', requireAdmin, (req, res) => {
 });
 
 api.delete('/admin/users/:id', requireAdmin, (req, res) => {
-  if (req.params.id === req.user.id) return bad(res, 400, 'You cannot delete yourself.');
+  if (req.params.id === req.user.id) return bad(res, 400, 'You cannot delete your own account here.');
   const u = q('SELECT * FROM users WHERE id=?').get(req.params.id);
-  if (!u) return bad(res, 404, 'User not found.');
+  if (!u) return bad(res, 404, 'This account was not found.');
   hub.dropUser(u.id);
   for (const d of q('SELECT id FROM devices WHERE user_id=?').all(u.id)) { hub.notifyDevice(d.id, { t: 'revoked' }); hub.dropDevice(d.id); }
   q('DELETE FROM users WHERE id=?').run(u.id);
@@ -454,7 +454,7 @@ api.post('/admin/invites', requireAdmin, (req, res) => {
 
 api.delete('/admin/invites/:id', requireAdmin, (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return bad(res, 400, 'Invalid invite id.');
+  if (!Number.isInteger(id)) return bad(res, 400, 'This invite code was not found.');
   q('DELETE FROM invites WHERE rowid=?').run(id);
   res.json({ ok: true });
 });
@@ -499,7 +499,7 @@ api.use((req, res) => bad(res, 404, 'Not found.'));
 api.use((err, req, res, _next) => {
   if (err.type === 'entity.parse.failed') return bad(res, 400, 'Malformed JSON.');
   console.error('[api]', err);
-  bad(res, 500, 'Internal server error.');
+  bad(res, 500, 'Something went wrong on the server. Its log says what.');
 });
 
 export { db };

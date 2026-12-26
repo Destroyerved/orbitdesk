@@ -45,7 +45,7 @@ export async function connect({ server, token, device, purpose, askPin, pin, acc
     if (err instanceof HostKeyChangedError) {
       throw new Error(`${clean(device.name)} has a different identity key than last time.\n`
         + `  Before: ${await fingerprint(err.pinned)}\n  Now:    ${await fingerprint(err.presented)}\n`
-        + 'If OrbitDesk was reinstalled there, run the command again with --accept-new-key. If not, somebody may be posing as that computer.');
+        + 'If OrbitDesk was reinstalled there, run the command again with --accept-new-key. If not, someone may be posing as that computer.');
     }
     throw err;
   }
@@ -65,7 +65,7 @@ export function findDevice(devices, name) {
     devices.filter((d) => `orbit-${slug(d.name)}` === wanted),
   ].find((m) => m.length) || [];
   if (matches.length === 1) return matches[0];
-  throw new Error(matches.length ? `Several computers are called "${name}". Use the id from: orbit devices --json` : `Device "${name}" not found. See your computers with: orbit devices`);
+  throw new Error(matches.length ? `Several computers are called "${name}". Use the id from: orbit devices --json` : `No computer is called "${name}". See their names with: orbit devices`);
 }
 
 /** 3389, 8080:3389 or 8080:192.168.1.5:3389, as in `ssh -L`. A port alone is on the computer itself. */

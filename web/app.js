@@ -82,7 +82,6 @@ const el = {
   linkCodeExpiry: document.getElementById('linkCodeExpiry'),
   btnCopyLinkCode: document.getElementById('btnCopyLinkCode'),
   linkServerText: document.getElementById('linkServerText'),
-  linkHostDownload: document.getElementById('linkHostDownload'),
   linkHostDownloadLink: document.getElementById('linkHostDownloadLink'),
   btnCloseLinkModalBtn: document.getElementById('btnCloseLinkModalBtn'),
 
@@ -307,7 +306,7 @@ async function connectDeviceWithTofu(opts) {
   } catch (err) {
     if (err instanceof HostKeyChangedError) {
       const trust = await promptTrustNewKey(err.pinned, err.presented);
-      if (!trust) throw new Error('Connection aborted — host identity key changed.');
+      if (!trust) throw new Error('Not connected, because the identity key had changed.');
       return connectToDevice({
         ...opts,
         keyStore: browserKeyStore,
@@ -681,7 +680,7 @@ async function startDesktopSession(device) {
       deviceId: device.id,
       purpose: 'desktop',
       askPin: pinAsker(device),
-      onState: (s) => { if (/accept/i.test(s)) el.sessionStateText.textContent = `Waiting for someone at ${device.name} to allow this…`; },
+      onState: (s) => { if (/Allow/.test(s)) el.sessionStateText.textContent = `Waiting for someone at ${device.name} to allow this…`; },
     });
     if (!mux) return;
 
@@ -1340,7 +1339,7 @@ async function uploadLocalFile(file) {
     await mux.request(CH.FILES, { t: 'upload:start', sid, path: destPath });
     const buffer = await file.arrayBuffer();
     for (let i = 0; i < buffer.byteLength; i += CHUNK_SIZE) {
-      if (mux.closed) throw new Error('Connection closed during upload');
+      if (mux.closed) throw new Error('The connection was closed.');
       const slice = buffer.slice(i, i + CHUNK_SIZE);
       mux.sendBin(CH.FILES, sid, new Uint8Array(slice));
       await mux.drain();
@@ -1483,10 +1482,9 @@ el.btnAddDeviceModal.addEventListener('click', async () => {
   newLinkCode();
   try {
     const { files = [] } = await state.api.get('/api/downloads');
-    const host = files.find((f) => f.kind === 'host');
-    el.linkHostDownload.hidden = !host;
-    if (host) el.linkHostDownloadLink.href = state.serverUrl + host.url;
-  } catch { el.linkHostDownload.hidden = true; }
+    const hosts = files.filter((f) => f.kind === 'host');
+    if (hosts.length === 1) el.linkHostDownloadLink.href = state.serverUrl + hosts[0].url; // else the release page has them all
+  } catch { /* the link leads to the newest release */ }
 });
 el.btnCloseLinkModalBtn.addEventListener('click', () => el.linkDeviceModal.classList.remove('active'));
 el.btnGenerateLinkCode.addEventListener('click', newLinkCode);

@@ -78,7 +78,7 @@ test('handshake + encrypted mux round trip', async () => {
 test('client rejects a host that cannot prove the pinned identity', async () => {
   const { clientDone, hostDone } = await pair({ wrongKey: true });
   hostDone.catch(() => {});
-  await assert.rejects(clientDone, /identity verification FAILED/);
+  await assert.rejects(clientDone, /could not prove who it is/);
 });
 
 test('tampered ciphertext kills the pipe', async () => {
@@ -92,7 +92,7 @@ test('tampered ciphertext kills the pipe', async () => {
   armed = true;
   const closed = new Promise((r) => host.on('close', r));
   client.send(new TextEncoder().encode('evil'));
-  assert.equal(await closed, 'integrity check failed');
+  assert.equal(await closed, 'Something arrived damaged or changed, so the connection was closed.');
 });
 
 test('fingerprints are stable and formatted', async () => {
@@ -134,7 +134,7 @@ test('Mux request errors, timeouts, and drain backpressure', async () => {
     if (m.t === 'fail') hm.replyError(CH.CTRL, m, 'boom');
   });
   await assert.rejects(cm.request(CH.CTRL, { t: 'fail' }), /boom/);
-  await assert.rejects(cm.request(CH.CTRL, { t: 'ignore' }, 40), /timed out/);
+  await assert.rejects(cm.request(CH.CTRL, { t: 'ignore' }, 40), /took too long/);
   await cm.drain(1024 * 1024);
   cm.close();
 });

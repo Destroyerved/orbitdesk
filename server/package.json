@@ -3,7 +3,7 @@
   "version": "1.2.1",
   "private": true,
   "type": "module",
-  "description": "OrbitDesk relay, signaling & account server. Also serves the website, the web/mobile app and downloads.",
+  "description": "The OrbitDesk server: accounts, the web app, and passing encrypted sessions between two devices.",
   "main": "src/index.js",
   "bin": { "orbitdesk-server": "src/index.js" },
   "scripts": {

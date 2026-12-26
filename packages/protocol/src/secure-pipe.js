@@ -26,16 +26,16 @@ export function openRelay(serverUrl, ticket, WS = globalThis.WebSocket) {
       if (settled) return;
       settled = true;
       try { ws.close(); } catch {}
-      reject(new Error('Timed out reaching the relay server'));
+      reject(new Error('The server took too long to answer.'));
     }, 15000);
     const fail = (reason) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      reject(new Error(reason || 'Could not reach the relay server'));
+      reject(new Error(reason || 'The server could not be reached.'));
     };
-    ws.onerror = () => fail('Could not reach the relay server');
-    ws.onclose = (ev) => fail(ev?.reason || 'Relay connection closed');
+    ws.onerror = () => fail('The server could not be reached.');
+    ws.onclose = (ev) => fail(ev?.reason || 'The server closed the connection.');
     ws.onopen = () => {
       if (settled) return;
       settled = true;
@@ -69,8 +69,8 @@ export class SecurePipe extends Emitter {
 
     ws.binaryType = 'arraybuffer';
     ws.onmessage = (ev) => this._onMessage(ev.data);
-    ws.onclose = (ev) => this._closed(ev.reason || 'relay closed');
-    ws.onerror = () => this._closed('relay error');
+    ws.onclose = (ev) => this._closed(ev.reason || 'The connection was lost.');
+    ws.onerror = () => this._closed('The connection was lost.');
   }
 
   get bufferedAmount() { return (this.ws.bufferedAmount || 0) + this._queued; }
@@ -79,13 +79,13 @@ export class SecurePipe extends Emitter {
     if (typeof data === 'string') {
       let msg;
       try { msg = JSON.parse(data); } catch { return this.close('bad handshake'); }
-      if (msg.t === 'relay-closed') return this._closed(msg.reason || 'peer left');
+      if (msg.t === 'relay-closed') return this._closed(msg.reason || 'The connection was lost.');
       if (msg.t === 'peer-joined') return this.emit('peer-joined');
       this._pendingText.push(msg);
       this.emit('_text');
       return;
     }
-    if (!this.ready) return this.close('unexpected binary before handshake');
+    if (!this.ready) return this.close('The other computer sent something unexpected, so the connection was closed.');
     const sealed = toU8(data);
     this.bytesIn += sealed.length;
     // Decrypt strictly in arrival order.
@@ -93,7 +93,7 @@ export class SecurePipe extends Emitter {
       if (this.closed) return;
       let plain;
       try { plain = await this._rxCipher.open(sealed); }
-      catch { return this.close('integrity check failed'); }
+      catch { return this.close('Something arrived damaged or changed, so the connection was closed.'); }
       this.emit('frame', plain);
     });
   }
@@ -105,7 +105,7 @@ export class SecurePipe extends Emitter {
       if (i >= 0) return this._pendingText.splice(i, 1)[0];
       if (this.closed) throw new Error(this.closeReason || 'closed');
       const left = deadline - Date.now();
-      if (left <= 0) throw new Error('handshake timed out');
+      if (left <= 0) throw new Error('The other computer took too long to answer.');
       let timer, offText, offClose;
       await new Promise((r) => {
         timer = setTimeout(r, left);
@@ -123,18 +123,18 @@ export class SecurePipe extends Emitter {
     const hello = await this._nextText('hello');
     if (hello.v !== PROTOCOL_VERSION) {
       this.close('version');
-      throw new Error('Host runs an incompatible protocol version');
+      throw new Error('That computer has a different version of OrbitDesk. Update both to the newest one.');
     }
     if (typeof hello.eph !== 'string' || typeof hello.sig !== 'string') {
       this.close('bad handshake');
-      throw new Error('Malformed host handshake');
+      throw new Error('The other computer sent something unexpected, so the connection was closed.');
     }
     const hostEph = unb64(hello.eph);
     const tr = transcript(this.sid, eph.publicRaw, hostEph);
     const idKey = await importIdentityPublic(hostPublicKey);
     if (!(await verify(idKey, unb64(hello.sig), tr))) {
       this.close('identity');
-      throw new Error('Host identity verification FAILED — possible man-in-the-middle. Connection aborted.');
+      throw new Error('That computer could not prove who it is, so the connection was closed. Someone may be posing as it.');
     }
     const keys = await deriveSessionKeys(eph.privateKey, hostEph, tr);
     this._txCipher = new FrameCipher(keys.c2h);
@@ -147,11 +147,11 @@ export class SecurePipe extends Emitter {
     const hello = await this._nextText('hello');
     if (hello.v !== PROTOCOL_VERSION) {
       this.close('version');
-      throw new Error('Client runs an incompatible protocol version');
+      throw new Error('The other device has a different version of OrbitDesk.');
     }
     if (typeof hello.eph !== 'string') {
       this.close('bad handshake');
-      throw new Error('Malformed client handshake');
+      throw new Error('The other device sent something unexpected.');
     }
     const clientEph = unb64(hello.eph);
     const eph = await ephemeral();
@@ -174,7 +174,7 @@ export class SecurePipe extends Emitter {
       if (this.closed) return false;
       const sealed = await this._txCipher.seal(plain);
       this.bytesOut += sealed.length;
-      try { this.ws.send(sealed); } catch { this._closed('send failed'); }
+      try { this.ws.send(sealed); } catch { this._closed('The connection was lost.'); }
       return true;
     });
     return this._tx;

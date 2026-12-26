@@ -84,7 +84,7 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
 
   const open = (device, purpose) => busy(`Connecting to ${clean(device.name)}`, () => connect({
     server: s.server, token: api.token, device, purpose, acceptNewKey, pin: pin || pins.get(device.id),
-    onState: (state) => { if (/accept/i.test(state)) { s.busy = `Waiting for someone at ${clean(device.name)} to press Allow`; draw(); } },
+    onState: (state) => { if (/Allow/.test(state)) { s.busy = `Waiting for someone at ${clean(device.name)} to press Allow`; draw(); } },
     askPin: async (reason) => {
       pins.delete(device.id);
       try {

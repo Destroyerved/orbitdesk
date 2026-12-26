@@ -90,7 +90,7 @@ export class ControlSocket extends Emitter {
         const p = this._pending.get(m.rid);
         this._pending.delete(m.rid);
         clearTimeout(p.timer);
-        if (m.ok) p.resolve(m); else p.reject(new Error(m.error || 'request failed'));
+        if (m.ok) p.resolve(m); else p.reject(new Error(m.error || 'The server could not do that. Try again.'));
         return;
       }
       if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }
@@ -100,7 +100,7 @@ export class ControlSocket extends Emitter {
     ws.onclose = () => {
       const was = this.connected;
       this.connected = false;
-      for (const p of this._pending.values()) { clearTimeout(p.timer); p.reject(new Error('disconnected from server')); }
+      for (const p of this._pending.values()) { clearTimeout(p.timer); p.reject(new Error('The connection to the server was lost.')); }
       this._pending.clear();
       if (was) this.emit('close');
       if (!this.stopped) {
@@ -121,9 +121,9 @@ export class ControlSocket extends Emitter {
         offFail?.();
       };
       offOpen = this.once('open', () => { cleanup(); resolve(); });
-      offFail = this.once('auth-failed', (e) => { cleanup(); reject(new Error(e || 'Authentication failed')); });
+      offFail = this.once('auth-failed', (e) => { cleanup(); reject(new Error(e || 'The server did not accept the sign-in. Sign in again.')); });
       if (timeoutMs) {
-        timer = setTimeout(() => { cleanup(); reject(new Error('timed out waiting for open')); }, timeoutMs);
+        timer = setTimeout(() => { cleanup(); reject(new Error('The server took too long to answer.')); }, timeoutMs);
       }
     });
   }
@@ -136,7 +136,7 @@ export class ControlSocket extends Emitter {
     await this.ready();
     const rid = ++this._rid;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this._pending.delete(rid); reject(new Error('server did not respond')); }, timeoutMs);
+      const timer = setTimeout(() => { this._pending.delete(rid); reject(new Error('The server took too long to answer.')); }, timeoutMs);
       this._pending.set(rid, { resolve, reject, timer });
       this.ws.send(JSON.stringify({ ...msg, rid }));
     });
@@ -150,8 +150,8 @@ export class ControlSocket extends Emitter {
 
 export class HostKeyChangedError extends Error {
   constructor(deviceId, pinned, presented) {
-    super('The identity key of this device has CHANGED since you last connected. ' +
-      'This happens if the host app was reinstalled — or if someone is impersonating it.');
+    super("This computer's identity key is different from last time. That's normal if OrbitDesk Host was reinstalled there. " +
+      "If it wasn't, someone may be posing as it.");
     this.deviceId = deviceId; this.pinned = pinned; this.presented = presented;
   }
 }
@@ -172,25 +172,25 @@ export class HostKeyChangedError extends Error {
  */
 export async function connectToDevice(o) {
   const state = (s) => o.onState?.(s);
-  state('Requesting session…');
+  state('Connecting…');
   const s = await o.control.request({ t: 'connect', deviceId: o.deviceId, purpose: o.purpose || 'desktop' });
   const pinned = o.keyStore ? await o.keyStore.get(o.deviceId) : null;
   if (pinned && pinned !== s.pubkey && !o.acceptNewKey) throw new HostKeyChangedError(o.deviceId, pinned, s.pubkey);
 
-  state('Opening encrypted relay…');
+  state('Opening an encrypted connection…');
   const ws = await openRelay(o.server, s.ticket, o.WS);
   const pipe = new SecurePipe(ws, { role: 'client', sid: s.sid });
-  state('Verifying host identity…');
+  state('Checking that it is the right computer…');
   await pipe.clientHandshake({ hostPublicKey: s.pubkey });
   if (o.keyStore) await o.keyStore.set(o.deviceId, s.pubkey);
 
   const mux = new Mux(pipe);
   mux.sid = s.sid;
-  mux.on('json:' + CH.CTRL, (m) => { if (m.t === 'waiting') state('Waiting for someone at the host to accept…'); });
+  mux.on('json:' + CH.CTRL, (m) => { if (m.t === 'waiting') state('Waiting for someone there to press Allow…'); });
 
   let pin = o.pin || '';
   for (let attempt = 0; attempt < 5; attempt++) {
-    state('Authenticating…');
+    state('Asking to be let in…');
     let r;
     try {
       r = await mux.request(CH.CTRL, { t: 'auth', pin, client: o.client || {}, purpose: o.purpose || 'desktop' }, 95000);
@@ -211,8 +211,8 @@ export async function connectToDevice(o) {
       continue;
     }
     mux.close('denied');
-    throw new Error(r.reason || 'The host denied the connection.');
+    throw new Error(r.reason || 'The other computer refused the connection.');
   }
   mux.close('cancelled');
-  throw new Error('Connection cancelled');
+  throw new Error('Cancelled.');
 }
