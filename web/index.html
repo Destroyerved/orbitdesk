@@ -130,7 +130,7 @@
         <form class="panel" id="passwordForm">
           <h2>Password</h2>
           <div class="field"><label for="inputOldPassword">Current password</label><input type="password" id="inputOldPassword" autocomplete="current-password"></div>
-          <div class="field"><label for="inputNewPassword">New password</label><input type="password" id="inputNewPassword" autocomplete="new-password"><small>At least 10 characters. Changing it signs out your other devices.</small></div>
+          <div class="field"><label for="inputNewPassword">New password</label><input type="password" id="inputNewPassword" autocomplete="new-password"><small>At least 10 characters, mixing capitals, small letters and digits. Changing it signs out your other devices.</small></div>
           <button class="btn" id="btnChangePassword">Change password</button>
         </form>
         <div class="panel">
@@ -154,7 +154,7 @@
       <p id="authIntro" class="quiet" hidden></p>
       <div id="authNameGroup" class="field" hidden><label for="authNameInput">Your name</label><input type="text" id="authNameInput" autocomplete="name"></div>
       <div class="field"><label for="authEmailInput">Email</label><input type="email" id="authEmailInput" autocomplete="username"></div>
-      <div class="field"><label for="authPasswordInput">Password</label><input type="password" id="authPasswordInput" autocomplete="current-password"><small id="authPasswordHint" hidden>At least 10 characters.</small></div>
+      <div class="field"><label for="authPasswordInput">Password</label><input type="password" id="authPasswordInput" autocomplete="current-password"><small id="authPasswordHint" hidden>At least 10 characters, mixing capitals, small letters and digits.</small></div>
       <div id="authTotpGroup" class="field" hidden><label for="authTotpInput">6-digit code from your authenticator app</label><input type="text" id="authTotpInput" class="mono" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
       <div id="authInviteGroup" class="field" hidden><label for="authInviteInput">Invite code</label><input type="text" id="authInviteInput" class="mono" autocomplete="off"></div>
       <p id="authError" class="bad" role="alert" hidden></p>

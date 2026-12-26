@@ -28,7 +28,7 @@ export function passwordProblem(pw) {
   if (typeof pw !== 'string' || pw.length < 10) return 'Password must be at least 10 characters.';
   if (pw.length > 256) return 'Password is too long.';
   const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(pw)).length;
-  if (classes < 3 && pw.length < 16) return 'Use 3 of: lowercase, uppercase, digits, symbols — or 16+ characters.';
+  if (classes < 3 && pw.length < 16) return 'That password is too simple. Mix capitals, small letters and digits, or use 16 characters or more.';
   return null;
 }
 
