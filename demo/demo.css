@@ -1,4 +1,4 @@
 #demoBar { padding: 9px 16px; background: var(--ink); color: var(--surface); font-size: 14px; text-align: center; }
 
 /* There is only one "server" to sign in to here. */
-#authServerGroup { display: none; }
+#authServerGroup, #appHint { display: none; }

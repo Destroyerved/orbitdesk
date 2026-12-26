@@ -5,6 +5,14 @@ import { openRelay, SecurePipe } from './secure-pipe.js';
 import { Mux } from './mux.js';
 import { CH } from './constants.js';
 
+/** What a person types as their server's address, as a full one: "desk.example.com/app/" is "https://desk.example.com". */
+export function serverAddress(text) {
+  let s = String(text || '').trim();
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) s = `${/^(localhost|127\.|\[::1\])/.test(s) ? 'http' : 'https'}://${s}`;
+  return s.replace(/\/+(app\/?)?$/, '');
+}
+
 export class ApiError extends Error {
   constructor(status, message, data) { super(message); this.status = status; this.data = data; }
 }

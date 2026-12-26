@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ControlSocket, connectToDevice, HostKeyChangedError, fingerprint, CH, CHUNK_SIZE } from '@orbitdesk/protocol';
+
+export { serverAddress } from '@orbitdesk/protocol';
 import { fileKeyStore } from '@orbitdesk/protocol/node';
 
 const FOLDER = path.join(os.homedir(), '.orbitdesk');
@@ -17,14 +19,6 @@ export function loadConfig() {
 export function saveConfig(cfg) {
   fs.mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
   fs.writeFileSync(CONFIG, JSON.stringify(cfg, null, 2), { mode: 0o600 });
-}
-
-/** "remote.example.com" and "https://remote.example.com/app/" are the same server. */
-export function serverAddress(text) {
-  let s = String(text || '').trim();
-  if (!s) return '';
-  if (!/^https?:\/\//i.test(s)) s = `${/^(localhost|127\.|\[::1\])/.test(s) ? 'http' : 'https'}://${s}`;
-  return s.replace(/\/+(app\/?)?$/, '');
 }
 
 /** Names come from other computers. Control characters in them could take over the terminal. */

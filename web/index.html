@@ -2,9 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#e9ebed" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#17191b" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-title" content="OrbitDesk">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="format-detection" content="telephone=no">
   <title>OrbitDesk</title>
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -38,6 +42,7 @@
           <button class="btn btn-primary" id="btnAddDeviceModal">Add a computer</button>
         </div>
       </div>
+      <p id="appHint" class="app-hint" hidden></p>
       <div id="devicesList" class="pcs"><p class="pcs-empty quiet">Loading your computers…</p></div>
     </section>
 
@@ -152,18 +157,15 @@
       <img src="assets/icon.svg" alt="" width="52" height="52">
       <h1 id="authModalTitle">Sign in to OrbitDesk</h1>
       <p id="authIntro" class="quiet" hidden></p>
+      <div id="authServerGroup" class="field" hidden><label for="authServerInput">Address of your server</label><input type="text" id="authServerInput" class="mono" inputmode="url" autocomplete="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="desk.example.com"><small>OrbitDesk Host shows it on its This PC page.</small></div>
       <div id="authNameGroup" class="field" hidden><label for="authNameInput">Your name</label><input type="text" id="authNameInput" autocomplete="name"></div>
-      <div class="field"><label for="authEmailInput">Email</label><input type="email" id="authEmailInput" autocomplete="username"></div>
-      <div class="field"><label for="authPasswordInput">Password</label><input type="password" id="authPasswordInput" autocomplete="current-password"><small id="authPasswordHint" hidden>At least 10 characters, mixing capitals, small letters and digits.</small></div>
+      <div class="field"><label for="authEmailInput">Email</label><input type="email" id="authEmailInput" autocomplete="username" required></div>
+      <div class="field"><label for="authPasswordInput">Password</label><input type="password" id="authPasswordInput" autocomplete="current-password" required><small id="authPasswordHint" hidden>At least 10 characters, mixing capitals, small letters and digits.</small></div>
       <div id="authTotpGroup" class="field" hidden><label for="authTotpInput">6-digit code from your authenticator app</label><input type="text" id="authTotpInput" class="mono" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
       <div id="authInviteGroup" class="field" hidden><label for="authInviteInput">Invite code</label><input type="text" id="authInviteInput" class="mono" autocomplete="off"></div>
       <p id="authError" class="bad" role="alert" hidden></p>
       <button class="btn btn-primary" id="btnSubmitAuth">Sign in</button>
       <button type="button" class="link" id="btnToggleAuthMode">I have an invite code</button>
-      <details id="authServerGroup">
-        <summary>Server address</summary>
-        <div class="field"><input type="text" id="authServerInput" class="mono" aria-label="Server address" spellcheck="false" autocapitalize="off"></div>
-      </details>
     </form>
   </div>
 
@@ -247,6 +249,7 @@
         <button class="btn btn-danger" id="btnDisconnectDesktop">Disconnect</button>
       </div>
     </div>
+    <button class="btn btn-small" id="btnShowBars">Show buttons</button>
     <div class="session-stage" id="desktopStage">
       <video id="remoteVideo" class="waiting" autoplay playsinline muted></video>
       <canvas id="remoteCanvas" tabindex="0" style="display: none;"></canvas>
@@ -278,6 +281,20 @@
       </div>
     </div>
     <div class="terminal-container" id="terminalContainer"></div>
+    <div class="vk-bar" id="shellKeys" role="group" aria-label="Keys that phone keyboards don't have">
+      <button class="vk-key" data-key="esc">Esc</button>
+      <button class="vk-key" data-key="tab">Tab</button>
+      <button class="vk-key" data-key="ctrl" aria-pressed="false">Ctrl</button>
+      <button class="vk-key" data-key="up" aria-label="Up">↑</button>
+      <button class="vk-key" data-key="down" aria-label="Down">↓</button>
+      <button class="vk-key" data-key="left" aria-label="Left">←</button>
+      <button class="vk-key" data-key="right" aria-label="Right">→</button>
+      <button class="vk-key" data-key="|">|</button>
+      <button class="vk-key" data-key="/">/</button>
+      <button class="vk-key" data-key="\">\</button>
+      <button class="vk-key" data-key="-">-</button>
+      <button class="vk-key" data-key="~">~</button>
+    </div>
   </div>
 
   <!-- Remote files -->

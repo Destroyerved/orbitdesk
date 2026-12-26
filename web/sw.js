@@ -1,9 +1,10 @@
-const CACHE_NAME = 'orbitdesk-app-v4';
+const CACHE_NAME = 'orbitdesk-app-v5';
 const SHELL_ASSETS = [
   '/app/',
   '/app/index.html',
   '/app/index.css',
   '/app/app.js',
+  '/app/device.js',
   '/app/remote-input.js',
   '/app/remote-picture.js',
   '/app/manifest.webmanifest',

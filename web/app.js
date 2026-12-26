@@ -1,14 +1,14 @@
 import {
-  OrbitApi, ControlSocket, connectToDevice, HostKeyChangedError, fingerprint, CH, CHUNK_SIZE,
+  OrbitApi, ControlSocket, connectToDevice, HostKeyChangedError, serverAddress, fingerprint, CH, CHUNK_SIZE,
 } from './lib/protocol/index.js';
 import { Terminal } from './vendor/xterm.mjs';
 import { FitAddon } from './vendor/addon-fit.mjs';
 import { createTouchInput, textEdits } from './remote-input.js';
 import { showPicture } from './remote-picture.js';
+import * as here from './device.js';
 
-const defaultServer = window.location.protocol.startsWith('http')
-  ? window.location.origin
-  : 'http://127.0.0.1:7443';
+// Pages that come from a server belong to that server. The apps ask which one to use.
+const defaultServer = here.inApp ? '' : window.location.origin;
 
 const state = {
   serverUrl: (localStorage.getItem('orbit_server') || defaultServer).replace(/\/$/, ''),
@@ -23,7 +23,7 @@ const state = {
   authMode: 'login', // 'login' | 'register' | 'setup'
 };
 
-if (window.location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
+if (!here.inApp && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(() => {});
 }
 
@@ -39,6 +39,7 @@ const el = {
   authModalTitle: document.getElementById('authModalTitle'),
   authServerGroup: document.getElementById('authServerGroup'),
   authServerInput: document.getElementById('authServerInput'),
+  appHint: document.getElementById('appHint'),
   authNameGroup: document.getElementById('authNameGroup'),
   authNameInput: document.getElementById('authNameInput'),
   authEmailInput: document.getElementById('authEmailInput'),
@@ -184,7 +185,7 @@ function h(tag, props = {}, ...children) {
 }
 
 async function copyText(text, done) {
-  try { await navigator.clipboard.writeText(text); showToast(done); } catch { showToast('This browser blocked copying. Select the text and copy it instead.', 'error'); }
+  try { await here.writeClipboard(text); showToast(done); } catch { showToast('This browser blocked copying. Select the text and copy it instead.', 'error'); }
 }
 
 const when = (t) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -301,7 +302,7 @@ async function connectDeviceWithTofu(opts) {
     return await connectToDevice({
       ...opts,
       keyStore: browserKeyStore,
-      client: { name: 'OrbitDesk Web', platform: navigator.platform || 'web', kind: window.desktop?.isDesktop ? 'desktop' : 'web' },
+      client: here.client,
     });
   } catch (err) {
     if (err instanceof HostKeyChangedError) {
@@ -311,7 +312,7 @@ async function connectDeviceWithTofu(opts) {
         ...opts,
         keyStore: browserKeyStore,
         acceptNewKey: true,
-        client: { name: 'OrbitDesk Web', platform: navigator.platform || 'web', kind: window.desktop?.isDesktop ? 'desktop' : 'web' },
+        client: here.client,
       });
     }
     throw err;
@@ -323,17 +324,22 @@ async function connectDeviceWithTofu(opts) {
 // -------------------------------------------------------------
 async function init() {
   el.authServerInput.value = state.serverUrl;
+  el.authServerGroup.hidden = !here.inApp;
+  el.authServerInput.required = here.inApp;
   state.api = new OrbitApi(state.serverUrl, state.token);
+  here.followKeyboard();
+  const offered = new URLSearchParams(location.search).get('server');
+  if (offered && here.inApp) offerServer(offered);
 
   if (window.desktop?.isDesktop) {
     el.desktopTunnelsSection.hidden = false;
-    el.authServerGroup.open = true;
     window.desktop.onTunnelEvent?.((ev) => {
       if (ev?.type === 'log') showToast(ev.message, 'info');
       renderDesktopTunnels();
     });
   }
 
+  if (!state.serverUrl) { showAuthModal(); return; }
   try {
     const config = await state.api.get('/api/config');
     state.publicUrl = config.publicUrl;
@@ -420,7 +426,8 @@ function connectControlSocket() {
 
 function showAuthModal() {
   el.authModal.classList.add('active');
-  if (!el.authEmailInput.value) el.authEmailInput.focus();
+  if (here.inApp && !el.authServerInput.value) el.authServerInput.focus();
+  else if (!el.authEmailInput.value) el.authEmailInput.focus();
 }
 
 function hideAuthModal() {
@@ -467,7 +474,7 @@ el.btnToggleAuthMode.addEventListener('click', () => {
 });
 
 async function submitAuth() {
-  const server = (el.authServerInput.value.trim() || state.serverUrl).replace(/\/$/, '');
+  const server = here.inApp ? serverAddress(el.authServerInput.value) : state.serverUrl;
   const email = el.authEmailInput.value.trim();
   const password = el.authPasswordInput.value;
   const name = el.authNameInput.value.trim();
@@ -500,6 +507,16 @@ async function submitAuth() {
 }
 
 el.authForm.addEventListener('submit', (e) => { e.preventDefault(); submitAuth(); });
+
+/** Someone opened a link to their server. It only fills in the address; signing in is up to them. */
+function offerServer(address) {
+  const server = serverAddress(address);
+  if (!server || (server === state.serverUrl && state.token)) return;
+  if (state.token) { showToast(`You're signed in to ${state.serverUrl}. Sign out first to use ${server}.`); return; }
+  el.authServerInput.value = server;
+  el.authEmailInput.focus();
+}
+window.offerServer = offerServer; // the Android app calls it when it is already open
 
 // -------------------------------------------------------------
 // Computers
@@ -672,6 +689,7 @@ async function startDesktopSession(device) {
     state.activeSession = { mux, device, type: 'desktop', perms };
     el.sessionStateText.textContent = '';
     el.sessionTransportPill.textContent = 'Through the server, encrypted';
+    here.inSession(true);
 
     const updatePermsUi = (p) => {
       state.activeSession.perms = p || {};
@@ -942,20 +960,32 @@ function closeDesktopSession() {
   if (s?.mux) s.mux.close();
   if (s?.pc) s.pc.close();
   resetScreen();
+  here.inSession(false);
+  leaveFullScreen();
   el.remoteDesktopView.classList.remove('active');
 }
 
 el.btnDisconnectDesktop.addEventListener('click', closeDesktopSession);
 
+// With fingers on a small screen the picture needs all of it, so the buttons go as well.
+// iPhones have no full screen for pages, so there it is only the buttons.
 el.btnToggleFullscreen.addEventListener('click', () => {
-  if (!document.fullscreenElement) el.remoteDesktopView.requestFullscreen?.();
-  else document.exitFullscreen?.();
+  const view = el.remoteDesktopView;
+  if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  if (here.onTouch || !view.requestFullscreen) view.classList.add('whole');
+  view.requestFullscreen?.().catch(() => {});
 });
+function leaveFullScreen() {
+  el.remoteDesktopView.classList.remove('whole');
+  if (document.fullscreenElement) document.exitFullscreen();
+}
+document.getElementById('btnShowBars').addEventListener('click', leaveFullScreen);
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) leaveFullScreen(); });
 
 el.btnSyncClipboard.addEventListener('click', async () => {
   if (!state.activeSession?.mux) return;
   try {
-    const text = await navigator.clipboard.readText();
+    const text = await here.readClipboard();
     await state.activeSession.mux.request(CH.CTRL, { t: 'clipboard:write', text });
     showToast('Your clipboard is now on the remote PC.');
   } catch (err) {
@@ -969,7 +999,7 @@ el.btnGetClipboard.addEventListener('click', async () => {
     const res = await state.activeSession.mux.request(CH.CTRL, { t: 'clipboard:read' });
     const text = res.text || '';
     try {
-      await navigator.clipboard.writeText(text);
+      await here.writeClipboard(text);
       showToast('Copied from the remote PC.');
     } catch {
       showToast(text ? `On the remote clipboard: ${text.slice(0, 80)}` : 'The remote clipboard is empty.');
@@ -1001,6 +1031,34 @@ el.selectPowerAction.addEventListener('change', async (e) => {
 // -------------------------------------------------------------
 // Remote Terminal Shell Session
 // -------------------------------------------------------------
+/** The row of keys that phone keyboards don't have. Ctrl counts for the next key. */
+function shellKeys(term, send) {
+  const bar = document.getElementById('shellKeys');
+  const ctrl = bar.querySelector('[data-key=ctrl]');
+  let held = false;
+  const hold = (on) => { held = on; ctrl.setAttribute('aria-pressed', on); };
+  const arrows = { up: 'A', down: 'B', right: 'C', left: 'D' };
+  bar.onpointerdown = (e) => e.preventDefault(); // the phone's keyboard stays open
+  bar.onclick = (e) => {
+    const key = e.target.closest('[data-key]')?.dataset.key;
+    if (!key) return;
+    if (key === 'ctrl') hold(!held);
+    else if (arrows[key]) send(`\x1b${held ? '[1;5' : term.modes.applicationCursorKeysMode ? 'O' : '['}${arrows[key]}`);
+    else send({ esc: '\x1b', tab: '\t' }[key] || key);
+    if (key !== 'ctrl') hold(false);
+    term.focus();
+  };
+  hold(false);
+  return {
+    withCtrl(data) {
+      if (!held) return data;
+      hold(false);
+      return /^[a-z@[\\\]^_ ]$/i.test(data) ? String.fromCharCode(data.toUpperCase().charCodeAt(0) & 31) : data;
+    },
+    off() { bar.onclick = null; bar.onpointerdown = null; },
+  };
+}
+
 async function startTerminalSession(device) {
   el.remoteTerminalView.classList.add('active');
   el.termDeviceName.textContent = device.name;
@@ -1067,9 +1125,10 @@ async function startTerminalSession(device) {
       }
     };
 
-    term.onData((data) => {
-      if (!mux.closed) mux.sendBin(CH.TERM, streamId, new TextEncoder().encode(data));
-    });
+    const send = (data) => { if (!mux.closed) mux.sendBin(CH.TERM, streamId, new TextEncoder().encode(data)); };
+    const keys = shellKeys(term, send);
+    term.onData((data) => send(keys.withCtrl(data)));
+    here.inSession(true);
 
     mux.on('close', (reason) => {
       if (state.activeSession?.mux === mux) {
@@ -1084,9 +1143,11 @@ async function startTerminalSession(device) {
         mux.sendJson(CH.TERM, { t: 'resize', sid: streamId, cols: term.cols, rows: term.rows });
       }
     };
-    window.addEventListener('resize', onResize);
+    const resized = new ResizeObserver(onResize); // a window that changes, or a phone's keyboard that opens
+    resized.observe(el.terminalContainer);
     state.activeSession.cleanupTerm = () => {
-      window.removeEventListener('resize', onResize);
+      resized.disconnect();
+      keys.off();
       el.selectShellType.onchange = null;
       if (!mux.closed) mux.sendJson(CH.TERM, { t: 'close', sid: streamId });
       term.dispose();
@@ -1104,6 +1165,7 @@ function closeTerminalSession() {
   state.connecting = null;
   s?.cleanupTerm?.();
   if (s?.mux) s.mux.close();
+  here.inSession(false);
   el.remoteTerminalView.classList.remove('active');
 }
 
@@ -1247,13 +1309,8 @@ async function downloadRemoteFile(remotePath, fileName) {
     if (m.sid !== sid) return;
     if (m.t === 'download:end') {
       cleanup();
-      const url = URL.createObjectURL(new Blob(chunks));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-      showToast(`Downloaded ${fileName}.`);
+      here.saveFile(fileName, chunks, (name) => askConfirm({ title: `${name} is ready`, message: 'Choose where to keep it on this device.', ok: 'Save' }))
+        .then((saved) => { if (saved) showToast(`Downloaded ${fileName}.`); }, (err) => showToast(`Could not save ${fileName}. ${err.message}`, 'error'));
     } else if (m.t === 'download:error') {
       cleanup();
       showToast(m.error || `Could not download ${fileName}.`, 'error');
@@ -1733,6 +1790,47 @@ function formatBytes(bytes) {
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
+
+// -------------------------------------------------------------
+// Phones
+// -------------------------------------------------------------
+/** The Back button of the Android app: closes the topmost thing. False when nothing is open. */
+window.goBack = () => {
+  const open = (id) => document.getElementById(id).classList.contains('active');
+  if (closeDialog) closeDialog(null);
+  else if (open('pinModal')) el.btnCancelPin.click();
+  else if (open('hostKeyModal')) el.btnAbortHostKey.click();
+  else if (open('linkDeviceModal')) el.btnCloseLinkModalBtn.click();
+  else if (open('shareDeviceModal')) el.btnCancelShare.click();
+  else if (open('remoteFilesView')) {
+    if (state.activeSession && parentRemotePath(currentRemotePath) !== currentRemotePath) el.btnFileUp.click();
+    else closeFilesSession();
+  } else if (el.remoteDesktopView.classList.contains('whole')) leaveFullScreen();
+  else if (open('remoteDesktopView')) leaveSession(closeDesktopSession);
+  else if (open('remoteTerminalView')) leaveSession(closeTerminalSession);
+  else if (open('authModal') || open('devicesView')) return false;
+  else switchView('devicesView');
+  return true;
+};
+async function leaveSession(close) {
+  const s = state.activeSession;
+  if (!s || await askConfirm({ title: `Disconnect from ${s.device.name}?`, ok: 'Disconnect' })) close();
+}
+
+/** Tells people on a phone about the better way to open this, until they close the hint. */
+function showAppHint() {
+  if (here.inApp || here.onHomeScreen || localStorage.getItem('orbit_hint') === 'closed') return;
+  const releases = 'https://github.com/Destroyerved/orbitdesk/releases/latest';
+  const text = here.onIPhone
+    ? ['Use OrbitDesk like an app: tap Share in Safari, then ', h('strong', {}, 'Add to Home Screen'), '.']
+    : here.onAndroid
+      ? ['There is an Android app too. ', h('a', { href: `intent://connect?server=${encodeURIComponent(state.serverUrl)}#Intent;scheme=orbitdesk;package=dev.orbitdesk.app;S.browser_fallback_url=${encodeURIComponent(releases)};end` }, 'Open or get it')]
+      : null;
+  if (!text) return;
+  el.appHint.replaceChildren(h('span', {}, ...text), h('button', { class: 'link', onclick: () => { localStorage.setItem('orbit_hint', 'closed'); el.appHint.hidden = true; } }, 'Close'));
+  el.appHint.hidden = false;
+}
+showAppHint();
 
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', init);
 else init();

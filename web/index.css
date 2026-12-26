@@ -10,7 +10,7 @@
   gap: 8px 28px;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 16px 24px 0;
+  padding: calc(16px + env(safe-area-inset-top)) 24px 0;
 }
 .brand {
   display: flex;
@@ -99,8 +99,6 @@ button.tape:not(:disabled):hover { text-decoration: underline; text-decoration-t
 .signin-form #authIntro { margin: -10px 0 18px; }
 .signin-form #authError { margin-bottom: 12px; }
 .signin-form .btn { width: 100%; margin: 4px 0 16px; }
-.signin-form details { margin-top: 16px; color: var(--ink-2); font-size: 14px; }
-.signin-form summary { cursor: pointer; margin-bottom: 8px; }
 
 /* ------------------------------------------------------------------ dialogs */
 .modal-overlay { position: fixed; inset: 0; z-index: 300; display: none; padding: 20px; overflow-y: auto; background: rgb(12 14 15 / 0.55); }
@@ -117,7 +115,7 @@ button.tape:not(:disabled):hover { text-decoration: underline; text-decoration-t
 .fingerprints dd { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
 
 /* ----------------------------------------------------------------- sessions */
-.session { position: fixed; inset: 0; z-index: 200; display: none; flex-direction: column; background: var(--ground); color: var(--ink); }
+.session { position: fixed; inset: var(--shown-top, 0) 0 auto; height: var(--shown-height, 100%); z-index: 200; display: none; flex-direction: column; background: var(--ground); color: var(--ink); }
 .session.active { display: flex; }
 .session-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 8px 12px; background: var(--surface); }
 .session-who { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-width: 0; font-size: 14px; color: var(--ink-2); }
@@ -146,14 +144,21 @@ button.tape:not(:disabled):hover { text-decoration: underline; text-decoration-t
   font-size: 16px;
   pointer-events: none;
 }
-#btnRemoteKeyboard.active { background: var(--ink); color: var(--surface); }
 
 .vk-bar { display: flex; gap: 6px; padding: 8px 12px; background: var(--surface); overflow-x: auto; }
 .vk-key { flex: none; min-width: 36px; padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--ink); font: 500 13px/1.4 var(--sans); cursor: pointer; }
 .vk-key:hover { background: var(--hover); border-color: var(--line-strong); }
+#btnRemoteKeyboard.active, .vk-key[aria-pressed=true] { background: var(--ink); color: var(--surface); }
+#shellKeys, #btnShowBars { display: none; }
+.touch #shellKeys { display: flex; scrollbar-width: none; }
+.vk-key { touch-action: manipulation; }
+/* Full screen where the browser has none of its own. */
+.session.whole .session-bar, .session.whole .vk-bar { display: none; }
+.session.whole #btnShowBars { display: block; position: absolute; z-index: 1; top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); opacity: 0.6; }
 .view-only .vk-bar, .view-only #btnRemoteKeyboard { display: none; }
 
-.terminal-container { flex: 1; min-height: 0; padding: 10px 12px; background: var(--ground); }
+.terminal-container { flex: 1; min-height: 0; overflow: hidden; background: var(--ground); }
+.terminal-container > * { padding: 10px 12px; } /* not on the container: the terminal counts its rows from the container's full height */
 
 .file-toolbar { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; border-top: 1px solid var(--line); background: var(--surface); }
 .file-toolbar input[type=text] { flex: 1; min-width: 200px; width: auto; font-size: 14px; }
@@ -167,13 +172,25 @@ button.tape:not(:disabled):hover { text-decoration: underline; text-decoration-t
 .file-list tr.folder { cursor: pointer; }
 .file-list tr.folder td:first-child { font-weight: 600; }
 .file-list tbody tr:hover { background: var(--hover); }
+.file-list td:first-child .link { text-align: left; }
+.file-list td:last-child { text-align: right; }
 .file-list td:last-child .link { margin-left: 14px; }
 .drop-hint { padding: 16px 12px; }
+.touch .drop-hint { display: none; }
 .file-list.drag-over { outline: 3px dashed var(--ink); outline-offset: -8px; }
 
 /* ------------------------------------------------------------------- phones */
+.app-hint { display: flex; justify-content: space-between; gap: 6px 16px; margin: 0 0 16px; color: var(--ink-2); }
+.app-hint[hidden] { display: none; }
+
+/* On a home screen the page reaches under the camera and the line at the bottom. */
+body, .signin { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+.session { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.session.whole { padding: 0; }
+.typing .session { padding-bottom: 0; }
+.toast { margin-bottom: env(safe-area-inset-bottom); }
 @media (max-width: 768px) {
-  .app-header { flex-wrap: wrap; padding: 12px 16px 0; }
+  .app-header { flex-wrap: wrap; padding: calc(12px + env(safe-area-inset-top)) 16px 0; }
   .header-user { margin-left: auto; }
   .header-nav { order: 3; flex-basis: 100%; margin: 0 -10px; overflow-x: auto; }
   .view { padding: 22px 16px 48px; }
