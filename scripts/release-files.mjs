@@ -17,6 +17,15 @@ const FILES = {
   'orbitdesk-cli.tgz': `cli/dist/orbitdesk-cli-${version}.tgz`,
 };
 
+// The APK's own name doesn't tell which version it is.
+const apk = path.join(root, FILES['OrbitDesk-Android.apk']);
+const about = path.join(path.dirname(apk), 'output-metadata.json');
+const apkVersion = fs.existsSync(about) && JSON.parse(fs.readFileSync(about, 'utf8')).elements[0].versionName;
+if (fs.existsSync(apk) && apkVersion !== version) {
+  console.error(`The APK is version ${apkVersion || 'unknown'}, not ${version}. Run "npm run build:android" first.`);
+  process.exit(1);
+}
+
 const release = path.join(root, 'release');
 const downloads = path.join(root, 'server', 'data', 'downloads');
 for (const dir of [release, downloads]) fs.mkdirSync(dir, { recursive: true });

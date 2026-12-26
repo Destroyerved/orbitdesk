@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 
 const android = path.resolve(import.meta.dirname, '..', 'android');
 const windows = process.platform === 'win32';
-const { status } = spawnSync(windows ? 'gradlew.bat' : './gradlew', ['--console=plain', 'assembleRelease'], { cwd: android, stdio: 'inherit', shell: windows });
+const gradle = path.join(android, windows ? 'gradlew.bat' : 'gradlew');
+const { status } = spawnSync(windows ? `"${gradle}"` : gradle, ['--console=plain', 'assembleRelease'], { cwd: android, stdio: 'inherit', shell: windows });
 if (status === 0) console.log('android/app/build/outputs/apk/release');
 process.exit(status ?? 1);
