@@ -1,0 +1,257 @@
+/* Shared look of the web app, the host app and the website.
+   scripts/sync-web.mjs copies it (with the font) into each one's vendor/ folder.
+
+   One rule holds it together: yellow label tape marks a computer. Nothing else is yellow. */
+
+@font-face {
+  font-family: Archivo;
+  src: url(fonts/archivo-latin-wdth-normal.woff2) format('woff2');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: Archivo;
+  src: url(fonts/archivo-latin-ext-wdth-normal.woff2) format('woff2');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  color-scheme: light dark;
+  --ground: #e9ebed;
+  --surface: #ffffff;
+  --sunken: #f4f5f6;
+  --ink: #17191b;
+  --ink-2: #555c63;
+  --line: #ced3d7;
+  --line-strong: #8b939a;
+  --hover: #eef0f1;
+  --good: #0b6e3a;
+  --bad: #b3261e;
+  --tape: #ffd60a;
+  --tape-ink: #17191b;
+  --tape-off: #dadee1;
+  --tape-off-ink: #555c63;
+  --sans: Archivo, 'Segoe UI', system-ui, sans-serif;
+  --mono: 'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace;
+  --radius: 4px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #17191b;
+    --surface: #212427;
+    --sunken: #1b1e20;
+    --ink: #eff1f2;
+    --ink-2: #a6adb4;
+    --line: #373c41;
+    --line-strong: #6d757c;
+    --hover: #2a2e32;
+    --good: #6fce98;
+    --bad: #ff9187;
+    --tape-off: #3a4045;
+    --tape-off-ink: #b4bbc1;
+  }
+}
+
+/* Remote screens are always dark, so nothing around the picture glares. */
+.dark {
+  color-scheme: dark;
+  --ground: #101213;
+  --surface: #1b1e20;
+  --sunken: #101213;
+  --ink: #eff1f2;
+  --ink-2: #a6adb4;
+  --line: #373c41;
+  --line-strong: #6d757c;
+  --hover: #2a2e32;
+  --good: #6fce98;
+  --bad: #ff9187;
+  --tape-off: #3a4045;
+  --tape-off-ink: #b4bbc1;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; }
+[hidden] { display: none !important; }
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 15px/1.5 var(--sans);
+  -webkit-text-size-adjust: 100%;
+}
+
+h1, h2, h3 { line-height: 1.2; font-weight: 650; text-wrap: balance; }
+h1 { font-size: 28px; letter-spacing: -0.01em; }
+h2 { font-size: 17px; }
+p { max-width: 65ch; }
+a { color: inherit; text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+code, pre, .mono { font-family: var(--mono); font-size: 0.9em; }
+img, video { max-width: 100%; }
+ul, ol { padding: 0; }
+
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- label tape */
+.tape {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.12em 0.5em 0.16em;
+  border: 0;
+  border-radius: 3px;
+  background: var(--tape);
+  color: var(--tape-ink);
+  font: 700 1em/1.25 var(--sans);
+  font-stretch: 80%;
+  text-align: left;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.tape.off { background: var(--tape-off); color: var(--tape-off-ink); }
+
+/* ------------------------------------------------------------------- buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: 550 14px/1.3 var(--sans);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.btn:hover { background: var(--hover); border-color: var(--ink); }
+.btn:disabled { opacity: 0.45; cursor: default; background: var(--surface); border-color: var(--line-strong); }
+.btn-primary, .btn-primary:disabled { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.btn-primary:hover { background: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.btn-danger { color: var(--bad); }
+.btn-danger:hover { border-color: var(--bad); }
+.btn-small { min-height: 30px; padding: 3px 10px; font-size: 13px; }
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.link:hover { text-decoration-thickness: 2px; }
+
+/* --------------------------------------------------------------------- forms */
+input:not([type=checkbox]):not([type=radio]), select, textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 15px/1.4 var(--sans);
+}
+input[readonly] { background: var(--sunken); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
+::placeholder { color: var(--ink-2); opacity: 0.75; }
+input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-color: var(--ink); flex: none; }
+select { width: auto; }
+
+.field { display: grid; gap: 5px; margin-bottom: 14px; }
+.field > label, .field > .field-label { font-weight: 550; font-size: 14px; }
+.field > small, .hint { color: var(--ink-2); font-size: 13px; }
+.field select { width: 100%; }
+.check { display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; cursor: pointer; }
+.check input { margin-top: 3px; }
+
+/* -------------------------------------------------------------------- panels */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 20px;
+}
+.panel > h2 { margin-bottom: 12px; }
+.panel > h2 + .quiet { margin: -6px 0 14px; }
+
+.rows > * {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.rows > :first-child { border-top: 0; }
+.rows small { display: block; color: var(--ink-2); font-size: 13px; }
+
+.copyline { display: flex; align-items: center; gap: 8px; }
+.copyline code {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  background: var(--sunken);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.events { max-height: 300px; overflow: auto; display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; font-size: 14px; }
+.events time { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.events span { overflow-wrap: anywhere; }
+
+.log { max-height: 280px; overflow: auto; font: 400 13px/1.6 var(--mono); white-space: pre-wrap; color: var(--ink-2); }
+
+/* -------------------------------------------------------------------- toasts */
+#toastContainer {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  z-index: 9999;
+}
+.toast {
+  padding: 9px 16px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.toast.error { background: var(--surface); color: var(--bad); border-color: var(--bad); }
+
+/* Last, so they win over a component's own colour. */
+.quiet { color: var(--ink-2); }
+.good { color: var(--good); }
+.bad { color: var(--bad); }
+
+@media (pointer: coarse) {
+  .btn { min-height: 42px; }
+  .btn-small { min-height: 36px; }
+  input:not([type=checkbox]):not([type=radio]), select, textarea { min-height: 42px; font-size: 16px; } /* 16px: iOS zooms in on anything smaller */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

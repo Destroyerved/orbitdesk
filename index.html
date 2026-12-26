@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OrbitDesk: open your PC from anywhere</title>
+  <meta name="description" content="See and use your own computers from anywhere: screen, shell and files, in a browser, on your phone or from a terminal. Free and open source.">
+  <meta property="og:title" content="OrbitDesk: open your PC from anywhere">
+  <meta property="og:description" content="Screen, shell and files of your own computers, in a browser, on your phone or from a terminal. Free and open source.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://destroyerved.github.io/orbitdesk/assets/preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="vendor/icon.svg">
+  <link rel="stylesheet" href="vendor/base.css">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="index.html"><img src="vendor/icon.svg" alt="" width="30" height="30">OrbitDesk</a>
+    <nav aria-label="Main"><a href="#setup">Setup</a><a href="#privacy">Privacy</a><a href="#download">Download</a><a href="https://github.com/Destroyerved/orbitdesk">Source code</a></nav>
+    <a class="btn" href="app/index.html">Try the demo</a>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Open your PC from anywhere.</h1>
+      <div>
+        <p>Put OrbitDesk on a computer and it shows up by name in your browser, on your phone and in your terminal. Pick the name and you're using that computer, wherever you are.</p>
+        <p>It's free, the code is open, and it runs on your own machines.</p>
+        <p class="hero-buttons"><a class="btn btn-primary" href="#download">Download</a><a class="btn" href="app/index.html">Try the demo</a></p>
+      </div>
+    </section>
+
+    <figure class="shot">
+      <img src="assets/screen.webp" width="1803" height="1127" alt="A PC's desktop open in a browser tab, with buttons for the clipboard, power and full screen above it.">
+    </figure>
+
+    <section class="split" id="what">
+      <h2>What you can do with it</h2>
+      <dl>
+        <dt>Use the screen</dt>
+        <dd>All of its monitors, with the clipboard going both ways. The picture travels straight between your two devices when it can, and through your server when it can't.</dd>
+        <dt>Open a shell</dt>
+        <dd>PowerShell, Command Prompt or Bash. It works on connections that are too slow for a picture.</dd>
+        <dt>Move files</dt>
+        <dd>Browse the disks, upload, and download the file you forgot to bring.</dd>
+        <dt>Bring a port to you</dt>
+        <dd>Remote Desktop, a database or a website that only that computer can see, as if it ran on yours.</dd>
+        <dt>Connect with SSH</dt>
+        <dd>One tick during setup turns it on, for your own Tailscale devices only. Then <code>ssh</code>, VS Code and SFTP programs work from outside too.</dd>
+      </dl>
+    </section>
+
+    <figure class="shot pair">
+      <img src="assets/computers.webp" width="1563" height="977" loading="lazy" alt="The list of computers. Each name is on a yellow label, with what the computer runs, how busy it is, and buttons for its screen, shell and files.">
+      <img src="assets/phone.webp" width="720" height="1600" loading="lazy" alt="The same kind of list in the Android app.">
+    </figure>
+
+    <section class="split" id="anywhere">
+      <h2>From whatever you have with you</h2>
+      <dl>
+        <dt>Any browser</dt>
+        <dd>Nothing to install. A borrowed laptop is enough.</dd>
+        <dt>Android</dt>
+        <dd>A small app. Tap to click, hold to right-click, use two fingers to scroll, and type with the phone's own keyboard. In the shell it adds the keys a phone doesn't have, such as Ctrl and Tab.</dd>
+        <dt>iPhone and iPad</dt>
+        <dd>Open your address in Safari, tap Share, then Add to Home Screen. It then opens like an app.</dd>
+        <dt>Windows and Linux</dt>
+        <dd>An app of its own, which can also open tunnels.</dd>
+        <dt>A terminal</dt>
+        <dd>Type <code>orbit</code> and it fills the window: your computers, their shells and files, all from the keyboard. Every action is also a plain command, for scripts.</dd>
+      </dl>
+    </section>
+
+    <figure class="shot">
+      <img src="assets/terminal.webp" width="1373" height="852" loading="lazy" alt="The orbit command open in a terminal: its logo, a list of computers, and the commands it knows.">
+    </figure>
+
+    <section class="split" id="setup">
+      <h2>Setting up a PC</h2>
+      <ol>
+        <li><h3>Install OrbitDesk Host on it</h3><p>For Windows and Linux. It stays in the tray and starts when you sign in.</p></li>
+        <li><h3>Choose a password and how you want to reach it</h3><p>The three ways are below. Then press “Set up this PC”. Nothing changes on your router.</p></li>
+        <li><h3>Open the address it gives you</h3><p>On any device, in any browser. Scan the code to open it on your phone.</p></li>
+      </ol>
+    </section>
+
+    <figure class="shot">
+      <img src="assets/host.webp" width="1335" height="1284" loading="lazy" alt="OrbitDesk Host on the PC, asking for an email, a password and how to reach the PC.">
+    </figure>
+
+    <section class="split" id="ways">
+      <h2>Three ways to reach it, all free</h2>
+      <dl>
+        <dt>Just try it</dt>
+        <dd>A web address in under a minute, through Cloudflare, without an account. The address changes each time OrbitDesk starts, so it suits trying things out and helping someone once.</dd>
+        <dt>Set it up to stay</dt>
+        <dd>An address that never changes, through a free Tailscale account. On Windows, OrbitDesk installs and connects Tailscale for you. Pick this for a PC you'll come back to.</dd>
+        <dt>Your own server</dt>
+        <dd>Run the server on any Linux machine, with Docker if you like, under your own domain. Neither of the two services is involved then.</dd>
+      </dl>
+    </section>
+
+    <section class="split" id="privacy">
+      <h2>Who can see your screen</h2>
+      <div>
+        <p>You, and the people you share a computer with. What you see, type and copy is encrypted on one device and decrypted on the other. The server in between passes it on and can't read it. Neither can Cloudflare or Tailscale.</p>
+        <p>The PC has the last word. It asks for its own password, or shows a box that someone sitting there has to accept. Eight wrong passwords lock it for ten minutes. While anyone is connected, a bar at the top of its screen says who, with a button to end it.</p>
+        <p>One thing to know: in a browser, the page itself comes from the server, so use a server you trust. That's why OrbitDesk is made for you to run. If you “just try it”, the page and your sign-in also pass through Cloudflare, so you trust Cloudflare with those. The Windows, Linux and Android apps carry their own copy of the page.</p>
+      </div>
+    </section>
+
+    <section class="split" id="limits">
+      <h2>What it can't do yet</h2>
+      <ul>
+        <li>Send sound.</li>
+        <li>Show the sign-in screen. After a restart, the screen is available once someone has signed in to that computer. SSH works before that.</li>
+        <li>Click “Do you want to allow this app to make changes” on Windows. Windows keeps those boxes away from other programs.</li>
+        <li>Control a Linux desktop that runs on Wayland. Choose “on Xorg” when you sign in. Shell and files work on both.</li>
+        <li>Control a Mac. You can connect <em>from</em> one.</li>
+      </ul>
+    </section>
+
+    <section class="split" id="download">
+      <h2>Download</h2>
+      <div>
+        <h3>For the PC you want to reach</h3>
+        <div class="rows">
+          <div><span>OrbitDesk Host for Windows<small>Windows 10 and 11</small></span><a class="btn btn-primary" data-get="host.exe" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Host-Windows.exe" aria-label="Download OrbitDesk Host for Windows">Download</a></div>
+          <div><span>OrbitDesk Host for Ubuntu and Debian<small>.deb, 64-bit</small></span><a class="btn" data-get="host.deb" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Host-Linux.deb" aria-label="Download OrbitDesk Host for Ubuntu and Debian">Download</a></div>
+          <div><span>OrbitDesk Host for other Linux<small>AppImage, 64-bit</small></span><a class="btn" data-get="host.appimage" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Host-Linux.AppImage" aria-label="Download OrbitDesk Host for other Linux">Download</a></div>
+        </div>
+        <h3>To connect from</h3>
+        <p>A browser is enough. These are for when you'd rather have an app.</p>
+        <div class="rows">
+          <div><span>OrbitDesk for Android<small>Android 10 and newer. Your phone asks you to allow installing from outside the Play Store.</small></span><a class="btn" data-get="android.apk" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Android.apk" aria-label="Download OrbitDesk for Android">Download</a></div>
+          <div><span>OrbitDesk for Windows</span><a class="btn" data-get="client.exe" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Client-Windows.exe" aria-label="Download OrbitDesk for Windows">Download</a></div>
+          <div><span>OrbitDesk for Ubuntu and Debian</span><a class="btn" data-get="client.deb" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Client-Linux.deb" aria-label="Download OrbitDesk for Ubuntu and Debian">Download</a></div>
+          <div><span>OrbitDesk for other Linux</span><a class="btn" data-get="client.appimage" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Client-Linux.AppImage" aria-label="Download OrbitDesk for other Linux">Download</a></div>
+        </div>
+        <h3>For the terminal</h3>
+        <p>With <a href="https://nodejs.org">Node.js</a> 22.13 or newer, on Windows, Linux or a Mac:</p>
+        <pre>npm install -g https://github.com/Destroyerved/orbitdesk/releases/latest/download/orbitdesk-cli.tgz
+orbit</pre>
+        <p class="note">Windows may say it “protected your PC”, because the setup files aren't signed with a paid certificate. Choose More info, then Run anyway. The <a href="https://github.com/Destroyerved/orbitdesk/releases/latest">release page</a> lists a checksum for every file, and the <a href="https://github.com/Destroyerved/orbitdesk#build-it-yourself">instructions to build them yourself</a> are in the source code.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer><span>OrbitDesk is open source, under the <a href="https://github.com/Destroyerved/orbitdesk/blob/main/LICENSE">MIT licence</a>.</span><span>The computers in the pictures are made up.</span></footer>
+</body>
+</html>

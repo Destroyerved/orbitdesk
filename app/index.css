@@ -1,0 +1,212 @@
+/* Layout of the web app. Colours, type, buttons and forms live in vendor/base.css. */
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.spaced { margin-top: 16px; }
+
+/* ------------------------------------------------------------------- header */
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 8px 28px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: calc(16px + env(safe-area-inset-top)) 24px 0;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 700 17px/1 var(--sans);
+  cursor: pointer;
+}
+.header-nav { display: flex; gap: 4px; flex: 1; }
+.nav-link {
+  padding: 7px 10px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--ink-2);
+  font: 550 15px/1.3 var(--sans);
+  cursor: pointer;
+}
+.nav-link:hover { color: var(--ink); }
+.nav-link.active { color: var(--ink); border-bottom-color: var(--ink); }
+.header-user { display: flex; align-items: center; gap: 14px; font-size: 14px; color: var(--ink-2); min-width: 0; }
+.header-user span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* -------------------------------------------------------------------- views */
+.view { display: none; max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; }
+.view.active { display: block; }
+.view-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+.view-actions { display: flex; gap: 8px; }
+.view-intro { margin: -6px 0 20px; color: var(--ink-2); }
+.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.columns .wide { grid-column: 1 / -1; }
+#desktopTunnelsSection { margin-bottom: 16px; }
+.snippet { margin: 12px 0; padding: 12px; border-radius: var(--radius); background: var(--sunken); overflow-x: auto; }
+.tunnel-form { display: grid; grid-template-columns: 1.2fr 1.2fr 1fr auto; gap: 12px; align-items: end; margin-bottom: 8px; }
+.tunnel-form .field { margin: 0; }
+.invite-form { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
+
+/* --------------------------------------------------------------- computers */
+.pcs { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.pcs-empty { padding: 40px 24px; max-width: none; }
+.pcs-empty p + p { margin-top: 6px; }
+.pc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 20px;
+  align-items: center;
+  padding: 18px 20px;
+}
+.pc + .pc { border-top: 1px solid var(--line); }
+.pc .tape { font-size: 25px; }
+button.tape:not(:disabled) { cursor: pointer; }
+button.tape:not(:disabled):hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 3px; }
+.pc-facts { margin-top: 8px; font-size: 14px; color: var(--ink-2); max-width: none; font-variant-numeric: tabular-nums; }
+.pc-actions { display: flex; gap: 6px; align-items: center; }
+
+.more { position: relative; }
+.more-gap { width: 63px; } /* keeps the buttons lined up with the rows that have a menu */
+.more > summary { list-style: none; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > div {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  display: grid;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.16);
+}
+.more > div button { padding: 8px 10px; border: 0; border-radius: 3px; background: none; color: var(--ink); font: 500 14px/1.3 var(--sans); text-align: left; cursor: pointer; }
+.more > div button:hover { background: var(--hover); }
+.more > div .btn-danger { color: var(--bad); }
+
+/* ------------------------------------------------------------------ sign in */
+.signin { position: fixed; inset: 0; z-index: 100; display: none; overflow-y: auto; background: var(--ground); }
+.signin.active { display: grid; }
+.signin-form { width: min(360px, 100vw - 40px); margin: auto; padding: 32px 0; }
+.signin-form h1 { margin: 20px 0 18px; }
+.signin-form #authIntro { margin: -10px 0 18px; }
+.signin-form #authError { margin-bottom: 12px; }
+.signin-form .btn { width: 100%; margin: 4px 0 16px; }
+
+/* ------------------------------------------------------------------ dialogs */
+.modal-overlay { position: fixed; inset: 0; z-index: 300; display: none; padding: 20px; overflow-y: auto; background: rgb(12 14 15 / 0.55); }
+.modal-overlay.active { display: grid; }
+.modal { width: min(460px, 100%); margin: auto; padding: 24px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); }
+.modal h2 { font-size: 20px; margin-bottom: 12px; overflow-wrap: anywhere; }
+.modal > p { margin-bottom: 14px; overflow-wrap: anywhere; }
+.modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.steps { display: grid; gap: 16px; padding-left: 20px; }
+.steps li::marker { font-weight: 700; }
+.steps .copyline { margin: 8px 0 4px; }
+.steps .big-code { font-size: 20px; letter-spacing: 0.06em; }
+.fingerprints { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin-bottom: 14px; }
+.fingerprints dd { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+
+/* ----------------------------------------------------------------- sessions */
+.session { position: fixed; inset: var(--shown-top, 0) 0 auto; height: var(--shown-height, 100%); z-index: 200; display: none; flex-direction: column; background: var(--ground); color: var(--ink); }
+.session.active { display: flex; }
+.session-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 8px 12px; background: var(--surface); }
+.session-who { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-width: 0; font-size: 14px; color: var(--ink-2); }
+.session-who .tape { font-size: 17px; }
+.session-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.session-controls select { min-height: 36px; font-size: 14px; }
+
+.session-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; background: #000; touch-action: none; }
+#remoteVideo, #remoteCanvas { max-width: 100%; max-height: 100%; object-fit: contain; outline: none; }
+/* Playing, but behind the stills until its frames arrive. Phones don't play a video with display: none. */
+#remoteVideo.waiting { position: absolute; opacity: 0; pointer-events: none; }
+
+/* Invisible, but focusable: it only exists to bring up the phone's keyboard.
+   16px keeps iOS from zooming in when it gets focus. */
+#remoteTextInput {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  min-height: 0;
+  height: 1px;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  resize: none;
+  font-size: 16px;
+  pointer-events: none;
+}
+
+.vk-bar { display: flex; gap: 6px; padding: 8px 12px; background: var(--surface); overflow-x: auto; }
+.vk-key { flex: none; min-width: 36px; padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--ink); font: 500 13px/1.4 var(--sans); cursor: pointer; }
+.vk-key:hover { background: var(--hover); border-color: var(--line-strong); }
+#btnRemoteKeyboard.active, .vk-key[aria-pressed=true] { background: var(--ink); color: var(--surface); }
+#shellKeys, #btnShowBars { display: none; }
+.touch #shellKeys { display: flex; scrollbar-width: none; }
+.vk-key { touch-action: manipulation; }
+/* Full screen where the browser has none of its own. */
+.session.whole .session-bar, .session.whole .vk-bar { display: none; }
+.session.whole #btnShowBars { display: block; position: absolute; z-index: 1; top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); opacity: 0.6; }
+.view-only .vk-bar, .view-only #btnRemoteKeyboard { display: none; }
+
+.terminal-container { flex: 1; min-height: 0; overflow: hidden; background: var(--ground); }
+.terminal-container > * { padding: 10px 12px; } /* not on the container: the terminal counts its rows from the container's full height */
+.terminal-container .xterm .xterm-viewport { background-color: transparent; }
+
+.file-toolbar { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; border-top: 1px solid var(--line); background: var(--surface); }
+.file-toolbar input[type=text] { flex: 1; min-width: 200px; width: auto; font-size: 14px; }
+.file-list { flex: 1; overflow: auto; background: var(--surface); border-top: 1px solid var(--line); }
+.file-list table { width: 100%; border-collapse: collapse; }
+.file-list th { position: sticky; top: 0; padding: 8px 12px; background: var(--sunken); color: var(--ink-2); font-weight: 550; font-size: 13px; text-align: left; }
+.file-list td { padding: 7px 12px; border-top: 1px solid var(--line); }
+.file-list td:not(:first-child) { color: var(--ink-2); font-size: 14px; white-space: nowrap; }
+.file-list .num { text-align: right; font-variant-numeric: tabular-nums; }
+.file-list td:first-child { width: 100%; overflow-wrap: anywhere; }
+.file-list tr.folder { cursor: pointer; }
+.file-list tr.folder td:first-child { font-weight: 600; }
+.file-list tbody tr:hover { background: var(--hover); }
+.file-list td:first-child .link { text-align: left; }
+.file-list td:last-child { text-align: right; }
+.file-list td:last-child .link { margin-left: 14px; }
+.drop-hint { padding: 16px 12px; }
+.touch .drop-hint { display: none; }
+.file-list.drag-over { outline: 3px dashed var(--ink); outline-offset: -8px; }
+
+/* ------------------------------------------------------------------- phones */
+.app-hint { display: flex; justify-content: space-between; gap: 6px 16px; margin: 0 0 16px; color: var(--ink-2); }
+.app-hint[hidden] { display: none; }
+
+/* On a home screen the page reaches under the camera and the line at the bottom. */
+body, .signin { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+.session { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.session.whole { padding: 0; }
+.typing .session { padding-bottom: 0; }
+.toast { margin-bottom: env(safe-area-inset-bottom); }
+@media (max-width: 768px) {
+  .app-header { flex-wrap: wrap; padding: calc(12px + env(safe-area-inset-top)) 16px 0; }
+  .header-user { margin-left: auto; }
+  .header-nav { order: 3; flex-basis: 100%; margin: 0 -10px; overflow-x: auto; }
+  .view { padding: 22px 16px 48px; }
+  .columns, .tunnel-form { grid-template-columns: minmax(0, 1fr); }
+  .invite-form { grid-template-columns: 1fr 1fr; }
+  .invite-form .field:first-child { grid-column: 1 / -1; }
+  .pc { grid-template-columns: minmax(0, 1fr); padding: 16px; gap: 14px; }
+  .pc-actions .btn { flex: 1; }
+  .pc-actions .more { flex: 1; }
+  .more-gap { display: none; }
+  .pc-actions .more .btn { width: 100%; }
+  .session-controls { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+  .session-controls .btn, .session-controls select { flex: none; }
+  .file-list th:nth-child(3), .file-list td:nth-child(3) { display: none; }
+}
+@media (max-width: 420px) {
+  .header-user span { display: none; }
+}

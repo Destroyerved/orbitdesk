@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e9ebed" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17191b" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-title" content="OrbitDesk">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="format-detection" content="telephone=no">
+  <title>OrbitDesk demo</title>
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="vendor/base.css">
+  <link rel="stylesheet" href="index.css">
+  <link rel="stylesheet" href="vendor/xterm.css">
+  <link rel="stylesheet" href="demo/demo.css">
+</head>
+<body>
+  <div id="demoBar">This is a demo. The computers are simulated in your browser, so press anything. <a href="../index.html">About OrbitDesk</a></div>
+  <header class="app-header">
+    <button class="brand" id="navBrand"><img src="assets/icon.svg" alt="" width="26" height="26">OrbitDesk</button>
+    <nav class="header-nav" aria-label="Main">
+      <button class="nav-link active" id="tabDevices" data-view="devicesView" aria-current="page">Computers</button>
+      <button class="nav-link" id="tabTunnels" data-view="tunnelsView">Tunnels</button>
+      <button class="nav-link" id="tabAdmin" data-view="adminView" hidden>Server</button>
+      <button class="nav-link" id="tabSettings" data-view="settingsView">Account</button>
+    </nav>
+    <div class="header-user" id="userBadge" hidden>
+      <span id="userEmailText"></span>
+      <button class="link" id="btnSignOut">Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Computers -->
+    <section id="devicesView" class="view active">
+      <div class="view-head">
+        <h1>Computers</h1>
+        <div class="view-actions">
+          <button class="btn" id="btnRefreshDevices">Refresh</button>
+          <button class="btn btn-primary" id="btnAddDeviceModal">Add a computer</button>
+        </div>
+      </div>
+      <p id="appHint" class="app-hint" hidden></p>
+      <div id="devicesList" class="pcs"><p class="pcs-empty quiet">Loading your computers…</p></div>
+    </section>
+
+    <!-- Tunnels -->
+    <section id="tunnelsView" class="view">
+      <div class="view-head"><h1>Tunnels</h1></div>
+      <p class="view-intro">A tunnel makes a port on one of your computers appear on this one, so programs like Remote Desktop or an SSH client can use it.</p>
+
+      <div id="desktopTunnelsSection" class="panel" hidden>
+        <h2>Open a tunnel</h2>
+        <div class="tunnel-form">
+          <div class="field"><label for="tunnelDeviceSelect">Computer</label><select id="tunnelDeviceSelect"></select></div>
+          <div class="field"><label for="tunnelTargetInput">Address over there</label><input type="text" id="tunnelTargetInput" class="mono" value="127.0.0.1:22"></div>
+          <div class="field"><label for="tunnelLocalPortInput">Port here (0 picks one)</label><input type="number" id="tunnelLocalPortInput" value="0" min="0" max="65535"></div>
+          <button class="btn btn-primary" id="btnStartDesktopTunnel">Open tunnel</button>
+        </div>
+        <div id="desktopTunnelsList" class="rows quiet">No tunnels open.</div>
+      </div>
+
+      <div class="columns">
+        <div class="panel">
+          <h2>SSH, SFTP and VS Code</h2>
+          <p>Add this to <code>~/.ssh/config</code> on the machine you're working from. After that, any SSH program can reach your computers by name.</p>
+          <pre class="snippet">Host orbit-*
+  ProxyCommand orbit tunnel %h 127.0.0.1:22 --stdio</pre>
+          <p>For a quick session, run <code>orbit ssh studio-pc</code>.</p>
+        </div>
+        <div class="panel">
+          <h2>Windows Remote Desktop</h2>
+          <p>Leave this running, then connect Remote Desktop to <code>127.0.0.1:3389</code>.</p>
+          <pre class="snippet">orbit tunnel studio-pc 3389</pre>
+          <p><code>orbit</code> is OrbitDesk's command for the terminal. To install it, you need <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>, then run:</p>
+          <pre class="snippet">npm install -g https://github.com/Destroyerved/orbitdesk/releases/latest/download/orbitdesk-cli.tgz</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Server -->
+    <section id="adminView" class="view">
+      <div class="view-head"><h1>Server</h1></div>
+      <p id="adminStatsGrid" class="view-intro"></p>
+      <div class="columns">
+        <div class="panel">
+          <h2>People</h2>
+          <div id="adminUsersList" class="rows">Loading…</div>
+        </div>
+        <div class="panel">
+          <h2>Invite someone</h2>
+          <div class="invite-form">
+            <div class="field"><label for="inviteNoteInput">Who is it for?</label><input type="text" id="inviteNoteInput" placeholder="Optional note"></div>
+            <div class="field"><label for="inviteRoleSelect">Role</label><select id="inviteRoleSelect"><option value="user">User</option><option value="admin">Admin</option></select></div>
+            <div class="field"><label for="inviteDaysInput">Valid for (days)</label><input type="number" id="inviteDaysInput" value="7" min="1" max="90"></div>
+          </div>
+          <button class="btn btn-primary" id="btnCreateInviteModal">Create invite code</button>
+          <div id="newInviteResult" class="copyline spaced" hidden><code id="newInviteCodeText"></code><button class="btn" id="btnCopyNewInvite">Copy</button></div>
+          <div id="adminInvitesList" class="rows spaced"></div>
+        </div>
+        <div class="panel">
+          <h2>Settings</h2>
+          <div class="field"><label for="adminServerName">Server name</label><input type="text" id="adminServerName"></div>
+          <div class="field">
+            <label for="adminRegistrationMode">Who can create an account</label>
+            <select id="adminRegistrationMode">
+              <option value="invite">People with an invite code</option>
+              <option value="open">Anyone who can open this page</option>
+              <option value="closed">Nobody</option>
+            </select>
+          </div>
+          <button class="btn" id="btnSaveAdminSettings">Save</button>
+        </div>
+        <div class="panel">
+          <h2>Activity</h2>
+          <div id="adminAuditLogs" class="events">Loading…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Account -->
+    <section id="settingsView" class="view">
+      <div class="view-head"><h1>Account</h1></div>
+      <div class="columns">
+        <div class="panel">
+          <h2>Name</h2>
+          <div class="field"><label for="inputProfileName">Shown to people you connect to</label><input type="text" id="inputProfileName" autocomplete="name"></div>
+          <button class="btn" id="btnSaveProfileName">Save</button>
+        </div>
+        <div class="panel">
+          <h2>Two-step sign-in</h2>
+          <div id="totpSection"></div>
+        </div>
+        <form class="panel" id="passwordForm">
+          <h2>Password</h2>
+          <div class="field"><label for="inputOldPassword">Current password</label><input type="password" id="inputOldPassword" autocomplete="current-password"></div>
+          <div class="field"><label for="inputNewPassword">New password</label><input type="password" id="inputNewPassword" autocomplete="new-password"><small>At least 10 characters, mixing capitals, small letters and digits. Changing it signs out your other devices.</small></div>
+          <button class="btn" id="btnChangePassword">Change password</button>
+        </form>
+        <div class="panel">
+          <h2>Where you're signed in</h2>
+          <div id="mySessionsList" class="rows">Loading…</div>
+          <button class="btn btn-danger spaced" id="btnRevokeOtherSessions">Sign out everywhere else</button>
+        </div>
+        <div class="panel wide">
+          <h2>Activity</h2>
+          <div id="myAuditList" class="events">Loading…</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Sign in -->
+  <div class="signin" id="authModal">
+    <form class="signin-form" id="authForm">
+      <img src="assets/icon.svg" alt="" width="52" height="52">
+      <h1 id="authModalTitle">Sign in to OrbitDesk</h1>
+      <p id="authIntro" class="quiet" hidden></p>
+      <div id="authServerGroup" class="field" hidden><label for="authServerInput">Address of your server</label><input type="text" id="authServerInput" class="mono" inputmode="url" autocomplete="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="desk.example.com"><small>OrbitDesk Host shows it on its This PC page.</small></div>
+      <div id="authNameGroup" class="field" hidden><label for="authNameInput">Your name</label><input type="text" id="authNameInput" autocomplete="name"></div>
+      <div class="field"><label for="authEmailInput">Email</label><input type="email" id="authEmailInput" autocomplete="username" required></div>
+      <div class="field"><label for="authPasswordInput">Password</label><input type="password" id="authPasswordInput" autocomplete="current-password" required><small id="authPasswordHint" hidden>At least 10 characters, mixing capitals, small letters and digits.</small></div>
+      <div id="authTotpGroup" class="field" hidden><label for="authTotpInput">6-digit code from your authenticator app</label><input type="text" id="authTotpInput" class="mono" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
+      <div id="authInviteGroup" class="field" hidden><label for="authInviteInput">Invite code</label><input type="text" id="authInviteInput" class="mono" autocomplete="off"></div>
+      <p id="authError" class="bad" role="alert" hidden></p>
+      <button class="btn btn-primary" id="btnSubmitAuth">Sign in</button>
+      <button type="button" class="link" id="btnToggleAuthMode">I have an invite code</button>
+    </form>
+  </div>
+
+  <!-- Add a computer -->
+  <div class="modal-overlay" id="linkDeviceModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="linkTitle">
+      <h2 id="linkTitle">Add a computer</h2>
+      <ol class="steps">
+        <li>On that computer, install and open <strong>OrbitDesk Host</strong>. <a id="linkHostDownloadLink" href="https://github.com/Destroyerved/orbitdesk/releases/latest" target="_blank" rel="noopener">Download it</a></li>
+        <li>Choose <strong>I already have an OrbitDesk server</strong> and enter this address:
+          <div class="copyline"><code id="linkServerText"></code></div></li>
+        <li>Enter this code:
+          <div id="linkCodeWrapper" class="copyline"><code id="linkCodeDisplay" class="big-code">········</code><button class="btn" id="btnCopyLinkCode">Copy</button></div>
+          <small id="linkCodeExpiry" class="hint"></small></li>
+      </ol>
+      <div class="modal-actions"><button class="btn" id="btnGenerateLinkCode">New code</button><button class="btn btn-primary" id="btnCloseLinkModalBtn">Done</button></div>
+    </div>
+  </div>
+
+  <!-- Share -->
+  <div class="modal-overlay" id="shareDeviceModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+      <h2 id="shareModalTitle"></h2>
+      <div class="field">
+        <label for="shareEmailInput">Email of someone with an account here</label>
+        <div class="copyline"><input type="email" id="shareEmailInput"><button class="btn btn-primary" id="btnConfirmShare">Share</button></div>
+      </div>
+      <div id="existingSharesList" class="rows"></div>
+      <div class="modal-actions"><button class="btn" id="btnCancelShare">Close</button></div>
+    </div>
+  </div>
+
+  <!-- Access password -->
+  <div class="modal-overlay" id="pinModal">
+    <form class="modal" id="pinForm" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
+      <h2 id="pinTitle">Access password</h2>
+      <p id="pinModalReason" class="quiet"></p>
+      <div class="field"><input type="password" id="pinInput" aria-labelledby="pinTitle" autocomplete="off"></div>
+      <div class="modal-actions"><button type="button" class="btn" id="btnCancelPin">Cancel</button><button class="btn btn-primary" id="btnSubmitPin">Connect</button></div>
+    </form>
+  </div>
+
+  <!-- Confirm, or ask for a line of text -->
+  <div class="modal-overlay" id="dialogModal">
+    <form class="modal" id="dialogForm" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+      <h2 id="dialogTitle"></h2>
+      <p id="dialogMessage" class="quiet"></p>
+      <input type="text" id="dialogInput" aria-labelledby="dialogTitle" autocomplete="off" spellcheck="false">
+      <div class="modal-actions"><button type="button" class="btn" id="btnDialogCancel">Cancel</button><button type="submit" class="btn btn-primary" id="btnDialogOk">OK</button></div>
+    </form>
+  </div>
+
+  <!-- Identity key changed -->
+  <div class="modal-overlay" id="hostKeyModal">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="hostKeyTitle">
+      <h2 id="hostKeyTitle" class="bad">This may not be the same computer</h2>
+      <p>Its identity key is different from last time. That's normal if OrbitDesk Host was reinstalled there. If it wasn't, someone may be intercepting the connection.</p>
+      <dl class="fingerprints"><dt>Last time</dt><dd id="hkPinnedFp"></dd><dt>Now</dt><dd id="hkPresentedFp"></dd></dl>
+      <p class="quiet">The host app shows its key under "This PC", so you can compare them.</p>
+      <div class="modal-actions"><button class="btn btn-danger" id="btnTrustNewHostKey">Trust the new key</button><button class="btn btn-primary" id="btnAbortHostKey">Don't connect</button></div>
+    </div>
+  </div>
+
+  <!-- Remote screen -->
+  <div id="remoteDesktopView" class="session dark">
+    <div class="session-bar">
+      <div class="session-who"><span class="tape" id="sessionDeviceName"></span><span id="sessionStateText" role="status"></span><span id="sessionTransportPill"></span><span id="sessionViewOnlyBadge" hidden>You can look but not control</span></div>
+      <div class="session-controls">
+        <select id="selectDisplaySource" aria-label="Display" hidden></select>
+        <button class="btn" id="btnRemoteKeyboard" title="Type with this device's keyboard">Keyboard</button>
+        <button class="btn" id="btnGetClipboard" title="Copy what's on the remote clipboard to this device">Copy from PC</button>
+        <button class="btn" id="btnSyncClipboard" title="Put this device's clipboard on the remote PC">Paste to PC</button>
+        <select id="selectPowerAction" aria-label="Power" hidden>
+          <option value="">Power</option>
+          <option value="lock">Lock</option>
+          <option value="sleep">Sleep</option>
+          <option value="restart">Restart</option>
+          <option value="shutdown">Shut down</option>
+        </select>
+        <button class="btn" id="btnToggleFullscreen">Full screen</button>
+        <button class="btn btn-danger" id="btnDisconnectDesktop">Disconnect</button>
+      </div>
+    </div>
+    <button class="btn btn-small" id="btnShowBars">Show buttons</button>
+    <div class="session-stage" id="desktopStage">
+      <video id="remoteVideo" class="waiting" autoplay playsinline muted></video>
+      <canvas id="remoteCanvas" tabindex="0" style="display: none;"></canvas>
+      <textarea id="remoteTextInput" aria-label="Type on the remote PC" tabindex="-1" rows="1"
+        autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+    </div>
+    <div class="vk-bar" role="group" aria-label="Keys to send">
+      <button class="vk-key" data-vk="cad">Ctrl+Alt+Del</button>
+      <button class="vk-key" data-vk="win">Win</button>
+      <button class="vk-key" data-vk="alttab">Alt+Tab</button>
+      <button class="vk-key" data-vk="esc">Esc</button>
+      <button class="vk-key" data-vk="tab">Tab</button>
+      <button class="vk-key" data-vk="enter">Enter</button>
+      <button class="vk-key" data-vk="backspace">Backspace</button>
+      <button class="vk-key" data-vk="up" aria-label="Up">↑</button>
+      <button class="vk-key" data-vk="down" aria-label="Down">↓</button>
+      <button class="vk-key" data-vk="left" aria-label="Left">←</button>
+      <button class="vk-key" data-vk="right" aria-label="Right">→</button>
+    </div>
+  </div>
+
+  <!-- Remote shell -->
+  <div id="remoteTerminalView" class="session dark">
+    <div class="session-bar">
+      <div class="session-who"><span class="tape" id="termDeviceName"></span><span>Shell</span></div>
+      <div class="session-controls">
+        <select id="selectShellType" aria-label="Which shell"><option value="">Default shell</option></select>
+        <button class="btn btn-danger" id="btnDisconnectTerminal">Disconnect</button>
+      </div>
+    </div>
+    <div class="terminal-container" id="terminalContainer"></div>
+    <div class="vk-bar" id="shellKeys" role="group" aria-label="Keys that phone keyboards don't have">
+      <button class="vk-key" data-key="esc">Esc</button>
+      <button class="vk-key" data-key="tab">Tab</button>
+      <button class="vk-key" data-key="ctrl" aria-pressed="false">Ctrl</button>
+      <button class="vk-key" data-key="up" aria-label="Up">↑</button>
+      <button class="vk-key" data-key="down" aria-label="Down">↓</button>
+      <button class="vk-key" data-key="left" aria-label="Left">←</button>
+      <button class="vk-key" data-key="right" aria-label="Right">→</button>
+      <button class="vk-key" data-key="|">|</button>
+      <button class="vk-key" data-key="/">/</button>
+      <button class="vk-key" data-key="\">\</button>
+      <button class="vk-key" data-key="-">-</button>
+      <button class="vk-key" data-key="~">~</button>
+    </div>
+  </div>
+
+  <!-- Remote files -->
+  <div id="remoteFilesView" class="session">
+    <div class="session-bar">
+      <div class="session-who"><span class="tape" id="filesDeviceName"></span><span>Files</span></div>
+      <div class="session-controls"><button class="btn btn-danger" id="btnDisconnectFiles">Disconnect</button></div>
+    </div>
+    <div class="file-toolbar">
+      <select id="selectDrive" aria-label="Drive"></select>
+      <button class="btn" id="btnFileUp">Up</button>
+      <input type="text" id="filePathInput" class="mono" value="/" aria-label="Folder" spellcheck="false">
+      <button class="btn" id="btnFileRefresh">Refresh</button>
+      <button class="btn" id="btnFileMkdir">New folder</button>
+      <input type="file" id="fileUploadInput" multiple hidden>
+      <button class="btn btn-primary" id="btnTriggerUpload">Upload</button>
+    </div>
+    <div class="file-list" id="fileDropZone">
+      <table>
+        <thead><tr><th>Name</th><th class="num">Size</th><th>Changed</th><th><span class="sr">Actions</span></th></tr></thead>
+        <tbody id="fileTableBody"></tbody>
+      </table>
+      <p class="hint drop-hint">Drop files here to upload them.</p>
+    </div>
+  </div>
+
+  <div id="toastContainer" aria-live="polite"></div>
+  <script type="module" src="demo/boot.js"></script>
+</body>
+</html>
