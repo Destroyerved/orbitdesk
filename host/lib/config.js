@@ -22,6 +22,10 @@ const DEFAULTS = {
   showBorder: true,
   paused: false,
   autoStart: true,
+  checkUpdates: true, // asks GitHub once a day, see updates.js
+  lastUpdateCheck: null,
+  toldAboutUpdate: null,
+  hiddenUpdate: null,
   embeddedServer: { enabled: false, port: 7443, publicUrl: '', exposure: 'none' }, // publicPort: the one Tailscale Funnel uses
   sshCommand: '', // set once SSH works from outside
   setupDone: false,
@@ -107,7 +111,7 @@ class Config {
       serverUrl: d.serverUrl, deviceId: d.deviceId, deviceName: d.deviceName, ownerEmail: d.ownerEmail,
       publicKey: d.publicKey, linked: this.linked, unattended: d.unattended, hasPin: !!d.pinHash,
       approvalTimeout: d.approvalTimeout, permissions: d.permissions, tunnelTargets: d.tunnelTargets,
-      notifyOnSession: d.notifyOnSession, showBorder: d.showBorder, paused: d.paused, autoStart: d.autoStart,
+      notifyOnSession: d.notifyOnSession, showBorder: d.showBorder, paused: d.paused, autoStart: d.autoStart, checkUpdates: d.checkUpdates,
       embeddedServer: d.embeddedServer, sshCommand: d.sshCommand, setupDone: d.setupDone,
     };
   }

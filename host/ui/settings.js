@@ -337,6 +337,23 @@ $('linkForm').addEventListener('submit', async (e) => {
   }
 });
 
+// ------------------------------------------------------------------ a new version
+let update = null;
+function showUpdate(next) {
+  update = next || null;
+  $('updateNote').hidden = !update;
+  if (!update) return;
+  $('updateTitle').textContent = `OrbitDesk ${update.version} is out`;
+  $('updateHow').textContent = `You have ${update.current}. ${update.file.endsWith('.exe')
+    ? 'Open the downloaded file and OrbitDesk updates and starts again by itself. Everyone who is connected drops off for a moment, you too if you are doing this from another device.'
+    : update.file.endsWith('.deb')
+      ? 'Install the downloaded file like any other package, then quit OrbitDesk and open it again. Everyone who is connected drops off.'
+      : 'Quit OrbitDesk, then open the downloaded file in place of the old one. Everyone who is connected drops off.'}`;
+}
+$('btnGetUpdate').onclick = () => { host.open(update.download); toast('The download opens in your browser.'); };
+$('btnUpdateNotes').onclick = () => host.open(update.notes);
+$('btnHideUpdate').onclick = attempt(() => host.hideUpdate());
+
 // ------------------------------------------------------------------ data
 async function applyConfig(next) {
   if (!next) return;
@@ -368,6 +385,7 @@ async function load() {
   live = data.state;
   server = data.server;
   $('versionText').textContent = data.version;
+  showUpdate(data.update);
   for (const id of ['aioDevice', 'linkDevice']) if (!$(id).value) $(id).value = data.config.deviceName || data.hostname;
   await applyConfig(data.config);
   renderSessions();
@@ -379,6 +397,7 @@ host.on('config', applyConfig);
 host.on('server', (s) => { server = s; renderServer(); renderReach(); });
 host.on('server-log-line', (line) => addLog([line]));
 host.on('navigate', showPage);
+host.on('update', showUpdate);
 
 showPage(new URLSearchParams(location.search).get('page') || 'pc');
 load();

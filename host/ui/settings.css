@@ -2,7 +2,6 @@
 html { scrollbar-color: var(--line-strong) transparent; }
 body { user-select: none; }
 code, input, .events, .log, dd { user-select: text; }
-.check small { display: block; color: var(--ink-2); font-size: 13px; }
 
 /* First run */
 .setup { width: min(640px, 100% - 48px); margin: 0 auto; padding: 36px 0 48px; }
@@ -35,6 +34,11 @@ section > h1 { margin-bottom: 4px; }
 .pc-head > div:first-child { min-width: 0; }
 .pc-head p { margin-top: 10px; }
 .pc-head-actions { display: flex; gap: 8px; }
+
+.update { display: flex; align-items: center; justify-content: space-between; gap: 10px 28px; max-width: 772px; margin: 16px auto 0; padding: 14px 20px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; }
+.update[hidden] { display: none; }
+.update p { margin-top: 2px; font-size: 14px; }
+.update-actions { display: flex; flex: none; align-items: center; gap: 16px; }
 
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .panel h3 { font-size: 15px; margin-bottom: 6px; }

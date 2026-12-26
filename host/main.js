@@ -15,12 +15,14 @@ const { InputInjector } = require('./lib/input');
 const { EmbeddedServer } = require('./lib/server-runner');
 const { Anywhere } = require('./lib/anywhere');
 const { QuickTunnel } = require('./lib/quick-tunnel');
+const { Updates } = require('./lib/updates');
 const system = require('./lib/system');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.setAppUserModelId('dev.orbitdesk.host');
 
-let cfg, tray, engineWin, settingsWin, indicatorWin;
+let cfg, tray, engineWin, settingsWin, indicatorWin, updates;
+let update = null; // the newer version there is, see Updates.view()
 const input = new InputInjector({ onProblem: () => toUi('state', stateView()) });
 const server = new EmbeddedServer();
 const anywhere = new Anywhere({ openUrl: (url) => safeOpen(url) });
@@ -169,6 +171,7 @@ function refreshTray() {
     { label: status, enabled: false },
     { type: 'separator' },
     { label: 'Open OrbitDesk Host', click: () => openSettings() },
+    ...(update ? [{ label: `Version ${update.version} is out…`, click: () => openSettings('pc') }] : []),
     ...(sessionItems.length ? [{ type: 'separator' }, ...sessionItems,
       { label: 'Disconnect everyone', click: () => toEngine('kick', '*') }] : []),
     { type: 'separator' },
@@ -285,7 +288,7 @@ const serverView = () => ({
 
 uiHandle('ui:get', async () => ({
   config: cfg.publicView(), state: stateView(), version: app.getVersion(), platform: process.platform,
-  server: serverView(), hostname: os.hostname(), user: os.userInfo().username,
+  server: serverView(), hostname: os.hostname(), user: os.userInfo().username, update,
 }));
 
 const EDITABLE = {
@@ -298,6 +301,7 @@ const EDITABLE = {
   showBorder: (v) => !!v,
   paused: (v) => !!v,
   autoStart: (v) => !!v,
+  checkUpdates: (v) => !!v,
 };
 
 uiHandle('ui:set', async (patch) => {
@@ -305,6 +309,7 @@ uiHandle('ui:set', async (patch) => {
   for (const [k, v] of Object.entries(patch || {})) if (EDITABLE[k]) clean[k] = EDITABLE[k](v);
   cfg.set(clean);
   if ('autoStart' in clean) applyAutoStart();
+  if ('checkUpdates' in clean) updates.look();
   toEngine('config', engineConfig());
   refreshTray();
   updateIndicator();
@@ -362,6 +367,7 @@ uiHandle('ui:kick', (sid) => toEngine('kick', sid));
 uiHandle('ui:history', () => cfg.history());
 uiHandle('ui:qr', (text) => QRCode.toDataURL(String(text), { margin: 1, width: 220, color: { dark: '#17191b', light: '#ffffff' } }));
 uiHandle('ui:open', (url) => safeOpen(url));
+uiHandle('ui:hide-update', () => updates.hide());
 
 // ------------------------------------------------------------------ reach this PC from anywhere
 let settingUp = null;
@@ -498,7 +504,7 @@ function applyAutoStart() {
 // ------------------------------------------------------------------ lifecycle
 app.on('second-instance', () => openSettings());
 app.on('window-all-closed', (e) => e.preventDefault?.()); // stay in the tray
-app.on('before-quit', () => { app.isQuitting = true; anywhere.cancel(); tunnel.stop(); input.stop(); server.stop(); });
+app.on('before-quit', () => { app.isQuitting = true; anywhere.cancel(); tunnel.stop(); input.stop(); server.stop(); updates?.stop(); });
 
 app.whenReady().then(async () => {
   cfg = new Config();
@@ -518,6 +524,15 @@ app.whenReady().then(async () => {
       if (es.exposure === 'cloudflare') tunnel.keep(es.port); // in its own time: the PC may not be online yet
     } catch (e) { console.error('[server]', e.message); }
   }
+
+  updates = new Updates({ cfg, version: app.getVersion() });
+  updates.on('change', async () => { update = await updates.view(); refreshTray(); toUi('update', update); });
+  updates.on('new', (version) => {
+    const note = new Notification({ title: `OrbitDesk ${version} is out`, body: 'Click to see how to get it.', icon: ICON });
+    note.on('click', () => openSettings('pc'));
+    note.show();
+  });
+  updates.start();
 
   createEngine();
   if (!cfg.get('setupDone') || !cfg.linked || !process.argv.includes('--hidden')) openSettings();
