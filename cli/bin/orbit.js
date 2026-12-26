@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { OrbitApi, CH } from '@orbitdesk/protocol';
 import { TunnelClient } from '@orbitdesk/protocol/node';
 import {
-  clean, connect, DEFAULT_SERVER, download, findDevice, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, sshArguments, upload, VERSION,
+  clean, connect, DEFAULT_SERVER, download, findDevice, findServer, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, sshArguments, upload, VERSION,
 } from '../src/session.js';
 import { pad, RESET, shellOutput, styles, width } from '../src/terminal.js';
 
@@ -150,7 +150,7 @@ async function main() {
   const serverUrl = serverAddress(flags.server) || cfg.server || DEFAULT_SERVER;
 
   if (cmd === 'login') {
-    const targetServer = serverAddress(positional[1] || flags.server || await ask(`Server address (${serverUrl}): `)) || serverUrl;
+    const targetServer = await findServer(serverAddress(positional[1] || flags.server || await ask(`Server address (${serverUrl}): `)) || serverUrl);
     const email = await ask('Email: ');
     const password = await ask('Password: ', true);
 

@@ -21,6 +21,28 @@ export function saveConfig(cfg) {
   fs.writeFileSync(CONFIG, JSON.stringify(cfg, null, 2), { mode: 0o600 });
 }
 
+/**
+ * Finds the server at an address, before anyone types a password for it. On this computer both
+ * http and https are tried, because people mix them up and that traffic never leaves it.
+ * @returns {Promise<string>} the address that works
+ */
+export async function findServer(address) {
+  const local = /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/i.test(address);
+  const other = /^https:/i.test(address) ? address.replace(/^https/i, 'http') : address.replace(/^http/i, 'https');
+  let answered = false;
+  for (const server of local ? [address, other] : [address]) {
+    try {
+      const res = await fetch(`${server}/healthz`, { signal: AbortSignal.timeout(15000) });
+      answered = true;
+      if ((await res.json()).ok) return server;
+    } catch { /* not this one */ }
+  }
+  if (answered) throw new Error(`${address} answers, but it is not an OrbitDesk server.`);
+  throw new Error(local
+    ? `No OrbitDesk server is running on this computer at ${address}. Is OrbitDesk Host open?`
+    : `Nothing answers at ${address}. Check the address, and that the PC there is on.`);
+}
+
 /** Names come from other computers. Control characters in them could take over the terminal. */
 export const clean = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
 

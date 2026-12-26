@@ -10,7 +10,7 @@ import { TunnelClient } from '@orbitdesk/protocol/node';
 import { RESET, Screen, shellOutput, styles } from './terminal.js';
 import { COMMANDS, matching, view, visibleDevices, visibleFiles } from './view.js';
 import {
-  clean, connect, DEFAULT_SERVER, download, findDevice, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, sshArguments, upload,
+  clean, connect, DEFAULT_SERVER, download, findDevice, findServer, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, sshArguments, upload,
 } from './session.js';
 
 const LEAVE_SHELL = 0x1d; // Ctrl+]
@@ -99,7 +99,7 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
     const lines = s.signingIn = [st.bold('Sign in'), ''];
     try {
       const typed = await ask('Address of your OrbitDesk server', { placeholder: s.server, hint: 'It is on the This PC page of OrbitDesk Host · Enter alone uses the one shown' });
-      const server = serverAddress(typed) || s.server;
+      const server = await busy('Looking for the server', () => findServer(serverAddress(typed) || s.server));
       lines.push(st.dim('Server  ') + server);
       const email = (await ask('Email')).trim();
       lines.push(st.dim('Email   ') + clean(email));

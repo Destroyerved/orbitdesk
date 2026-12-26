@@ -49,7 +49,8 @@ test('signing in, with a wrong password first', async (t) => {
   assert.doesNotMatch(app.text(), /not-the-password/);
   await app.until(/!.*(wrong|incorrect|invalid|password)/i);
   await app.until(/Address of your OrbitDesk server/);
-  await app.type(`\r${EMAIL}\r${PASSWORD}\r`); // all at once, as a paste or a quick typist does
+  // All at once, as a paste or a quick typist does, and with https where this computer's own server has http.
+  await app.type(`${rig.base.replace('http:', 'https:')}\r${EMAIL}\r${PASSWORD}\r`);
   const shown = await app.until(/Studio PC/);
   assert.match(shown, /Studio PC\s+● online/);
   assert.match(shown, /Laptop\s+○ offline/);

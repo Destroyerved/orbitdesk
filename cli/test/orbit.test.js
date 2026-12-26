@@ -2,9 +2,10 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFile } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { cliBin, startRig } from './rig.js';
-import { serverAddress, parseTunnelTarget } from '../src/session.js';
+import { findServer, serverAddress, parseTunnelTarget } from '../src/session.js';
 
 let rig;
 let env;
@@ -94,6 +95,19 @@ test('orbit tunnel --stdio pipes traffic end-to-end', async () => {
 
   assert.match(echoed, /SSH-2\.0-OrbitTest/);
   child.kill();
+});
+
+test('the server on this computer is found with http and https mixed up', async (t) => {
+  const answer = (body) => new Promise((resolve) => {
+    const s = http.createServer((req, res) => res.end(body)).listen(0, '127.0.0.1', () => resolve(s.address().port));
+    t.after(() => s.close());
+  });
+  const port = await answer('{"ok":true}');
+  assert.equal(await findServer(`https://127.0.0.1:${port}`), `http://127.0.0.1:${port}`);
+  assert.equal(await findServer(`http://localhost:${port}`), `http://localhost:${port}`);
+  await assert.rejects(findServer(`https://127.0.0.1:${await answer('hello')}`), /not an OrbitDesk server/);
+  await assert.rejects(findServer('http://127.0.0.1:1'), /No OrbitDesk server is running on this computer/);
+  await assert.rejects(findServer('https://nothing.invalid'), /Nothing answers at https:\/\/nothing\.invalid/);
 });
 
 test('addresses and tunnel targets are read the way people write them', () => {
