@@ -8,7 +8,7 @@ import path from 'node:path';
 import pty from '@lydell/node-pty';
 import headless from '@xterm/headless';
 import { cliBin, EMAIL, PASSWORD, startRig } from './rig.js';
-import { styles, width } from '../src/terminal.js';
+import { shellOutput, styles, width } from '../src/terminal.js';
 import { view } from '../src/view.js';
 
 const PIN = 'open-sesame-42';
@@ -172,5 +172,17 @@ test('it fits any window, whatever is shown', () => {
       if (cursor) assert.ok(cursor[0] >= 0 && cursor[0] < rows && cursor[1] < cols, `${at}: cursor at ${cursor}`);
       if (cursor) assert.match(lines[cursor[0]], /›/, `${at}: the cursor is in the box`);
     }
+  }
+});
+
+test("a Windows shell can't change how the terminal sends its keys", () => {
+  const output = '\x1b[?9001h\x1b[?1004hPS C:\\> é 日本 \x1b[31mred\x1b[0m\x1b[?9001l\x1b[?25h done\x1b';
+  const bytes = Buffer.from(output);
+  for (const size of [1, 2, 5, 7, bytes.length]) {
+    const seen = [];
+    const show = shellOutput({ write: (b) => seen.push(b) });
+    for (let i = 0; i < bytes.length; i += size) show(bytes.subarray(i, i + size));
+    show(Buffer.from('[K'));
+    assert.equal(Buffer.concat(seen).toString(), '\x1b[?1004hPS C:\\> é 日本 \x1b[31mred\x1b[0m\x1b[?25h done\x1b[K', `in pieces of ${size}`);
   }
 });

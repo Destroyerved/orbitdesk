@@ -9,7 +9,7 @@ import { TunnelClient } from '@orbitdesk/protocol/node';
 import {
   clean, connect, DEFAULT_SERVER, download, findDevice, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, sshArguments, upload, VERSION,
 } from '../src/session.js';
-import { pad, styles, width } from '../src/terminal.js';
+import { pad, RESET, shellOutput, styles, width } from '../src/terminal.js';
 
 const st = styles(process.env.NO_COLOR || !process.stdout.isTTY ? 1 : process.stdout.getColorDepth());
 
@@ -219,8 +219,10 @@ async function main() {
     console.error(`Connecting terminal to ${device.name}…`);
     const { control, mux } = await openDeviceMux({ server: serverUrl, token: cfg.token, device, purpose: 'shell' });
 
+    const show = shellOutput(process.stdout);
     const cleanup = () => {
       try { if (process.stdin.isTTY) process.stdin.setRawMode?.(false); } catch {}
+      if (process.stdout.isTTY) process.stdout.write(RESET);
       try { mux.close(); } catch {}
       try { control.close(); } catch {}
     };
@@ -243,7 +245,7 @@ async function main() {
     });
 
     mux.on('bin:' + CH.TERM, (sId, chunk) => {
-      if (sId === streamId) process.stdout.write(chunk);
+      if (sId === streamId) show(chunk);
     });
 
     process.stdout.on('resize', () => {

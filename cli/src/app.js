@@ -7,7 +7,7 @@ import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { OrbitApi, CH } from '@orbitdesk/protocol';
 import { TunnelClient } from '@orbitdesk/protocol/node';
-import { Screen, styles } from './terminal.js';
+import { RESET, Screen, shellOutput, styles } from './terminal.js';
 import { COMMANDS, matching, view, visibleDevices, visibleFiles } from './view.js';
 import {
   clean, connect, DEFAULT_SERVER, download, findDevice, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, sshArguments, upload,
@@ -15,7 +15,6 @@ import {
 
 const LEAVE_SHELL = 0x1d; // Ctrl+]
 // Whatever a remote program switched on (mouse, paste mode, colours) and didn't switch off.
-const RESET = '\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[?1l\x1b>\x1b[?25h\x1b[0m';
 
 class Cancelled extends Error {}
 
@@ -167,6 +166,7 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
       await lend(clean(device.name), async () => {
         stdout.write(`${st.dim('Press Ctrl+] to go back to OrbitDesk.')}\n\n`);
         const sid = mux.nextStreamId();
+        const show = shellOutput(stdout);
         await new Promise((resolve, reject) => {
           const typed = (chunk) => {
             const at = chunk.indexOf(LEAVE_SHELL);
@@ -175,7 +175,7 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
           };
           const resized = () => { if (!mux.closed) mux.sendJson(CH.TERM, { t: 'resize', sid, cols: stdout.columns, rows: stdout.rows }); };
           const done = (err) => { stdin.off('data', typed); stdout.off('resize', resized); if (err) reject(err); else resolve(); };
-          mux.on(`bin:${CH.TERM}`, (id, chunk) => { if (id === sid) stdout.write(chunk); });
+          mux.on(`bin:${CH.TERM}`, (id, chunk) => { if (id === sid) show(chunk); });
           mux.on(`json:${CH.TERM}`, (m) => { if (m.t === 'exit' && m.sid === sid) done(m.reason === 'disabled' ? new Error('Shell access was turned off on that computer.') : null); });
           mux.on('close', () => done(new Error(`The connection to ${clean(device.name)} closed.`)));
           mux.request(CH.TERM, { t: 'open', sid, cols: stdout.columns || 80, rows: stdout.rows || 24 }).then(() => {
