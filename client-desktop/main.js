@@ -77,6 +77,13 @@ function setupTray() {
 
 const fromMain = (e) => mainWindow && !mainWindow.isDestroyed() && e.sender === mainWindow.webContents;
 
+/** The version, and the file that brings a newer one. */
+ipcMain.handle('app:about', (event) => {
+  if (!fromMain(event)) throw new Error('denied');
+  const kind = process.platform === 'win32' ? 'Windows.exe' : `Linux.${process.env.APPIMAGE ? 'AppImage' : 'deb'}`;
+  return { version: app.getVersion(), file: `OrbitDesk-Client-${kind}` };
+});
+
 ipcMain.handle('app:open-external', (event, url) => {
   if (!fromMain(event)) throw new Error('denied');
   if (/^https?:\/\//i.test(String(url))) return shell.openExternal(String(url));

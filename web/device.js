@@ -22,6 +22,12 @@ export const client = {
   kind: desktop?.isDesktop ? 'desktop' : 'web',
 };
 
+/** The app's version and the file that brings a newer one. In a browser the server brings the pages, so there is null. */
+export async function aboutApp() {
+  if (phone) return { version: phone.version(), file: 'OrbitDesk-Android.apk' };
+  return desktop?.about ? desktop.about() : null;
+}
+
 export async function readClipboard() {
   if (phone) return phone.readClipboard();
   if (!navigator.clipboard?.readText) throw new Error("This browser doesn't let pages read the clipboard.");

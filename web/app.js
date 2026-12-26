@@ -1,5 +1,6 @@
 import {
   OrbitApi, ControlSocket, connectToDevice, HostKeyChangedError, serverAddress, fingerprint, CH, CHUNK_SIZE,
+  NEWEST, downloadLink, newerVersion,
 } from './lib/protocol/index.js';
 import { Terminal } from './vendor/xterm.mjs';
 import { FitAddon } from './vendor/addon-fit.mjs';
@@ -1854,6 +1855,41 @@ function showAppHint() {
   el.appHint.hidden = false;
 }
 showAppHint();
+
+/** In the desktop and Android apps: says when a newer one is out. */
+async function lookForUpdate() {
+  const about = await here.aboutApp();
+  if (!about) return;
+  const [box, panel] = [document.getElementById('checkUpdates'), document.getElementById('appPanel')];
+  document.getElementById('appVersion').textContent = `Version ${about.version}`;
+  box.checked = localStorage.getItem('orbit_updates') !== 'off';
+  box.onchange = () => { localStorage.setItem('orbit_updates', box.checked ? 'on' : 'off'); look(); };
+  panel.hidden = false;
+
+  async function look() {
+    const version = box.checked ? await newerVersion(about.version, {
+      load: () => JSON.parse(localStorage.getItem('orbit_last_check')),
+      save: (last) => localStorage.setItem('orbit_last_check', JSON.stringify(last)),
+    }) : null;
+    const show = box.checked && version && localStorage.getItem('orbit_hidden_update') !== version;
+    el.appHint.hidden = !show;
+    if (!show) return;
+    el.appHint.classList.add('news');
+    el.appHint.replaceChildren(
+      h('span', {}, h('strong', {}, `OrbitDesk ${version} is out. `), about.file.endsWith('.deb')
+        ? 'Install the downloaded file like any other package, then open OrbitDesk again.'
+        : about.file.endsWith('.AppImage')
+          ? 'Close OrbitDesk, then open the downloaded file in place of the old one.'
+          : 'Open the downloaded file to update. You stay signed in.'),
+      h('span', { class: 'app-hint-actions' },
+        h('a', { href: downloadLink(about.file), target: '_blank', rel: 'noopener' }, 'Download'),
+        h('a', { href: NEWEST, target: '_blank', rel: 'noopener' }, "What's new"),
+        h('button', { class: 'link', onclick: () => { localStorage.setItem('orbit_hidden_update', version); el.appHint.hidden = true; } }, 'Hide')));
+  }
+  await look();
+  setInterval(look, 3 * 3600e3); // apps stay open for days; GitHub is still asked once a day at most
+}
+lookForUpdate().catch((err) => console.warn('Looking for a newer version:', err.message));
 
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', init);
 else init();

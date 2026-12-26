@@ -4,6 +4,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Environment;
 import android.provider.MediaStore;
@@ -25,6 +26,16 @@ class Phone {
 
     Phone(MainActivity activity) {
         this.activity = activity;
+    }
+
+    /** The app's version, such as 1.3.0. */
+    @JavascriptInterface
+    public String version() {
+        try {
+            return activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) { // this app is always there
+            return "";
+        }
     }
 
     /** A remote screen or shell is open. */
