@@ -4,6 +4,7 @@ import {
 import { Terminal } from './vendor/xterm.mjs';
 import { FitAddon } from './vendor/addon-fit.mjs';
 import { createTouchInput, textEdits } from './remote-input.js';
+import { showPicture } from './remote-picture.js';
 
 const defaultServer = window.location.protocol.startsWith('http')
   ? window.location.origin
@@ -713,8 +714,8 @@ async function startDesktopSession(device) {
       };
     }
 
-    setupWebRtcViewer(mux);
-    setupCanvasViewer(mux);
+    const picture = showPicture({ mux, video: el.remoteVideo, canvas: el.remoteCanvas, channels: CH });
+    setupWebRtcViewer(mux, picture);
     setupInputHandlers(mux);
   } catch (err) {
     if (el.remoteDesktopView.classList.contains('active')) showToast(err.message, 'error');
@@ -722,7 +723,7 @@ async function startDesktopSession(device) {
   }
 }
 
-async function setupWebRtcViewer(mux) {
+async function setupWebRtcViewer(mux, picture) {
   try {
     const iceRes = await state.api.get('/api/ice').catch(() => ({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }));
     const pc = new RTCPeerConnection({ iceServers: iceRes.iceServers || [] });
@@ -736,20 +737,8 @@ async function setupWebRtcViewer(mux) {
       if (e.candidate && !mux.closed) mux.sendJson(CH.CTRL, { t: 'webrtc:candidate', candidate: e.candidate });
     };
 
-    // If the direct link dies, go back to the relay's frames instead of
-    // leaving the last video frame frozen on screen.
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState !== 'failed' || state.activeSession?.mux !== mux) return;
-      el.remoteVideo.srcObject = null;
-      el.remoteVideo.style.display = 'none';
-    };
-
-    pc.ontrack = (e) => {
-      el.remoteVideo.srcObject = e.streams[0];
-      el.remoteVideo.style.display = 'block';
-      el.remoteCanvas.style.display = 'none';
-      el.remoteVideo.play().catch(() => {});
-    };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') picture.videoLost(); };
+    pc.ontrack = (e) => picture.videoArrives(e.streams[0] || new MediaStream([e.track]));
 
     const early = []; // candidates that arrive before the answer
     const addCandidate = (c) => pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
@@ -770,28 +759,6 @@ async function setupWebRtcViewer(mux) {
   } catch (e) {
     console.warn('[webrtc viewer] fallback to relay:', e.message);
   }
-}
-
-function setupCanvasViewer(mux) {
-  const ctx = el.remoteCanvas.getContext('2d');
-  mux.on('bin:' + CH.SCREEN, (_frameId, data) => {
-    if (el.remoteVideo.style.display === 'block' && el.remoteVideo.videoWidth > 0) return;
-
-    el.remoteCanvas.style.display = 'block';
-    el.remoteVideo.style.display = 'none';
-
-    const blob = new Blob([data], { type: 'image/jpeg' });
-    const url = URL.createObjectURL(blob);
-    const img = new Image();
-    img.onload = () => {
-      el.remoteCanvas.width = img.width;
-      el.remoteCanvas.height = img.height;
-      ctx.drawImage(img, 0, 0);
-      URL.revokeObjectURL(url);
-    };
-    img.onerror = () => URL.revokeObjectURL(url);
-    img.src = url;
-  });
 }
 
 /** Opens the phone's keyboard and types what it produces on the remote PC. */
@@ -848,7 +815,7 @@ function setupInputHandlers(mux) {
   }
 
   function getCoords(clientX, clientY) {
-    const activeEl = el.remoteVideo.style.display === 'block' ? el.remoteVideo : el.remoteCanvas;
+    const activeEl = el.remoteVideo.classList.contains('waiting') ? el.remoteCanvas : el.remoteVideo;
     const r = activeEl.getBoundingClientRect();
     if (!r.width || !r.height) return { x: 0.5, y: 0.5 };
     const x = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
@@ -962,7 +929,7 @@ function setupInputHandlers(mux) {
 /** Forget the last picture so it can't show up in the next session. */
 function resetScreen() {
   el.remoteVideo.srcObject = null;
-  el.remoteVideo.style.display = 'none';
+  el.remoteVideo.classList.add('waiting');
   el.remoteCanvas.style.display = 'none';
   el.remoteCanvas.width = el.remoteCanvas.width; // clears it
 }

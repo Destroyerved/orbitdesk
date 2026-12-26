@@ -127,6 +127,8 @@ button.tape:not(:disabled):hover { text-decoration: underline; text-decoration-t
 
 .session-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; background: #000; touch-action: none; }
 #remoteVideo, #remoteCanvas { max-width: 100%; max-height: 100%; object-fit: contain; outline: none; }
+/* Playing, but behind the stills until its frames arrive. Phones don't play a video with display: none. */
+#remoteVideo.waiting { position: absolute; opacity: 0; pointer-events: none; }
 
 /* Invisible, but focusable: it only exists to bring up the phone's keyboard.
    16px keeps iOS from zooming in when it gets focus. */

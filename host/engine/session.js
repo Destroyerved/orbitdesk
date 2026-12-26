@@ -24,6 +24,8 @@ try {
 
 const TARGET_RE = /^([\w.-]+):(\d{1,5})$/;
 
+const sameBytes = (a, b) => !!b && a.length === b.length && a.every((x, i) => x === b[i]);
+
 export class HostSession {
   constructor(msg, ctx) {
     this.sid = msg.sid;
@@ -42,6 +44,8 @@ export class HostSession {
     this.activeSourceId = null;
     this.currentDisplayRect = null;
     this._capturePromise = null;
+    this.viewerHasVideo = false;
+    this._lastStill = null;
     this.terminals = new Map();       // sid -> ptyProcess / childProcess
     this.tunnels = new Map();         // sid -> net.Socket
     this.activeTransfers = new Map(); // sid -> readStream / { stream, error, close }
@@ -321,6 +325,13 @@ export class HostSession {
           if (this.pc?.remoteDescription) await this.pc.addIceCandidate(new RTCIceCandidate(req.candidate));
           else if (this._earlyCandidates.length < 100) this._earlyCandidates.push(req.candidate);
         } catch {}
+        return;
+      }
+
+      // Whether the viewer sees the video. Until it says so, it gets stills as well.
+      if (req.t === 'screen:video') {
+        this.viewerHasVideo = !!req.on;
+        this._lastStill = null; // it needs one now, even if nothing moves
         return;
       }
 
@@ -826,6 +837,7 @@ export class HostSession {
 
   _setupCanvasFrameFallback(stream) {
     if (this.frameInterval) clearInterval(this.frameInterval);
+    this._lastStill = null;
 
     const video = document.createElement('video');
     video.srcObject = stream;
@@ -839,21 +851,24 @@ export class HostSession {
     let encoding = false;
     this.frameInterval = setInterval(() => {
       if (this.closed || !this.ctx.config.permissions.view) return;
-      if (this.pc?.connectionState === 'connected' && this.mux?.useDc) return;
+      if (this.viewerHasVideo && this.pc?.connectionState === 'connected' && this.mux?.useDc) return;
       if (encoding || (this.mux && this.mux.bufferedAmount > 512 * 1024)) return;
       if (video.videoWidth === 0 || video.videoHeight === 0) return;
 
       encoding = true;
-      canvas.width = Math.min(video.videoWidth, 1920);
-      canvas.height = Math.min(video.videoHeight, 1080);
+      const fit = Math.min(1, 1920 / video.videoWidth, 1080 / video.videoHeight);
+      canvas.width = Math.round(video.videoWidth * fit);
+      canvas.height = Math.round(video.videoHeight * fit);
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
       canvas.toBlob(async (blob) => {
         try {
           if (!blob || this.closed || !this.mux) return;
-          const buffer = await blob.arrayBuffer();
+          const still = new Uint8Array(await blob.arrayBuffer());
+          if (sameBytes(still, this._lastStill)) return; // nothing moved: saves a phone's data
+          this._lastStill = still;
           frameCount++;
-          this.mux.sendBin(CH.SCREEN, frameCount, new Uint8Array(buffer));
+          this.mux.sendBin(CH.SCREEN, frameCount, still);
         } finally {
           encoding = false;
         }
