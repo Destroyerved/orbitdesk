@@ -334,6 +334,7 @@ async function init() {
     el.desktopTunnelsSection.hidden = false;
     window.desktop.onTunnelEvent?.((ev) => {
       if (ev?.type === 'log') showToast(ev.message, 'info');
+      if (ev?.type === 'waiting') showToast(`Waiting for someone at ${ev.deviceName} to allow this…`, 'info');
       renderDesktopTunnels();
     });
   }
@@ -1452,14 +1453,38 @@ el.btnStartDesktopTunnel?.addEventListener('click', async () => {
   if (!dev) return showToast('Pick a computer that is online.', 'error');
   const target = el.tunnelTargetInput.value.trim() || '127.0.0.1:22';
   const localPort = Number(el.tunnelLocalPortInput.value) || 0;
+  el.btnStartDesktopTunnel.disabled = true;
   try {
-    const res = await window.desktop.startTunnel({ deviceId, deviceName: dev.name, target, localPort });
+    const res = await startDesktopTunnel(dev, { deviceId, deviceName: dev.name, target, localPort });
+    if (!res) return;
     showToast(`Tunnel open on 127.0.0.1:${res.localPort}.`);
     renderDesktopTunnels();
   } catch (err) {
     showToast(err.message, 'error');
+  } finally {
+    el.btnStartDesktopTunnel.disabled = false;
   }
 });
+
+/** Asks for the access password, or about a changed key, and tries again. Null when the person gives up. */
+async function startDesktopTunnel(dev, opts) {
+  const askPin = pinAsker(dev);
+  for (;;) {
+    const res = await window.desktop.startTunnel(opts);
+    if (res.code === 'NEED_PIN') {
+      const pin = await askPin(opts.pin ? res.error : '');
+      if (pin === null) return null;
+      opts = { ...opts, pin };
+    } else if (res.code === 'HOST_KEY_CHANGED' && !opts.acceptNewKey) {
+      if (!await promptTrustNewKey(res.pinned, res.presented)) return null;
+      opts = { ...opts, acceptNewKey: true };
+    } else if (res.error) {
+      throw new Error(res.error);
+    } else {
+      return res;
+    }
+  }
+}
 
 // -------------------------------------------------------------
 // Adding, sharing, renaming and removing computers

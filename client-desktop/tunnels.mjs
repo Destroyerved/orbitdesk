@@ -1,4 +1,4 @@
-import { ControlSocket, connectToDevice, HostKeyChangedError, fingerprint } from '@orbitdesk/protocol';
+import { ControlSocket, connectToDevice } from '@orbitdesk/protocol';
 import { TunnelClient, fileKeyStore } from '@orbitdesk/protocol/node';
 
 export class TunnelManager {
@@ -55,29 +55,19 @@ export class TunnelManager {
     const id = Math.random().toString(36).slice(2, 10);
     const keyStore = this.knownHostsFile ? fileKeyStore(this.knownHostsFile) : null;
 
-    let mux;
-    try {
-      mux = await connectToDevice({
-        server: this.serverUrl,
-        control: this.control,
-        deviceId,
-        purpose: 'tunnel',
-        keyStore,
-        pin,
-        acceptNewKey,
-        WS: globalThis.WebSocket,
-        client: { name: 'OrbitDesk Desktop', platform: process.platform, kind: 'desktop' },
-      });
-    } catch (err) {
-      if (err instanceof HostKeyChangedError) {
-        const oldFp = await fingerprint(err.pinned);
-        const newFp = await fingerprint(err.presented);
-        const e = new Error(`Host identity key changed (${oldFp} -> ${newFp}).`);
-        e.code = 'HOST_KEY_CHANGED';
-        throw e;
-      }
-      throw err;
-    }
+    // Fails with the code NEED_PIN or HOST_KEY_CHANGED when the person has to answer something first.
+    const mux = await connectToDevice({
+      server: this.serverUrl,
+      control: this.control,
+      deviceId,
+      purpose: 'tunnel',
+      keyStore,
+      pin,
+      acceptNewKey,
+      WS: globalThis.WebSocket,
+      client: { name: 'OrbitDesk Desktop', platform: process.platform, kind: 'desktop' },
+      onState: (s) => { if (/Allow/.test(s)) this.onEvent?.({ type: 'waiting', id, deviceName }); },
+    });
 
     const tunnelClient = new TunnelClient(mux);
     let tcpServer;

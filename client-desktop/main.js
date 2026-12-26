@@ -92,7 +92,11 @@ ipcMain.handle('tunnel:configure', async (event, opts) => {
 ipcMain.handle('tunnel:start', async (event, opts) => {
   if (!fromMain(event)) throw new Error('denied');
   if (!tunnelManager) throw new Error('Tunnel system not initialized.');
-  return tunnelManager.start(opts);
+  try {
+    return await tunnelManager.start(opts);
+  } catch (err) { // thrown from here, it would reach the page without its code
+    return { error: err.message, code: err.code, pinned: err.pinned, presented: err.presented };
+  }
 });
 
 ipcMain.handle('tunnel:stop', async (event, id) => {

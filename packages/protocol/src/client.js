@@ -152,6 +152,7 @@ export class HostKeyChangedError extends Error {
   constructor(deviceId, pinned, presented) {
     super("This computer's identity key is different from last time. That's normal if OrbitDesk Host was reinstalled there. " +
       "If it wasn't, someone may be posing as it.");
+    this.code = 'HOST_KEY_CHANGED';
     this.deviceId = deviceId; this.pinned = pinned; this.presented = presented;
   }
 }
@@ -211,6 +212,7 @@ export async function connectToDevice(o) {
       continue;
     }
     mux.close('denied');
+    if (r.status === 'need-pin') throw Object.assign(new Error(r.reason || 'That computer asks for its access password.'), { code: 'NEED_PIN' });
     throw new Error(r.reason || 'The other computer refused the connection.');
   }
   mux.close('cancelled');

@@ -1,0 +1,40 @@
+// The desktop app's tunnels, against a real server and a real host session.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const net = require('node:net');
+const path = require('node:path');
+
+test('a tunnel to a computer with an access password asks for it, then works', async (t) => {
+  const { startRig, EMAIL, PASSWORD } = await import('../../cli/test/rig.js');
+  const { TunnelManager } = await import('../tunnels.mjs');
+  const rig = await startRig([{ name: 'Studio PC' }], 'open-sesame');
+  const events = [];
+  const knownHostsFile = path.join(rig.folder('desktop'), 'known-hosts.json');
+  const tunnels = new TunnelManager({ knownHostsFile, onEvent: (e) => events.push(e.type) });
+  t.after(async () => { tunnels.destroyAll(); await rig.stop(); });
+
+  const { token } = await rig.api.post('/api/auth/login', { email: EMAIL, password: PASSWORD });
+  tunnels.configure({ serverUrl: rig.base, token });
+  const { devices: [pc] } = await rig.api.get('/api/devices');
+  const wanted = { deviceId: pc.id, deviceName: pc.name, target: `127.0.0.1:${rig.echoPort}` };
+
+  await assert.rejects(tunnels.start(wanted), { code: 'NEED_PIN' });
+  await assert.rejects(tunnels.start({ ...wanted, pin: 'wrong' }), { code: 'NEED_PIN', message: 'That password is not right. Try again.' });
+  const open = await tunnels.start({ ...wanted, pin: 'open-sesame' });
+  assert.deepEqual(tunnels.list().map((x) => x.localPort), [open.localPort]);
+
+  const answer = await new Promise((resolve, reject) => {
+    const sock = net.connect(open.localPort, '127.0.0.1', () => sock.write('hello'));
+    sock.once('data', (d) => { resolve(String(d)); sock.destroy(); });
+    sock.once('error', reject);
+  });
+  assert.equal(answer, 'hello');
+
+  tunnels.stop(open.id);
+  assert.deepEqual([tunnels.list(), events.at(-1)], [[], 'stopped']);
+
+  fs.writeFileSync(knownHostsFile, JSON.stringify({ [pc.id]: 'another-key' }));
+  await assert.rejects(tunnels.start({ ...wanted, pin: 'open-sesame' }), { code: 'HOST_KEY_CHANGED', pinned: 'another-key' });
+  assert.ok((await tunnels.start({ ...wanted, pin: 'open-sesame', acceptNewKey: true })).localPort);
+});
