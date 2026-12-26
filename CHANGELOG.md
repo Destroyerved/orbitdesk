@@ -2,6 +2,13 @@
 
 What changed in each version, newest first. The files are on the [releases page](https://github.com/Destroyerved/orbitdesk/releases).
 
+## 1.3.2, 26 December 2026
+
+- **Fixed:** `orbit` on the PC itself couldn't sign in when you entered `https://127.0.0.1:7443` instead of `http://127.0.0.1:7443`. Both work now.
+- **Changed:** `orbit` checks the server's address before it asks for your password. If nothing answers, it says what to check.
+
+Only the terminal command changed. If you don't use it, you can stay on the version you have, from 1.3.0 on.
+
 ## 1.3.1, 26 December 2026
 
 - **Fixed:** in the `orbit` command, Ctrl+] didn't leave a shell on a Windows PC when you had a newer version of Node.js. The arrow keys could also stop working afterwards.
