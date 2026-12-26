@@ -22,6 +22,7 @@
     "build:demo": "npm run sync && node scripts/build-demo.mjs",
     "build:host": "npm run sync && npm run dist -w host",
     "build:client": "npm run sync && npm run dist -w client-desktop",
+    "build:cli": "node scripts/pack-cli.mjs",
     "build:all": "npm run build:host && npm run build:client && node scripts/publish-downloads.mjs"
   },
   "devDependencies": {
