@@ -31,7 +31,7 @@ The demo needs no account and no install. Its computers are simulated inside you
 | **Mac** | not yet | any browser |
 | **Terminal** | | `npm install -g https://github.com/Destroyerved/orbitdesk/releases/latest/download/orbitdesk-cli.tgz` |
 
-Windows may say it "protected your PC", because the setup files aren't signed with a paid certificate. Choose **More info**, then **Run anyway**. Every release lists a checksum for each file.
+Windows may say it "protected your PC", because the setup files aren't signed with a paid certificate. Choose **More info**, then **Run anyway**. Every release lists a checksum for each file, and [the changelog](CHANGELOG.md) says what is new.
 
 ## Set up a PC
 
@@ -55,8 +55,8 @@ On Windows, the second way installs Tailscale and the SSH server for you. On Lin
 
 ## On your phone
 
-<img src="docs/images/phone-shell.webp" width="225" align="right" alt="A shell in the Android app, with a row of extra keys above the phone's keyboard">
-<img src="website/assets/phone.webp" width="225" align="right" alt="The list of computers in the Android app">
+<img src="docs/images/phone-shell.webp" width="225" align="right" hspace="8" alt="A shell in the Android app, with a row of extra keys above the phone's keyboard">
+<img src="website/assets/phone.webp" width="225" align="right" hspace="8" alt="The list of computers in the Android app">
 
 The Android app and the page in a phone's browser work the same way:
 
