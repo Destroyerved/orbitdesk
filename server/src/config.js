@@ -13,7 +13,7 @@ const firstExisting = (...dirs) => {
 };
 
 export const config = {
-  version: '1.2.0',
+  version: '1.2.1',
   port: Number(env.ORBIT_PORT || 7443),
   host: env.ORBIT_HOST || '127.0.0.1',
   publicUrl: (env.ORBIT_PUBLIC_URL || '').replace(/\/$/, ''),

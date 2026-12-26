@@ -1,7 +1,7 @@
 {
   "name": "@orbitdesk/host",
   "productName": "OrbitDesk Host",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "OrbitDesk host agent — makes this PC remotely accessible (screen, input, terminal, files, tunnels) and can run the OrbitDesk server itself.",
   "author": "OrbitDesk",
