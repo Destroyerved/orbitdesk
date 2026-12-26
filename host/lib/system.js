@@ -82,10 +82,20 @@ function disks() {
   return out;
 }
 
+/** "Windows 11 Pro", "Ubuntu 24.04.1 LTS". Linux's own answer is only when its kernel was built. */
+const system = (() => {
+  if (process.platform !== 'linux') return os.version();
+  try {
+    return /^PRETTY_NAME="?([^"\n]+)/m.exec(fs.readFileSync('/etc/os-release', 'utf8'))[1];
+  } catch {
+    return 'Linux';
+  }
+})();
+
 function summary() {
   return {
     hostname: os.hostname(),
-    os: `${os.version()} (${os.release()})`,
+    os: `${system} (${os.release()})`,
     arch: os.arch(),
     cpu: cpuPercent(),
     cpuModel: os.cpus()[0]?.model?.trim(),
