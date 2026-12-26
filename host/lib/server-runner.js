@@ -1,17 +1,10 @@
 // Runs the OrbitDesk server inside the host app, using Electron's bundled Node.
-// lib/anywhere.js gives it a public address; a temporary Cloudflare one is made here.
+// lib/anywhere.js and lib/quick-tunnel.js give it a public address.
 const { app } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-
-function findExe(name, candidates) {
-  for (const c of candidates) if (fs.existsSync(c)) return c;
-  return name; // rely on PATH
-}
-
-const CLOUDFLARED = findExe('cloudflared', ['C:\\Program Files (x86)\\cloudflared\\cloudflared.exe', 'C:\\Program Files\\cloudflared\\cloudflared.exe']);
 
 class EmbeddedServer extends EventEmitter {
   constructor() {
@@ -19,8 +12,6 @@ class EmbeddedServer extends EventEmitter {
     this.proc = null;
     this.port = null;
     this.log = [];
-    this.cf = null;
-    this.cfUrl = null;
   }
 
   entry() {
@@ -80,28 +71,6 @@ class EmbeddedServer extends EventEmitter {
 
   /** The running server shows this address to people who add a computer. */
   setPublicUrl(url) { try { this.proc?.send({ t: 'public-url', url }); } catch { /* it reads it at the next start */ } }
-
-  /** Temporary public URL through Cloudflare (changes on every restart). */
-  startCloudflare(port) {
-    if (this.cf) return Promise.resolve(this.cfUrl);
-    return new Promise((resolve, reject) => {
-      const cf = spawn(CLOUDFLARED, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { windowsHide: true });
-      this.cf = cf;
-      const timer = setTimeout(() => reject(new Error('cloudflared did not report a URL in 30 s.')), 30000);
-      const onData = (d) => {
-        const s = String(d);
-        this._log('[cloudflared] ' + s.trim().split(/\r?\n/).pop());
-        const m = s.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
-        if (m && !this.cfUrl) { this.cfUrl = m[0]; clearTimeout(timer); resolve(this.cfUrl); }
-      };
-      cf.stdout.on('data', onData);
-      cf.stderr.on('data', onData);
-      cf.on('error', () => { clearTimeout(timer); this.cf = null; reject(new Error('cloudflared is not installed. Get it from developers.cloudflare.com.')); });
-      cf.on('exit', () => { this.cf = null; this.cfUrl = null; });
-    });
-  }
-
-  stopCloudflare() { try { this.cf?.kill(); } catch {} this.cf = null; this.cfUrl = null; }
 }
 
 module.exports = { EmbeddedServer };

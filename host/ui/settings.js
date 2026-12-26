@@ -84,19 +84,21 @@ const PURPOSE = { desktop: 'Screen', shell: 'Shell', files: 'Files', tunnel: 'Tu
 
 /** The built-in server is on, so a web address for it makes sense. Otherwise only SSH does. */
 const hasWeb = () => !!config.embeddedServer?.enabled;
-const isPublic = () => /^(funnel|cloudflare|custom)$/.test(config.embeddedServer?.exposure || '') && !!server.publicUrl;
+const exposure = () => config.embeddedServer?.exposure || 'none';
+const isPublic = () => exposure() !== 'none' && !!server.publicUrl;
 
 async function renderReach() {
   const web = hasWeb() && isPublic();
-  const on = web || !!config.sshCommand;
+  const quick = hasWeb() && exposure() === 'cloudflare';
+  const on = web || quick || !!config.sshCommand;
   $('reachProgress').hidden = !busy;
   $('reachOn').hidden = busy ? !web : !on; // the web address is usable while SSH is still on its way
   $('reachOffered').hidden = busy || on;
 
   $('reachPitch').textContent = hasWeb()
-    ? 'Gives this PC a web address that works from any browser, wherever you are. It uses Tailscale, which is free and needs no changes to your router. If Tailscale isn’t on this PC yet, it gets installed and your browser opens so you can sign in.'
+    ? 'Gives this PC a web address that opens in any browser, wherever you are. It is free either way, and nothing changes on your router.'
     : `The server at ${config.serverUrl} already makes this PC's screen, shell and files reachable in a browser. This adds plain SSH from outside, over Tailscale.`;
-  $('reachSshOption').hidden = !hasWeb();
+  $('reachWays').hidden = !hasWeb();
 
   $('reachWeb').hidden = !web;
   if (web) {
@@ -108,18 +110,20 @@ async function renderReach() {
   if (busy) return;
   $('reachSsh').hidden = !config.sshCommand;
   $('sshText').textContent = config.sshCommand || '';
-  $('btnAddSsh').hidden = !!config.sshCommand;
+  $('btnAddSsh').hidden = !!config.sshCommand || quick;
+  $('reachQuick').hidden = $('btnStay').hidden = !quick;
 
-  const funnel = config.embeddedServer?.exposure === 'funnel';
+  const funnel = exposure() === 'funnel';
   const usesTailscale = funnel || !!config.sshCommand;
-  const problem = !reach || !usesTailscale ? ''
+  const problem = quick && !server.publicUrl ? 'Getting a new address from Cloudflare. This needs an internet connection.'
+    : !reach || !usesTailscale ? ''
     : !reach.installed ? 'Tailscale was removed from this PC, so these addresses no longer work.'
       : !reach.running ? 'Tailscale is not connected, so these addresses don’t work right now.'
         : funnel && !reach.web ? 'The web address was turned off in Tailscale.'
           : config.sshCommand && !reach.ssh ? 'SSH isn’t answering.' : '';
   showError('reachWarning', problem);
-  $('btnRepair').hidden = !problem;
-  $('btnReachOff').hidden = !usesTailscale;
+  $('btnRepair').hidden = !problem || quick;
+  $('btnReachOff').hidden = !usesTailscale && !quick;
   $('reachExpiry').hidden = !!problem || !reach?.keyExpiry || !usesTailscale;
   if (reach?.keyExpiry) $('reachExpiry').querySelector('span').textContent = `Tailscale will want you to sign in again at this PC by ${new Date(reach.keyExpiry).toLocaleDateString([], { dateStyle: 'long' })}. To stop that, choose “Disable key expiry” for ${config.deviceName}.`;
 }
@@ -131,7 +135,7 @@ async function refreshReach() {
   renderReach();
 }
 
-const STEPS = { install: 'Install Tailscale', signin: 'Sign in to Tailscale', web: 'Get a web address', ssh: 'Turn on SSH' };
+const STEPS = { program: 'Get the tunnel program', install: 'Install Tailscale', signin: 'Sign in to Tailscale', web: 'Get a web address', ssh: 'Turn on SSH' };
 function step({ step: name, status, text }) {
   const li = $('reachSteps').querySelector(`[data-step=${name}]`);
   if (!li) return;
@@ -146,14 +150,15 @@ function showStep(li) {
 }
 setInterval(() => { if (busy) document.querySelectorAll('#reachSteps li[data-status]').forEach(showStep); }, 5000);
 
-async function setUpReach(ssh) {
+/** @param {'quick'|'tailscale'} way */
+async function setUpReach(way, ssh = false) {
   busy = true;
   showError('reachError', '');
-  const names = Object.keys(STEPS).filter((s) => (s !== 'web' || hasWeb()) && (s !== 'ssh' || ssh));
+  const names = way === 'quick' ? ['program', 'web'] : ['install', 'signin', hasWeb() && 'web', ssh && 'ssh'].filter(Boolean);
   $('reachSteps').replaceChildren(...names.map((s) => h('li', { 'data-step': s }, h('span', {}, STEPS[s]), h('small', {}))));
   renderReach();
   try {
-    const r = await host.anywhere('setup', { ssh });
+    const r = await (way === 'quick' ? host.anywhere('quick') : host.anywhere('setup', { ssh }));
     server = r.server;
     applyConfig(r.config);
     if (r.url && !r.ready) toast('The address is new, so it can take up to ten minutes before it opens everywhere.');
@@ -166,12 +171,19 @@ async function setUpReach(ssh) {
 }
 
 host.on('anywhere', step);
-$('btnReach').addEventListener('click', () => setUpReach(!hasWeb() || $('reachWithSsh').checked));
-$('btnRepair').addEventListener('click', () => setUpReach(!!config.sshCommand));
-$('btnAddSsh').addEventListener('click', () => setUpReach(true));
+const chosen = (name) => document.querySelector(`[name=${name}]:checked`).value;
+$('btnReach').addEventListener('click', () => (hasWeb() ? setUpReach(chosen('reachWay'), $('reachWithSsh').checked) : setUpReach('tailscale', true)));
+$('btnRepair').addEventListener('click', () => setUpReach('tailscale', !!config.sshCommand));
+$('btnAddSsh').addEventListener('click', () => setUpReach('tailscale', true));
+$('btnStay').addEventListener('click', () => setUpReach('tailscale', false));
+for (const [name, option] of [['way', 'aioSshOption'], ['reachWay', 'reachSshOption']]) {
+  const show = () => { $(option).hidden = chosen(name) !== 'tailscale'; };
+  document.querySelectorAll(`[name=${name}]`).forEach((r) => r.addEventListener('change', show));
+  show();
+}
 $('btnReachCancel').addEventListener('click', () => host.anywhere('cancel'));
 $('btnReachOff').addEventListener('click', attempt(async () => {
-  if (!await ask({ title: 'Turn off access from outside?', text: 'The web address and SSH stop working until you set them up again. Tailscale stays installed.', ok: 'Turn off' })) return;
+  if (!await ask({ title: 'Turn off access from outside?', text: exposure() === 'cloudflare' ? 'The web address stops working. You can get a new one here at any time.' : 'The web address and SSH stop working until you set them up again. Tailscale stays installed.', ok: 'Turn off' })) return;
   const r = await host.anywhere('off');
   server = r.server;
   applyConfig(r.config);
@@ -226,17 +238,9 @@ function renderServer() {
   $('serverState').textContent = server.running ? 'This PC runs its own server' : 'No server runs on this PC';
   $('btnToggleServer').textContent = server.running ? 'Stop' : 'Start';
   $('inputServerPort').disabled = !!server.running;
-  const exposure = config.embeddedServer?.exposure || 'none';
-  const radio = document.querySelector(`[name=exposure][value=${exposure}]`);
-  document.querySelectorAll('[name=exposure]').forEach((r) => { r.checked = r === radio; });
-  $('customUrlGroup').hidden = exposure !== 'custom';
-  $('exposeNote').textContent = exposure === 'funnel'
-    ? 'Tailscale gives it its web address now. Choosing one of these replaces that address.'
-    : 'Tailscale, on the This PC page, is the simplest. These are for when you don’t want it.';
-  $('exposeResult').hidden = !server.running || !/^(cloudflare|custom)$/.test(exposure) || !server.publicUrl;
-  $('exposeResult').textContent = server.publicUrl ? `${server.publicUrl}/app` : '';
+  $('exposeNote').textContent = `If you have a domain and a reverse proxy that passes it on to port ${config.embeddedServer?.port || 7443}, enter its address so OrbitDesk shows the right links.${/^(funnel|cloudflare)$/.test(exposure()) ? ' It replaces the address on the This PC page.' : ''}`;
+  $('btnCustomOff').hidden = exposure() !== 'custom';
 }
-document.querySelectorAll('[name=exposure]').forEach((r) => r.addEventListener('change', () => { $('customUrlGroup').hidden = r.value !== 'custom'; }));
 $('btnToggleServer').addEventListener('click', attempt(async () => {
   if (server.running && !await ask({ title: 'Stop the server?', text: 'This PC and any other computers that use it go offline.', ok: 'Stop' })) return;
   const r = await host.server(server.running ? 'stop' : 'start', { port: Number($('inputServerPort').value) || 7443 });
@@ -245,12 +249,16 @@ $('btnToggleServer').addEventListener('click', attempt(async () => {
 }));
 $('exposeForm').addEventListener('submit', attempt(async (e) => {
   e.preventDefault();
-  const method = document.querySelector('[name=exposure]:checked')?.value;
-  if (!method) return;
-  const r = await host.server('expose', { method, url: $('inputCustomUrl').value });
+  const r = await host.server('expose', { method: 'custom', url: $('inputCustomUrl').value });
   server = r.server;
   applyConfig(r.config);
   toast('Saved.');
+}));
+$('btnCustomOff').addEventListener('click', attempt(async () => {
+  const r = await host.server('expose', { method: 'none' });
+  server = r.server;
+  $('inputCustomUrl').value = '';
+  applyConfig(r.config);
 }));
 $('btnSshOnly').addEventListener('click', attempt(async (e) => {
   e.target.disabled = true;
@@ -281,7 +289,6 @@ function showLinkForm(on) {
 }
 $('btnShowLink').addEventListener('click', () => showLinkForm(true));
 $('btnShowSetup').addEventListener('click', () => showLinkForm(false));
-$('aioAnywhere').addEventListener('change', (e) => { $('aioSsh').disabled = !e.target.checked; });
 
 $('setupForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -293,10 +300,10 @@ $('setupForm').addEventListener('submit', async (e) => {
       name: email.split('@')[0], email, password: $('aioPassword').value,
       deviceName: $('aioDevice').value.trim(), accessPassword: $('aioPin').value,
     });
-    if (r.needTotp) throw new Error('This server already has an account with two-step sign-in. Choose “Use an existing server” and sign in there.');
-    const anywhere = $('aioAnywhere').checked;
+    if (r.needTotp) throw new Error('This server already has an account with two-step sign-in. Choose “I already have an OrbitDesk server” and sign in there.');
+    const way = chosen('way');
     await load();
-    if (anywhere) setUpReach($('aioSsh').checked);
+    if (way !== 'none') setUpReach(way, $('aioSsh').checked);
     for (const id of ['aioPassword', 'aioPin']) $(id).value = '';
   } catch (err) {
     showError('setupError', plain(err));

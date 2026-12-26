@@ -23,12 +23,17 @@
         <div class="field"><label for="aioDevice">Name for this PC</label><input type="text" id="aioDevice" maxlength="60" required></div>
         <div class="field"><label for="aioPin">Access password for this PC</label><input type="password" id="aioPin" minlength="8" autocomplete="new-password"><small>Asked when you connect. Leave it empty and someone here has to press Allow each time.</small></div>
       </div>
-      <label class="check"><input type="checkbox" id="aioAnywhere" checked><span>Make it reachable from anywhere<small>Installs Tailscale, a free service that gives this PC an address on the internet, and opens your browser so you can sign in to it. Without this, only this PC can open OrbitDesk.</small></span></label>
-      <label class="check"><input type="checkbox" id="aioSsh" checked><span>Turn on SSH too<small>Only your own Tailscale devices will be able to connect to it.</small></span></label>
+      <fieldset class="ways">
+        <legend>How do you want to reach it?</legend>
+        <label class="check"><input type="radio" name="way" value="quick" checked><span>Just try it<small>Gives this PC a web address in under a minute, through Cloudflare. No account needed. The address changes every time OrbitDesk starts.</small></span></label>
+        <label class="check"><input type="radio" name="way" value="tailscale"><span>Set it up to stay<small>Gives this PC an address that never changes, through Tailscale. You need a free Tailscale account, and Windows asks for permission once.</small></span></label>
+        <label class="check sub" id="aioSshOption" hidden><input type="checkbox" id="aioSsh" checked><span>Turn on SSH too<small>Only devices signed in to your Tailscale account can use it.</small></span></label>
+        <label class="check"><input type="radio" name="way" value="none"><span>Only on this PC<small>Nothing is reachable from outside. You can change this later.</small></span></label>
+      </fieldset>
       <p id="setupError" class="bad" role="alert" hidden></p>
       <div class="setup-actions">
         <button class="btn btn-primary" id="btnSetup">Set up this PC</button>
-        <button type="button" class="link" id="btnShowLink">Use an existing server</button>
+        <button type="button" class="link" id="btnShowLink">I already have an OrbitDesk server</button>
       </div>
     </form>
 
@@ -99,14 +104,19 @@
                 <p class="hint">Works from devices that have Tailscale and are signed in to the same Tailscale account. The password is your Windows account's password; a PIN doesn't work.</p>
               </div>
             </div>
+            <p id="reachQuick" class="hint" hidden>This address lasts until OrbitDesk or this PC restarts. Then you get a new one, shown here.</p>
             <p id="reachWarning" class="bad" hidden></p>
             <p id="reachExpiry" class="hint" hidden><span></span> <button class="link" id="btnMachines">Open Tailscale's machine list</button></p>
-            <div class="reach-foot"><button class="btn" id="btnRepair" hidden>Fix it</button><button class="btn" id="btnAddSsh" hidden>Turn on SSH</button><button class="link" id="btnReachOff">Turn off</button></div>
+            <div class="reach-foot"><button class="btn" id="btnRepair" hidden>Fix it</button><button class="btn" id="btnStay" hidden>Get an address that stays</button><button class="btn" id="btnAddSsh" hidden>Turn on SSH</button><button class="link" id="btnReachOff">Turn off</button></div>
           </div>
           <!-- not set up -->
           <div id="reachOffered">
             <p id="reachPitch"></p>
-            <label class="check" id="reachSshOption"><input type="checkbox" id="reachWithSsh" checked><span>Turn on SSH too<small>Only your own Tailscale devices will be able to connect to it.</small></span></label>
+            <div class="ways" id="reachWays">
+              <label class="check"><input type="radio" name="reachWay" value="quick"><span>Just try it<small>A web address through Cloudflare. No account needed. It changes every time OrbitDesk starts.</small></span></label>
+              <label class="check"><input type="radio" name="reachWay" value="tailscale" checked><span>Set it up to stay<small>An address that never changes, through a free Tailscale account.</small></span></label>
+              <label class="check sub" id="reachSshOption"><input type="checkbox" id="reachWithSsh" checked><span>Turn on SSH too<small>Only devices signed in to your Tailscale account can use it.</small></span></label>
+            </div>
             <button class="btn btn-primary" id="btnReach">Set it up</button>
           </div>
           <!-- working -->
@@ -173,14 +183,13 @@
           <div class="field narrow"><label for="inputServerPort">Port on this PC</label><input type="number" id="inputServerPort" min="1024" max="65535"></div>
         </div>
         <form class="panel" id="exposeForm">
-          <h2>Other ways to reach it</h2>
+          <h2>Your own web address</h2>
           <p class="quiet" id="exposeNote"></p>
-          <label class="check"><input type="radio" name="exposure" value="none"><span>Only this PC</span></label>
-          <label class="check"><input type="radio" name="exposure" value="cloudflare"><span>Cloudflare quick tunnel<small>Needs <code>cloudflared</code> installed. The address changes every time the server starts.</small></span></label>
-          <label class="check"><input type="radio" name="exposure" value="custom"><span>My own address<small>For a reverse proxy you run yourself.</small></span></label>
-          <div class="field" id="customUrlGroup" hidden><input type="text" id="inputCustomUrl" class="mono" aria-label="Your address" placeholder="https://remote.example.com"></div>
-          <p id="exposeResult" class="mono" hidden></p>
-          <button class="btn">Apply</button>
+          <div class="inline-form">
+            <div class="field"><label for="inputCustomUrl">Address</label><input type="text" id="inputCustomUrl" class="mono" spellcheck="false" placeholder="https://remote.example.com"></div>
+            <button class="btn">Use it</button>
+            <button type="button" class="btn" id="btnCustomOff" hidden>Stop using it</button>
+          </div>
         </form>
         <div class="panel" id="sshOnlyPanel">
           <h2>SSH without Tailscale</h2>

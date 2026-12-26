@@ -14,6 +14,7 @@ const { Config } = require('./lib/config');
 const { InputInjector } = require('./lib/input');
 const { EmbeddedServer } = require('./lib/server-runner');
 const { Anywhere } = require('./lib/anywhere');
+const { QuickTunnel } = require('./lib/quick-tunnel');
 const system = require('./lib/system');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
@@ -23,6 +24,7 @@ let cfg, tray, engineWin, settingsWin, indicatorWin;
 const input = new InputInjector();
 const server = new EmbeddedServer();
 const anywhere = new Anywhere({ openUrl: (url) => safeOpen(url) });
+const tunnel = new QuickTunnel({ dir: path.join(app.getPath('userData'), 'cloudflared') });
 const state = { control: 'offline', controlError: null, sessions: [], owner: null };
 const pendingApprovals = new Map();
 const ICON = path.join(__dirname, 'assets', 'icon.png');
@@ -262,7 +264,7 @@ const serverView = () => ({
   running: server.running,
   port: server.port,
   localUrl: server.running ? server.localUrl : null,
-  publicUrl: cfg.get('embeddedServer').publicUrl || server.cfUrl || '',
+  publicUrl: cfg.get('embeddedServer').exposure === 'cloudflare' ? tunnel.url : cfg.get('embeddedServer').publicUrl || '',
 });
 
 uiHandle('ui:get', async () => ({
@@ -347,6 +349,7 @@ uiHandle('ui:open', (url) => safeOpen(url));
 
 // ------------------------------------------------------------------ reach this PC from anywhere
 let settingUp = null;
+let startingTunnel = false;
 const publicPort = () => (cfg.get('embeddedServer').exposure === 'funnel' ? cfg.get('embeddedServer').publicPort || 8443 : null);
 
 /** @param {{ ssh:boolean }} o  Steps are reported to the window as 'anywhere' events. */
@@ -357,7 +360,7 @@ async function reachFromAnywhere({ ssh }) {
       webPort: server.running ? server.port : null, ssh: !!ssh,
       onStep: (step, status, text) => toUi('anywhere', { step, status, text }),
       onWeb: ({ url, webPort }) => { // kept even if SSH fails afterwards
-        server.stopCloudflare();
+        tunnel.stop();
         cfg.set({ embeddedServer: { ...cfg.get('embeddedServer'), exposure: 'funnel', publicUrl: url, publicPort: webPort } });
         server.setPublicUrl(url);
         toUi('server', serverView());
@@ -370,15 +373,44 @@ async function reachFromAnywhere({ ssh }) {
   return settingUp;
 }
 
+/** A web address without an account. It lasts until OrbitDesk or the PC restarts. */
+async function quickAddress() {
+  if (settingUp) return settingUp;
+  if (!server.running) throw new Error('Start the server first.');
+  startingTunnel = true;
+  settingUp = (async () => {
+    const { url, ready } = await tunnel.start(server.port, (step, status, text) => toUi('anywhere', { step, status, text }));
+    const es = cfg.get('embeddedServer');
+    if (es.exposure === 'funnel') await anywhere.turnOff({ webPort: publicPort(), ssh: false });
+    cfg.set({ embeddedServer: { ...es, exposure: 'cloudflare', publicUrl: '' } });
+    server.setPublicUrl(url);
+    return { url, ready, config: cfg.publicView(), server: serverView() };
+  })().finally(() => { settingUp = null; startingTunnel = false; });
+  return settingUp;
+}
+
+/** The tunnel got another address by itself: after a start of the PC, or after losing its connection. */
+tunnel.on('address', (url) => {
+  if (startingTunnel || cfg.get('embeddedServer').exposure !== 'cloudflare') return;
+  server.setPublicUrl(url);
+  toUi('server', serverView());
+  if (!url) return;
+  const note = new Notification({ title: 'OrbitDesk has a new web address', body: `${url}/app`, icon: ICON });
+  note.on('click', () => openSettings('pc'));
+  note.show();
+});
+
 uiHandle('ui:anywhere', async (action, opts = {}) => {
   if (action === 'overview') return anywhere.overview(publicPort());
   if (action === 'setup') return reachFromAnywhere(opts);
-  if (action === 'cancel') return anywhere.cancel();
+  if (action === 'quick') return quickAddress();
+  if (action === 'cancel') return startingTunnel ? tunnel.stop() : anywhere.cancel();
   if (action === 'ssh-only') return anywhere.enableSshOnly();
   if (action === 'off') {
     await anywhere.turnOff({ webPort: publicPort() });
     const es = cfg.get('embeddedServer');
-    if (es.exposure === 'funnel') { cfg.set({ embeddedServer: { ...es, exposure: 'none', publicUrl: '' } }); server.setPublicUrl(''); }
+    if (es.exposure === 'cloudflare') tunnel.stop();
+    if (es.exposure !== 'custom') { cfg.set({ embeddedServer: { ...es, exposure: 'none', publicUrl: '' } }); server.setPublicUrl(''); }
     cfg.set({ sshCommand: '' });
     return { config: cfg.publicView(), server: serverView() };
   }
@@ -393,20 +425,21 @@ uiHandle('ui:server', async (action, opts = {}) => {
     es.port = Number(opts.port || es.port || 7443);
     cfg.set({ embeddedServer: es });
     await server.start({ port: es.port, publicUrl: es.publicUrl });
+    if (es.exposure === 'cloudflare') tunnel.keep(es.port);
   } else if (action === 'stop') {
     if (es.exposure === 'funnel') { await anywhere.turnOff({ webPort: publicPort(), ssh: false }); es.exposure = 'none'; es.publicUrl = ''; }
     es.enabled = false;
     cfg.set({ embeddedServer: es });
-    server.stopCloudflare();
+    tunnel.stop();
     await server.stop();
   } else if (action === 'expose') {
     if (!server.running) throw new Error('Start the server first.');
+    const url = opts.method === 'custom' ? String(opts.url || '').trim().replace(/\/$/, '') : '';
+    if (opts.method === 'custom' && !/^https?:\/\/[^\s/]+/.test(url)) throw new Error('Enter the whole address, starting with https://');
     if (es.exposure === 'funnel') await anywhere.turnOff({ webPort: publicPort(), ssh: false });
-    if (opts.method !== 'cloudflare') server.stopCloudflare();
-    if (opts.method === 'cloudflare') es.publicUrl = await server.startCloudflare(server.port);
-    else if (opts.method === 'custom') es.publicUrl = String(opts.url || '').trim().replace(/\/$/, '');
-    else es.publicUrl = '';
-    es.exposure = opts.method;
+    tunnel.stop();
+    es.exposure = opts.method === 'custom' ? 'custom' : 'none';
+    es.publicUrl = url;
     cfg.set({ embeddedServer: es });
     server.setPublicUrl(es.publicUrl);
   }
@@ -448,7 +481,7 @@ function applyAutoStart() {
 // ------------------------------------------------------------------ lifecycle
 app.on('second-instance', () => openSettings());
 app.on('window-all-closed', (e) => e.preventDefault?.()); // stay in the tray
-app.on('before-quit', () => { app.isQuitting = true; anywhere.cancel(); input.stop(); server.stopCloudflare(); server.stop(); });
+app.on('before-quit', () => { app.isQuitting = true; anywhere.cancel(); tunnel.stop(); input.stop(); server.stop(); });
 
 app.whenReady().then(async () => {
   cfg = new Config();
@@ -465,10 +498,7 @@ app.whenReady().then(async () => {
   if (es.enabled) {
     try {
       await server.start({ port: es.port, publicUrl: es.publicUrl });
-      if (es.exposure === 'cloudflare') {
-        es.publicUrl = await server.startCloudflare(es.port);
-        cfg.set({ embeddedServer: es });
-      }
+      if (es.exposure === 'cloudflare') tunnel.keep(es.port); // in its own time: the PC may not be online yet
     } catch (e) { console.error('[server]', e.message); }
   }
 

@@ -8,6 +8,10 @@ code, input, .events, .log, dd { user-select: text; }
 .setup { width: min(640px, 100% - 48px); margin: 0 auto; padding: 36px 0 48px; }
 .setup h1 { margin: 16px 0 6px; font-size: 32px; }
 .setup form > .quiet { margin-bottom: 20px; }
+/* The ways to reach a PC */
+.ways { margin: 6px 0 0; padding: 0; border: 0; }
+.ways legend { margin-bottom: 4px; padding: 0; font-weight: 650; }
+.ways .sub { margin-left: 26px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 0 20px; }
 .setup details { margin: 4px 0 14px; }
 .setup summary, details.panel > summary { cursor: pointer; }
@@ -66,9 +70,6 @@ section > h1 { margin-bottom: 4px; }
 #tunnelForm { align-items: center; }
 #tunnelForm .btn { margin-top: 2px; }
 .narrow { max-width: 200px; margin: 10px 0 0; }
-#customUrlGroup { margin: 6px 0 10px 26px; }
-#exposeForm .btn { margin-top: 10px; }
-#exposeResult { margin: 8px 0; user-select: text; }
 
 dialog { width: min(420px, 100% - 40px); margin: auto; padding: 24px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); }
 dialog::backdrop { background: rgb(12 14 15 / 0.55); }
