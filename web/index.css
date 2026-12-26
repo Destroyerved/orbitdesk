@@ -159,6 +159,7 @@ button.tape:not(:disabled):hover { text-decoration: underline; text-decoration-t
 
 .terminal-container { flex: 1; min-height: 0; overflow: hidden; background: var(--ground); }
 .terminal-container > * { padding: 10px 12px; } /* not on the container: the terminal counts its rows from the container's full height */
+.terminal-container .xterm .xterm-viewport { background-color: transparent; }
 
 .file-toolbar { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; border-top: 1px solid var(--line); background: var(--surface); }
 .file-toolbar input[type=text] { flex: 1; min-width: 200px; width: auto; font-size: 14px; }
