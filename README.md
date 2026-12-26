@@ -6,7 +6,7 @@ Open your own computers from anywhere: their screen, a shell, their files. In a 
 
 **[Try the demo](https://destroyerved.github.io/orbitdesk/app/)** · **[Download](https://github.com/Destroyerved/orbitdesk/releases/latest)** · [Website](https://destroyerved.github.io/orbitdesk/)
 
-![A PC's desktop open in a browser tab, with buttons for the clipboard, power and full screen above it](website/assets/screen.webp)
+[![A PC's screen opens in a browser tab. A line is added to a to-do list there, and a shell on the same PC then shows that line in the file.](docs/images/demo.webp)](https://destroyerved.github.io/orbitdesk/app/)
 
 The demo needs no account and no install. Its computers are simulated inside your browser tab, but the app, the protocol and the encryption are the real ones.
 
