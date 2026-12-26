@@ -1,30 +1,17 @@
 #!/usr/bin/env node
-import fs from 'node:fs';
+// The `orbit` command. On its own it opens the full-screen app (src/app.js); with a
+// command it does one thing and ends, for scripts and for ~/.ssh/config.
 import path from 'node:path';
-import os from 'node:os';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
+import { OrbitApi, CH } from '@orbitdesk/protocol';
+import { TunnelClient } from '@orbitdesk/protocol/node';
 import {
-  OrbitApi, ControlSocket, connectToDevice, HostKeyChangedError, fingerprint, CH, CHUNK_SIZE,
-} from '@orbitdesk/protocol';
-import { TunnelClient, fileKeyStore } from '@orbitdesk/protocol/node';
+  clean, connect, DEFAULT_SERVER, download, findDevice, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, sshArguments, upload, VERSION,
+} from '../src/session.js';
+import { pad, styles, width } from '../src/terminal.js';
 
-const CONFIG_DIR = path.join(os.homedir(), '.orbitdesk');
-const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
-const KNOWN_HOSTS_FILE = path.join(CONFIG_DIR, 'known_hosts.json');
-
-function loadConfig() {
-  try {
-    return JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-  } catch {
-    return { server: 'http://127.0.0.1:7443', token: null };
-  }
-}
-
-function saveConfig(cfg) {
-  fs.mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), { mode: 0o600 });
-}
+const st = styles(process.env.NO_COLOR || !process.stdout.isTTY ? 1 : process.stdout.getColorDepth());
 
 function parseCliArgs(argv) {
   const flags = {
@@ -36,6 +23,7 @@ function parseCliArgs(argv) {
     json: false,
     permanent: false,
     help: false,
+    version: false,
   };
   const positional = [];
   for (let i = 0; i < argv.length; i++) {
@@ -51,6 +39,7 @@ function parseCliArgs(argv) {
     if (a === '--json') { flags.json = true; continue; }
     if (a === '--permanent') { flags.permanent = true; continue; }
     if (a === '-h' || a === '--help') { flags.help = true; continue; }
+    if (a === '-v' || a === '--version') { flags.version = true; continue; }
     positional.push(a);
   }
   return { flags, positional };
@@ -97,138 +86,83 @@ function ask(prompt, hidden = false, stream = process.stdout) {
   });
 }
 
-function parseTunnelTarget(spec) {
-  if (!spec) return { localPort: 0, remoteTarget: '127.0.0.1:22' };
-  const parts = spec.split(':');
-  if (parts.length === 1 && /^\d+$/.test(parts[0])) {
-    return { localPort: 0, remoteTarget: `127.0.0.1:${parts[0]}` };
-  }
-  if (parts.length === 2) {
-    if (/^\d+$/.test(parts[0]) && /^\d+$/.test(parts[1])) {
-      return { localPort: Number(parts[0]), remoteTarget: `127.0.0.1:${parts[1]}` };
-    }
-    return { localPort: 0, remoteTarget: spec };
-  }
-  if (parts.length >= 3) {
-    return { localPort: Number(parts[0]) || 0, remoteTarget: parts.slice(1).join(':') };
-  }
-  return { localPort: 0, remoteTarget: spec };
-}
-
-function formatBytes(bytes) {
-  if (!bytes) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
-}
-
 const { flags, positional } = parseCliArgs(process.argv.slice(2));
-const cmd = flags.help && !positional.length ? 'help' : (positional[0] || 'help');
+const cmd = positional[0] || (flags.help ? 'help' : 'app');
 
-async function openDeviceMux({ server, token, deviceId, purpose, promptStream = process.stdout }) {
-  const control = new ControlSocket(server, token, { WS: globalThis.WebSocket });
-  await control.ready();
-  const keyStore = fileKeyStore(KNOWN_HOSTS_FILE);
-  try {
-    const mux = await connectToDevice({
-      server,
-      control,
-      deviceId,
-      purpose,
-      keyStore,
-      pin: flags.pin || undefined,
-      acceptNewKey: flags.acceptNewKey,
-      WS: globalThis.WebSocket,
-      client: { name: 'orbit-cli', platform: process.platform, kind: 'cli' },
-      askPin: async (reason) => ask(`${reason || 'Access password for this computer:'} `, true, promptStream),
-    });
-    return { control, mux };
-  } catch (err) {
-    control.close();
-    if (err instanceof HostKeyChangedError) {
-      const oldFp = await fingerprint(err.pinned);
-      const newFp = await fingerprint(err.presented);
-      throw new Error(
-        `HOST KEY CHANGED for device ${deviceId}!\n` +
-        `  Pinned:    ${oldFp}\n` +
-        `  Presented: ${newFp}\n` +
-        'If the host was reinstalled, re-run with --accept-new-key.'
-      );
-    }
-    throw err;
-  }
-}
+const openDeviceMux = ({ promptStream = process.stdout, ...o }) => connect({
+  ...o, pin: flags.pin || undefined, acceptNewKey: flags.acceptNewKey,
+  askPin: (reason) => ask(`${reason || 'Access password for this computer:'} `, true, promptStream),
+});
 
-/**
- * "Studio PC", studio-pc and orbit-studio-pc are the same computer: SSH host names
- * can't contain spaces, and ~/.ssh/config uses the orbit- prefix.
- */
-async function resolveDevice(api, targetName) {
-  const { devices = [] } = await api.get('/api/devices');
-  const slug = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
-  const wanted = slug(targetName);
-  const matches = [
-    devices.filter((d) => d.id === targetName || d.name.toLowerCase() === targetName.toLowerCase()),
-    devices.filter((d) => slug(d.name) === wanted),
-    devices.filter((d) => `orbit-${slug(d.name)}` === wanted),
-  ].find((m) => m.length) || [];
-  const [match] = matches;
-  if (matches.length !== 1) {
-    console.error(match ? `Several computers are called "${targetName}". Use the id from "orbit devices --json".` : `Device "${targetName}" not found.`);
-    process.exit(1);
+const resolveDevice = async (api, name) => findDevice((await api.get('/api/devices')).devices || [], name);
+
+const HELP = [
+  ['', [
+    ['orbit', 'Open the full-screen app'],
+    ['orbit login [server]', 'Sign in to your OrbitDesk server'],
+    ['orbit logout', 'Sign out on this device'],
+    ['orbit whoami', 'Show who is signed in, and where'],
+    ['orbit devices', 'List your computers (also: orbit ls)'],
+  ]],
+  ['Use a computer', [
+    ['orbit shell <computer>', 'Open a shell on it'],
+    ['orbit ssh <computer> [user]', 'Start an SSH session through OrbitDesk'],
+    ['orbit tunnel <computer> <port>', 'Bring one of its ports here: 3389, 8080:3000'],
+  ]],
+  ['Files', [
+    ['orbit files <computer> ls [folder]', 'List a folder'],
+    ['orbit files <computer> get <file> [to]', 'Download a file'],
+    ['orbit files <computer> put <file> <to>', 'Upload a file'],
+    ['orbit files <computer> mkdir <folder>', 'Make a folder'],
+    ['orbit files <computer> rm <path>', 'Move something to the recycle bin'],
+  ]],
+  ['Options', [
+    ['--server <address>', 'Use another server for this command'],
+    ['--pin <password>', "The computer's access password, instead of asking"],
+    ['--shell <program>', 'The shell to open, such as cmd.exe or bash'],
+    ['--stdio, -s', 'Tunnel through standard input and output, for ProxyCommand'],
+    ['--accept-new-key', 'Trust a computer whose identity key changed'],
+    ['--permanent', 'With rm: delete without the recycle bin'],
+    ['--json', 'Machine-readable output'],
+    ['--version', 'Show the version'],
+  ]],
+];
+function printHelp() {
+  console.log(`\n${st.tape('OrbitDesk')} ${st.dim(VERSION)}  Your own computers, from this terminal.`);
+  for (const [title, rows] of HELP) {
+    console.log(title ? `\n${st.bold(title)}` : '');
+    for (const [left, right] of rows) console.log(`  ${pad(left, 40)} ${st.dim(right)}`);
   }
-  return match;
+  console.log('');
 }
 
 async function main() {
-  const cfg = loadConfig();
-  const serverUrl = (flags.server || cfg.server || 'http://127.0.0.1:7443').replace(/\/$/, '');
-
-  if (cmd === 'help' || flags.help) {
-    console.log(`
-OrbitDesk CLI (orbit) — remote access & encrypted tunneling
-
-Commands:
-  orbit login [server]                      Sign in to OrbitDesk server
-  orbit logout                              Sign out and clear credentials
-  orbit whoami                              Show current authenticated user
-  orbit devices | ls                        List your accessible computers
-  orbit shell <device>                      Open an interactive remote terminal
-  orbit ssh <device> [user]                 Connect via OpenSSH client
-  orbit tunnel <device> <target>            Open a local TCP tunnel (e.g. 3389:127.0.0.1:3389)
-  orbit tunnel <device> <target> -s         Tunnel via stdin/stdout (for SSH ProxyCommand)
-  orbit files <device> ls [path]            List files on remote computer
-  orbit files <device> get <remote> [local] Download file from remote computer
-  orbit files <device> put <local> <remote> Upload file to remote computer
-  orbit files <device> mkdir <remote>       Create directory on remote computer
-  orbit files <device> rm <remote>          Delete (trash) file or directory
-
-Options:
-  --server <url>                            Override server URL
-  --pin <password>                          Specify host access password
-  --shell <shell>                           Override remote shell executable
-  --accept-new-key                          Accept changed host identity key (TOFU)
-  --permanent                               Bypass recycle bin for files rm
-  --json                                    Output JSON where supported
-`);
-    return;
+  if (flags.version) { console.log(VERSION); return; }
+  if (cmd === 'help' || flags.help) { printHelp(); return; }
+  if (cmd === 'app') {
+    if (!process.stdin.isTTY || !process.stdout.isTTY || process.env.TERM === 'dumb') { printHelp(); return; }
+    const { runApp } = await import('../src/app.js');
+    await runApp({ server: flags.server, pin: flags.pin, acceptNewKey: flags.acceptNewKey });
+    process.exit(0);
   }
 
+  const cfg = loadConfig();
+  const serverUrl = serverAddress(flags.server) || cfg.server || DEFAULT_SERVER;
+
   if (cmd === 'login') {
-    const targetServer = (positional[1] || flags.server || await ask(`Server URL (${serverUrl}): `) || serverUrl).replace(/\/$/, '');
+    const targetServer = serverAddress(positional[1] || flags.server || await ask(`Server address (${serverUrl}): `)) || serverUrl;
     const email = await ask('Email: ');
     const password = await ask('Password: ', true);
 
     const api = new OrbitApi(targetServer);
     let res = await api.post('/api/auth/login', { email, password });
     if (res.needTotp) {
-      const totp = await ask('2FA TOTP Code: ');
+      const totp = await ask('6-digit code from your authenticator app: ');
       res = await api.post('/api/auth/login', { email, password, totp });
     }
 
     saveConfig({ server: targetServer, token: res.token, user: res.user });
-    console.log(`\n✓ Successfully logged in as ${res.user.email} (${res.user.role})`);
+    console.log(`${st.good('✓')} Signed in as ${res.user.email}.`);
     return;
   }
 
@@ -237,12 +171,12 @@ Options:
       try { await new OrbitApi(serverUrl, cfg.token).post('/api/auth/logout', {}); } catch {}
     }
     saveConfig({ server: serverUrl, token: null });
-    console.log('✓ Signed out.');
+    console.log(`${st.good('✓')} Signed out.`);
     return;
   }
 
   if (!cfg.token) {
-    console.error('Error: Not logged in. Run "orbit login" first.');
+    console.error('You are not signed in. Run: orbit login');
     process.exit(1);
   }
 
@@ -254,10 +188,7 @@ Options:
       console.log(JSON.stringify({ server: serverUrl, user }, null, 2));
       return;
     }
-    console.log(`User:   ${user.name} <${user.email}>`);
-    console.log(`Role:   ${user.role}`);
-    console.log(`2FA:    ${user.totpEnabled ? 'enabled' : 'disabled'}`);
-    console.log(`Server: ${serverUrl}`);
+    for (const [k, v] of [['Signed in as', user.email], ['Role', user.role], ['Two-step sign-in', user.totpEnabled ? 'on' : 'off'], ['Server', serverUrl]]) console.log(`${st.dim(pad(k, 18))}${clean(v)}`);
     return;
   }
 
@@ -268,17 +199,15 @@ Options:
       return;
     }
     if (!devices.length) {
-      console.log('No devices found on this account.');
+      console.log('No computers yet. Install OrbitDesk Host on the one you want to reach.');
       return;
     }
-    console.log('\n' + 'NAME'.padEnd(24) + 'STATUS'.padEnd(12) + 'OS / HOST'.padEnd(28) + 'DEVICE ID');
-    console.log('-'.repeat(82));
+    const size = Math.max(...devices.map((d) => width(clean(d.name))));
     for (const d of devices) {
-      const status = d.online ? '✓ Online' : '  Offline';
-      const osHost = `${d.info?.os || d.platform || ''} (${d.info?.hostname || ''})`;
-      console.log(`${d.name.padEnd(23)} ${status.padEnd(11)} ${osHost.slice(0, 26).padEnd(27)} ${d.id}`);
+      const name = clean(d.name);
+      const label = d.online ? st.tape(name) : ` ${name} `;
+      console.log(`${pad(label, size + 2)}  ${d.online ? st.good('online ') : st.dim('offline')}  ${st.dim([d.info?.os || d.platform, d.info?.hostname].filter(Boolean).map(clean).join(' · '))}`);
     }
-    console.log('');
     return;
   }
 
@@ -288,7 +217,7 @@ Options:
     const device = await resolveDevice(api, devArg);
 
     console.error(`Connecting terminal to ${device.name}…`);
-    const { control, mux } = await openDeviceMux({ server: serverUrl, token: cfg.token, deviceId: device.id, purpose: 'shell' });
+    const { control, mux } = await openDeviceMux({ server: serverUrl, token: cfg.token, device, purpose: 'shell' });
 
     const cleanup = () => {
       try { if (process.stdin.isTTY) process.stdin.setRawMode?.(false); } catch {}
@@ -347,7 +276,7 @@ Options:
     const { control, mux } = await openDeviceMux({
       server: serverUrl,
       token: cfg.token,
-      deviceId: device.id,
+      device,
       purpose: 'tunnel',
       promptStream,
     });
@@ -384,8 +313,7 @@ Options:
         onLog: (line) => console.log(line),
       });
       const boundPort = tcpServer.address().port;
-      console.log(`✓ Tunnel listening: 127.0.0.1:${boundPort} -> ${device.name} (${remoteTarget})`);
-      console.log('Press Ctrl+C to close tunnel.');
+      console.log(`${st.good('✓')} 127.0.0.1:${boundPort} now goes to ${remoteTarget} on ${clean(device.name)}. Press Ctrl+C to close it.`);
       mux.on('close', () => {
         try { tcpServer.close(); } catch {}
         shutdown();
@@ -403,7 +331,7 @@ Options:
       process.exit(1);
     }
     const device = await resolveDevice(api, devArg);
-    const { control, mux } = await openDeviceMux({ server: serverUrl, token: cfg.token, deviceId: device.id, purpose: 'files' });
+    const { control, mux } = await openDeviceMux({ server: serverUrl, token: cfg.token, device, purpose: 'files' });
 
     try {
       if (sub === 'ls') {
@@ -414,79 +342,33 @@ Options:
           console.log(JSON.stringify(res, null, 2));
         } else {
           const sorted = [...(res.items || [])].sort((a, b) => (b.isDir ? 1 : 0) - (a.isDir ? 1 : 0) || a.name.localeCompare(b.name));
-          console.log(`\nDirectory: ${res.path}\n`);
+          console.log(st.bold(clean(res.path)));
           for (const item of sorted) {
-            const kind = item.isDir ? 'DIR '.padEnd(10) : formatBytes(item.size).padEnd(10);
-            console.log(`  ${kind}  ${item.name}${item.isDir ? '/' : ''}`);
+            console.log(`  ${st.dim(pad(item.isDir ? 'folder' : formatBytes(item.size), 10))} ${clean(item.name)}${item.isDir ? '/' : ''}`);
           }
-          console.log('');
         }
       } else if (sub === 'get') {
         const remotePath = positional[3];
         if (!remotePath) throw new Error('Usage: orbit files <device> get <remotePath> [localPath]');
-        const localPath = positional[4] || path.basename(remotePath.replace(/\\/g, '/'));
-        const sid = mux.nextStreamId();
-        const out = fs.createWriteStream(localPath);
-
-        await new Promise((resolve, reject) => {
-          const onBin = (id, chunk) => {
-            if (id === sid) out.write(Buffer.from(chunk));
-          };
-          const onJson = (m) => {
-            if (m.sid !== sid) return;
-            if (m.t === 'download:end') {
-              cleanup();
-              out.end(() => resolve());
-            } else if (m.t === 'download:error') {
-              cleanup();
-              out.destroy();
-              reject(new Error(m.error || 'Download failed'));
-            }
-          };
-          const onClose = () => {
-            cleanup();
-            out.destroy();
-            reject(new Error('Session closed during download'));
-          };
-          const cleanup = () => {
-            mux.off('bin:' + CH.FILES, onBin);
-            mux.off('json:' + CH.FILES, onJson);
-            mux.off('close', onClose);
-          };
-          mux.on('bin:' + CH.FILES, onBin);
-          mux.on('json:' + CH.FILES, onJson);
-          mux.on('close', onClose);
-
-          mux.request(CH.FILES, { t: 'download:start', sid, path: remotePath }).catch((err) => {
-            cleanup();
-            out.destroy();
-            reject(err);
-          });
-        });
-        console.log(`✓ Downloaded ${remotePath} -> ${localPath}`);
+        const localPath = positional[4] || path.basename(clean(remotePath).replace(/\\/g, '/'));
+        await download(mux, remotePath, localPath);
+        console.log(`${st.good('✓')} Downloaded ${clean(remotePath)} to ${localPath}`);
       } else if (sub === 'put') {
         const localPath = positional[3];
         const remotePath = positional[4];
         if (!localPath || !remotePath) throw new Error('Usage: orbit files <device> put <localPath> <remotePath>');
-        const sid = mux.nextStreamId();
-        await mux.request(CH.FILES, { t: 'upload:start', sid, path: remotePath });
-        const rs = fs.createReadStream(localPath, { highWaterMark: CHUNK_SIZE });
-        for await (const chunk of rs) {
-          mux.sendBin(CH.FILES, sid, chunk);
-          await mux.drain();
-        }
-        await mux.request(CH.FILES, { t: 'upload:end', sid });
-        console.log(`✓ Uploaded ${localPath} -> ${remotePath}`);
+        await upload(mux, localPath, remotePath);
+        console.log(`${st.good('✓')} Uploaded ${localPath} to ${remotePath}`);
       } else if (sub === 'mkdir') {
         const remotePath = positional[3];
         if (!remotePath) throw new Error('Usage: orbit files <device> mkdir <remotePath>');
         await mux.request(CH.FILES, { t: 'mkdir', path: remotePath });
-        console.log(`✓ Created directory ${remotePath}`);
+        console.log(`${st.good('✓')} Made ${remotePath}`);
       } else if (sub === 'rm') {
         const remotePath = positional[3];
         if (!remotePath) throw new Error('Usage: orbit files <device> rm <remotePath> [--permanent]');
         await mux.request(CH.FILES, { t: 'delete', path: remotePath, trash: !flags.permanent });
-        console.log(`✓ Removed ${remotePath}`);
+        console.log(`${st.good('✓')} Deleted ${remotePath}`);
       } else {
         throw new Error(`Unknown files subcommand "${sub}". Use ls, get, put, mkdir, or rm.`);
       }
@@ -502,26 +384,20 @@ Options:
     const user = positional[2] || process.env.USERNAME || process.env.USER || 'administrator';
     if (!devArg) { console.error('Usage: orbit ssh <device> [user]'); process.exit(1); }
 
-    const cliPath = process.argv[1];
-    const extra = [`--server=${serverUrl}`];
-    if (flags.pin) extra.push(`--pin=${flags.pin}`);
-    if (flags.acceptNewKey) extra.push('--accept-new-key');
-    const proxyCmd = `"${process.execPath}" "${cliPath}" tunnel "${devArg}" 127.0.0.1:22 --stdio ${extra.map((x) => `"${x}"`).join(' ')}`;
-
-    const ssh = spawn('ssh', ['-o', `ProxyCommand=${proxyCmd}`, `${user}@orbit`], { stdio: 'inherit' });
+    const ssh = spawn('ssh', sshArguments({ server: serverUrl, device: devArg, user, pin: flags.pin, acceptNewKey: flags.acceptNewKey }), { stdio: 'inherit' });
     ssh.on('error', (err) => {
-      console.error('Failed to launch ssh client:', err.message);
+      console.error(`The ssh program would not start: ${err.message}`);
       process.exit(1);
     });
     ssh.on('exit', (code) => process.exit(code || 0));
     return;
   }
 
-  console.error(`Unknown command "${cmd}". Run "orbit help" for available commands.`);
+  console.error(`There is no command "${cmd}". See them all with: orbit help`);
   process.exit(1);
 }
 
 main().catch((err) => {
-  console.error('Error:', err.message);
+  console.error(err.message);
   process.exit(1);
 });

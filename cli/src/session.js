@@ -1,0 +1,142 @@
+// What both the commands and the full-screen app need: settings, connecting, and moving files.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { ControlSocket, connectToDevice, HostKeyChangedError, fingerprint, CH, CHUNK_SIZE } from '@orbitdesk/protocol';
+import { fileKeyStore } from '@orbitdesk/protocol/node';
+
+const FOLDER = path.join(os.homedir(), '.orbitdesk');
+const CONFIG = path.join(FOLDER, 'config.json');
+export const DEFAULT_SERVER = 'http://127.0.0.1:7443';
+export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
+export function loadConfig() {
+  try { return JSON.parse(fs.readFileSync(CONFIG, 'utf8')); } catch { return { server: DEFAULT_SERVER, token: null }; }
+}
+
+export function saveConfig(cfg) {
+  fs.mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(CONFIG, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+}
+
+/** "remote.example.com" and "https://remote.example.com/app/" are the same server. */
+export function serverAddress(text) {
+  let s = String(text || '').trim();
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) s = `${/^(localhost|127\.|\[::1\])/.test(s) ? 'http' : 'https'}://${s}`;
+  return s.replace(/\/+(app\/?)?$/, '');
+}
+
+/** Names come from other computers. Control characters in them could take over the terminal. */
+export const clean = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+
+/**
+ * Connects to a computer.
+ * @param {{ server:string, token:string, device:{id:string,name:string}, purpose:string, askPin:(reason:string)=>Promise<string|null>, pin?:string, acceptNewKey?:boolean, onState?:(s:string)=>void }} o
+ */
+export async function connect({ server, token, device, purpose, askPin, pin, acceptNewKey, onState }) {
+  const control = new ControlSocket(server, token, { WS: globalThis.WebSocket });
+  try {
+    await control.ready();
+    const mux = await connectToDevice({
+      server, control, deviceId: device.id, purpose, pin, acceptNewKey, askPin, onState,
+      keyStore: fileKeyStore(path.join(FOLDER, 'known_hosts.json')),
+      WS: globalThis.WebSocket,
+      client: { name: 'orbit', platform: process.platform, kind: 'cli' },
+    });
+    const close = () => { try { mux.close(); } catch { /* already closed */ } control.close(); };
+    return { control, mux, close };
+  } catch (err) {
+    control.close();
+    if (err instanceof HostKeyChangedError) {
+      throw new Error(`${clean(device.name)} has a different identity key than last time.\n`
+        + `  Before: ${await fingerprint(err.pinned)}\n  Now:    ${await fingerprint(err.presented)}\n`
+        + 'If OrbitDesk was reinstalled there, run the command again with --accept-new-key. If not, somebody may be posing as that computer.');
+    }
+    throw err;
+  }
+}
+
+const slug = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+
+/**
+ * "Studio PC", studio-pc and orbit-studio-pc are the same computer: SSH host names
+ * can't contain spaces, and ~/.ssh/config uses the orbit- prefix.
+ */
+export function findDevice(devices, name) {
+  const wanted = slug(name);
+  const matches = [
+    devices.filter((d) => d.id === name || d.name.toLowerCase() === name.toLowerCase()),
+    devices.filter((d) => slug(d.name) === wanted),
+    devices.filter((d) => `orbit-${slug(d.name)}` === wanted),
+  ].find((m) => m.length) || [];
+  if (matches.length === 1) return matches[0];
+  throw new Error(matches.length ? `Several computers are called "${name}". Use the id from: orbit devices --json` : `Device "${name}" not found. See your computers with: orbit devices`);
+}
+
+/** 3389, 8080:3389 or 8080:192.168.1.5:3389, as in `ssh -L`. A port alone is on the computer itself. */
+export function parseTunnelTarget(spec) {
+  if (!spec) return { localPort: 0, remoteTarget: '127.0.0.1:22' };
+  const parts = spec.split(':');
+  const port = (s) => /^\d+$/.test(s);
+  if (parts.length === 1 && port(parts[0])) return { localPort: 0, remoteTarget: `127.0.0.1:${parts[0]}` };
+  if (parts.length === 2 && port(parts[0]) && port(parts[1])) return { localPort: Number(parts[0]), remoteTarget: `127.0.0.1:${parts[1]}` };
+  if (parts.length >= 3) return { localPort: Number(parts[0]) || 0, remoteTarget: parts.slice(1).join(':') };
+  return { localPort: 0, remoteTarget: spec };
+}
+
+export function formatBytes(bytes) {
+  if (!bytes) return '0 B';
+  const i = Math.min(4, Math.floor(Math.log(bytes) / Math.log(1024)));
+  return `${parseFloat((bytes / 1024 ** i).toFixed(1))} ${['B', 'KB', 'MB', 'GB', 'TB'][i]}`;
+}
+
+/** @param {(bytes:number)=>void} [onProgress] */
+export async function download(mux, remotePath, localPath, onProgress = () => {}) {
+  const sid = mux.nextStreamId();
+  const out = fs.createWriteStream(localPath);
+  let got = 0;
+  let cleanup = () => {};
+  try {
+    await new Promise((resolve, reject) => {
+      const onBin = (id, chunk) => { if (id === sid) { out.write(Buffer.from(chunk)); onProgress(got += chunk.length); } };
+      const onJson = (m) => {
+        if (m.sid !== sid) return;
+        if (m.t === 'download:end') resolve();
+        else if (m.t === 'download:error') reject(new Error(m.error || 'The download failed.'));
+      };
+      const onClose = () => reject(new Error('The connection closed during the download.'));
+      cleanup = () => { mux.off(`bin:${CH.FILES}`, onBin); mux.off(`json:${CH.FILES}`, onJson); mux.off('close', onClose); };
+      mux.on(`bin:${CH.FILES}`, onBin);
+      mux.on(`json:${CH.FILES}`, onJson);
+      mux.on('close', onClose);
+      out.on('error', reject);
+      mux.request(CH.FILES, { t: 'download:start', sid, path: remotePath }).catch(reject);
+    });
+    await new Promise((resolve, reject) => { out.on('error', reject); out.end(resolve); });
+  } catch (err) {
+    out.destroy();
+    throw err;
+  } finally { cleanup(); }
+}
+
+/** @param {(bytes:number)=>void} [onProgress] */
+export async function upload(mux, localPath, remotePath, onProgress = () => {}) {
+  const file = await fs.promises.open(localPath); // before anything is created on the other side
+  const sid = mux.nextStreamId();
+  await mux.request(CH.FILES, { t: 'upload:start', sid, path: remotePath });
+  let sent = 0;
+  for await (const chunk of file.createReadStream({ highWaterMark: CHUNK_SIZE })) {
+    mux.sendBin(CH.FILES, sid, chunk);
+    onProgress(sent += chunk.length);
+    await mux.drain();
+  }
+  await mux.request(CH.FILES, { t: 'upload:end', sid });
+}
+
+/** The arguments for the ssh program, which reaches the computer through `orbit tunnel --stdio`. */
+export function sshArguments({ server, device, user, pin, acceptNewKey }) {
+  const orbit = path.join(import.meta.dirname, '..', 'bin', 'orbit.js');
+  const extra = [`--server=${server}`, ...(pin ? [`--pin=${pin}`] : []), ...(acceptNewKey ? ['--accept-new-key'] : [])];
+  return ['-o', `ProxyCommand="${process.execPath}" "${orbit}" tunnel "${device}" 127.0.0.1:22 --stdio ${extra.map((x) => `"${x}"`).join(' ')}`, `${user}@orbit`];
+}

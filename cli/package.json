@@ -3,7 +3,7 @@
   "version": "1.2.1",
   "private": true,
   "type": "module",
-  "description": "orbit — OrbitDesk command line: devices, ssh/sftp/scp via ProxyCommand, TCP tunnels, remote shells.",
+  "description": "Your own computers from a terminal: shells, files, SSH and tunnels through OrbitDesk.",
   "bin": { "orbit": "bin/orbit.js" },
   "dependencies": {
     "@orbitdesk/protocol": "1.2.1"
