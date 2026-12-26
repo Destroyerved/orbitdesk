@@ -18,9 +18,13 @@ let rig;
 before(async () => { rig = await startRig([{ name: 'Studio PC' }, { name: 'Laptop', online: false }], PIN); });
 after(() => rig?.stop());
 
-function terminal(t, { signedIn, cwd = process.cwd(), cols = 100, rows = 34 }) {
-  const { env } = rig.home(signedIn);
+function terminal(t, { signedIn, cwd = process.cwd(), cols = 100, rows = 34, newest }) {
+  const { dir, env } = rig.home(signedIn);
   delete env.NO_COLOR;
+  if (newest) { // asked GitHub a moment ago
+    delete env.ORBIT_NO_UPDATE_CHECK;
+    fs.writeFileSync(path.join(dir, '.orbitdesk', 'update.json'), JSON.stringify({ at: Date.now(), version: newest }));
+  }
   const term = new headless.Terminal({ cols, rows, allowProposedApi: true });
   const p = pty.spawn(process.execPath, [cliBin], { name: 'xterm-256color', cols, rows, cwd, env });
   let ended = null;
@@ -55,6 +59,16 @@ test('signing in, with a wrong password first', async (t) => {
   assert.match(shown, /Studio PC\s+● online/);
   assert.match(shown, /Laptop\s+○ offline/);
   assert.ok(shown.indexOf('Studio PC') < shown.indexOf('Laptop'), 'what is online comes first');
+});
+
+test('a newer version is mentioned, an older one is not', async (t) => {
+  const [behind, ahead] = [terminal(t, { signedIn: true, newest: '99.0.0' }), terminal(t, { signedIn: true, newest: '1.0.0' })];
+  await behind.until(/Version 99\.0\.0 is out\. Type \/update to get it\./);
+  await behind.until(/Studio PC\s+● online/);
+  await ahead.until(/Studio PC\s+● online/);
+  assert.doesNotMatch(ahead.text(), /is out/);
+  await behind.type('/upd');
+  await behind.until(/\/update\s+Get the newest version/);
 });
 
 test('a shell: password, wrong once, then a command, and Ctrl+] back', async (t) => {

@@ -30,5 +30,8 @@ orbit tunnel studio-pc 3389           Remote Desktop, without opening a port
 orbit ssh home-server sam
 ```
 
+When a newer version is out, `orbit` says so and `orbit update` gets it. It asks GitHub once a day;
+set `ORBIT_NO_UPDATE_CHECK=1` to stop that.
+
 `orbit help` lists every command. Traffic is encrypted between your device and the computer you
 connect to. The server passes it on and cannot read it.

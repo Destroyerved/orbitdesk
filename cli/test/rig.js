@@ -68,7 +68,7 @@ export async function startRig(computers, accessPassword = '') {
     const dir = folder('home');
     fs.mkdirSync(path.join(dir, '.orbitdesk'));
     fs.writeFileSync(path.join(dir, '.orbitdesk', 'config.json'), JSON.stringify(signedIn ? { server: base, token: account.token, user: account.user } : { server: base, token: null }));
-    return { dir, env: { ...process.env, HOME: dir, USERPROFILE: dir } };
+    return { dir, env: { ...process.env, HOME: dir, USERPROFILE: dir, ORBIT_NO_UPDATE_CHECK: '1' } };
   };
   const stop = async () => {
     for (const c of controls) c.close();

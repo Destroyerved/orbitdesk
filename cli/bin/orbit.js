@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { OrbitApi, CH } from '@orbitdesk/protocol';
 import { TunnelClient } from '@orbitdesk/protocol/node';
 import {
-  clean, connect, DEFAULT_SERVER, download, findDevice, findServer, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, sshArguments, upload, VERSION,
+  checkForUpdate, clean, connect, DEFAULT_SERVER, download, findDevice, findServer, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, sshArguments, UPDATE_COMMAND, upload, VERSION,
 } from '../src/session.js';
 import { pad, RESET, shellOutput, styles, width } from '../src/terminal.js';
 
@@ -103,6 +103,7 @@ const HELP = [
     ['orbit logout', 'Sign out on this device'],
     ['orbit whoami', 'Show who is signed in, and where'],
     ['orbit devices', 'List your computers (also: orbit ls)'],
+    ['orbit update', 'Get the newest version of this command'],
   ]],
   ['Use a computer', [
     ['orbit shell <computer>', 'Open a shell on it'],
@@ -136,15 +137,29 @@ function printHelp() {
   console.log('');
 }
 
+/** Gets the newest version with npm, in plain view. @returns {Promise<number>} the exit code */
+async function update() {
+  const version = await checkForUpdate(true);
+  if (!version) { console.log(`You have the newest version, ${VERSION}.`); return 0; }
+  console.log(`Getting OrbitDesk ${version} with npm:\n${st.dim(UPDATE_COMMAND)}`);
+  const code = await new Promise((resolve) => { // through a shell, because npm is a script on Windows
+    spawn(UPDATE_COMMAND, { shell: true, stdio: 'inherit' }).on('error', () => resolve(1)).on('exit', (c) => resolve(c ?? 1));
+  });
+  if (code) console.error(`${st.bad('✖')} npm couldn't install it.${process.platform === 'win32' ? '' : ` If it wasn't allowed to write there, run: sudo ${UPDATE_COMMAND}`}`);
+  else console.log(`${st.good('✓')} OrbitDesk ${version} is ready. Type orbit to open it.`);
+  return code;
+}
+
 async function main() {
   if (flags.version) { console.log(VERSION); return; }
   if (cmd === 'help' || flags.help) { printHelp(); return; }
   if (cmd === 'app') {
     if (!process.stdin.isTTY || !process.stdout.isTTY || process.env.TERM === 'dumb') { printHelp(); return; }
     const { runApp } = await import('../src/app.js');
-    await runApp({ server: flags.server, pin: flags.pin, acceptNewKey: flags.acceptNewKey });
-    process.exit(0);
+    const next = await runApp({ server: flags.server, pin: flags.pin, acceptNewKey: flags.acceptNewKey });
+    process.exit(next === 'update' ? await update() : 0);
   }
+  if (cmd === 'update') process.exit(await update());
 
   const cfg = loadConfig();
   const serverUrl = serverAddress(flags.server) || cfg.server || DEFAULT_SERVER;

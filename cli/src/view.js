@@ -12,6 +12,7 @@ export const COMMANDS = {
     { name: 'close', args: '[number]', text: 'Close a tunnel' },
     { name: 'refresh', args: '', text: 'Look again which computers are online' },
     { name: 'logout', args: '', text: 'Sign out on this device' },
+    { name: 'update', args: '', text: 'Get the newest version of this command' },
     { name: 'help', args: '', text: 'How this works' },
     { name: 'quit', args: '', text: 'Leave OrbitDesk' },
   ],
@@ -55,8 +56,9 @@ const pointer = (on, st) => (on ? st.bold('  › ') : '    ');
 
 function header(s, st, cols, rows) {
   const who = s.user ? `${clean(s.user.email)} · ${s.server.replace(/^https?:\/\//, '')}` : 'Your own computers, from this terminal.';
-  if (rows < 24 || cols < 56) return [`  ${st.tape('OrbitDesk')} ${st.dim(cut(who, cols - 16))}`, ''];
-  const text = ['', st.bold('OrbitDesk') + st.dim(` ${VERSION}`), 'Your own computers, from this terminal.', '', ...(s.user ? [st.dim(cut(who, cols - 22))] : [])];
+  const news = s.update ? `Version ${s.update} is out. Type /update to get it.` : '';
+  if (rows < 24 || cols < 56) return [`  ${st.tape('OrbitDesk')} ${st.dim(cut(who, cols - 16))}`, ...(news ? [`  ${cut(news, cols - 4)}`] : []), ''];
+  const text = ['', st.bold('OrbitDesk') + st.dim(` ${VERSION}`), 'Your own computers, from this terminal.', st.bold(cut(news, cols - 22)), ...(s.user ? [st.dim(cut(who, cols - 22))] : [])];
   return ['', ...logo(st).map((l, i) => `  ${l}  ${text[i] ?? ''}`), ''];
 }
 

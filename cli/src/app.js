@@ -10,7 +10,7 @@ import { TunnelClient } from '@orbitdesk/protocol/node';
 import { RESET, Screen, shellOutput, styles } from './terminal.js';
 import { COMMANDS, matching, view, visibleDevices, visibleFiles } from './view.js';
 import {
-  clean, connect, DEFAULT_SERVER, download, findDevice, findServer, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, sshArguments, upload,
+  checkForUpdate, clean, connect, DEFAULT_SERVER, download, findDevice, findServer, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, sshArguments, upload, VERSION,
 } from './session.js';
 
 const LEAVE_SHELL = 0x1d; // Ctrl+]
@@ -18,6 +18,7 @@ const LEAVE_SHELL = 0x1d; // Ctrl+]
 
 class Cancelled extends Error {}
 
+/** @returns {Promise<'update'|undefined>} 'update' when the person left with /update */
 export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = process.stdin, stdout = process.stdout } = {}) {
   const cfg = loadConfig();
   const st = styles(process.env.NO_COLOR ? 1 : stdout.getColorDepth?.() ?? 1);
@@ -25,7 +26,7 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
   const pins = new Map(); // access passwords typed in this run, never written to disk
   const s = {
     server: serverAddress(serverFlag) || cfg.server || DEFAULT_SERVER, user: cfg.user || null, devices: [], loaded: false,
-    input: '', index: 0, pick: 0, menu: null, files: null, tunnels: [], ask: null, note: null, busy: '', help: false, signingIn: null, tick: 0,
+    input: '', index: 0, pick: 0, menu: null, files: null, tunnels: [], ask: null, note: null, busy: '', help: false, signingIn: null, update: null, tick: 0,
   };
   let api = new OrbitApi(s.server, cfg.token);
   let cancel = null;   // ends what is going on now
@@ -312,6 +313,11 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
     },
     refresh: async () => { await busy('Looking for your computers', refresh); note('Up to date.'); },
     logout: async () => { await api.post('/api/auth/logout').catch(() => {}); signedOut(); },
+    update: async () => {
+      s.update = await busy('Looking for a newer version', () => checkForUpdate(true));
+      if (!s.update) note(`You have the newest version, ${VERSION}.`);
+      else if (!s.tunnels.length || await sure(`${s.tunnels.length === 1 ? 'The open tunnel closes' : `${s.tunnels.length} open tunnels close`} when OrbitDesk updates. Go on?`)) quit('update');
+    },
     help: () => { s.help = true; draw(); },
     quit: () => quit(),
     // in files
@@ -431,10 +437,10 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
     draw();
   }
 
-  function quit() {
+  function quit(next) {
     for (const t of [...s.tunnels]) t.close();
     s.files?.close();
-    finish();
+    finish(next);
   }
 
   // ---------------------------------------------------------------- run
@@ -451,7 +457,8 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
   screen.enter('OrbitDesk');
   draw();
   if (api.token) act(refresh); else signIn();
-  await finished;
+  checkForUpdate().then((version) => { s.update = version; draw(); }, () => {});
+  const next = await finished;
   clearInterval(spin); clearInterval(poll);
   stdin.off('keypress', onKey);
   stdout.off('resize', redraw);
@@ -459,4 +466,5 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
   stdin.pause();
   screen.leave();
   process.off('exit', giveBack);
+  return next;
 }

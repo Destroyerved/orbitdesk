@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ControlSocket, connectToDevice, HostKeyChangedError, fingerprint, CH, CHUNK_SIZE } from '@orbitdesk/protocol';
+import { ControlSocket, connectToDevice, HostKeyChangedError, fingerprint, CH, CHUNK_SIZE, downloadLink, newerVersion } from '@orbitdesk/protocol';
 
 export { serverAddress } from '@orbitdesk/protocol';
 import { fileKeyStore } from '@orbitdesk/protocol/node';
@@ -19,6 +19,22 @@ export function loadConfig() {
 export function saveConfig(cfg) {
   fs.mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
   fs.writeFileSync(CONFIG, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+}
+
+const LAST_CHECK = path.join(FOLDER, 'update.json');
+/** Installs the newest version over this one. */
+export const UPDATE_COMMAND = `npm install -g ${downloadLink('orbitdesk-cli.tgz')}`;
+
+/**
+ * The newer version there is, or null. GitHub is asked once a day at most.
+ * @param {boolean} [now]  the person wants to know, so ask in any case and say when that fails
+ */
+export async function checkForUpdate(now = false) {
+  if (!now && process.env.ORBIT_NO_UPDATE_CHECK) return null;
+  return newerVersion(VERSION, {
+    load: () => JSON.parse(fs.readFileSync(LAST_CHECK, 'utf8')),
+    save: (last) => { fs.mkdirSync(FOLDER, { recursive: true, mode: 0o700 }); fs.writeFileSync(LAST_CHECK, JSON.stringify(last)); },
+  }, { now });
 }
 
 /**
