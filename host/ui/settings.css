@@ -43,6 +43,7 @@ section > h1 { margin-bottom: 4px; }
 #reachSsh { grid-template-columns: 1fr; }
 .reach img { border: 6px solid #fff; border-radius: 3px; }
 .reach-foot { display: flex; align-items: center; gap: 16px; margin-top: 14px; }
+#reachOn:not([hidden]) ~ #reachProgress { padding-top: 16px; border-top: 1px solid var(--line); }
 #reachOffered > p { margin-bottom: 10px; }
 #reachOffered .btn { margin-top: 12px; min-height: 42px; padding-inline: 20px; font-size: 15px; }
 #reachExpiry, #reachWarning, #reachError { margin-top: 10px; }

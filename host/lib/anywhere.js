@@ -87,12 +87,16 @@ try {
   return parts.join('\n');
 }
 
-/** Runs a script as administrator. Windows shows its own permission prompt. */
-function runAsAdmin(script) {
+/** Runs a script as administrator and returns its exit code. `onAccepted` is called once someone has pressed Yes. */
+function runAsAdmin(script, onAccepted = () => {}, verb = 'RunAs') {
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
-  const launcher = `try { $p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded}'; exit $p.ExitCode } catch { exit 1223 }`;
+  const launcher = `try { $p = Start-Process powershell.exe -Verb ${verb} -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded}'; $null = $p.Handle } catch { exit 1223 }
+'accepted'; $p.WaitForExit(); exit $p.ExitCode`;
   return new Promise((resolve) => {
-    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', launcher], { windowsHide: true }, (err) => resolve(err ? (err.code ?? 1) : 0));
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', launcher], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    child.stdout.on('data', (d) => { if (String(d).includes('accepted')) onAccepted(); });
+    child.on('error', () => resolve(1));
+    child.on('close', (code) => resolve(code ?? 1));
   });
 }
 
@@ -186,10 +190,47 @@ class Anywhere {
 
   cancel() {
     this.cancelled = true;
+    this.stop?.();
     for (const c of this.children) c.kill();
   }
 
   check() { if (this.cancelled) throw new Error('Stopped.'); }
+
+  /**
+   * Installs what is missing behind one permission prompt.
+   * `accepted` resolves when someone has pressed Yes, `done` when everything is installed.
+   * Windows can't be interrupted, so after Stop it finishes on its own; pressing the button
+   * again joins that instead of starting a second one.
+   */
+  install({ tailscale, ssh, onDownload, onPrompt }) {
+    if (this.installing) return this.installing;
+    let accept;
+    const accepted = new Promise((r) => { accept = r; });
+    const done = (async () => {
+      await null; // so that the lines below this function have run
+      let dir = null;
+      let msi = null;
+      try {
+        if (tailscale) {
+          dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbitdesk-'));
+          msi = path.join(dir, 'tailscale.msi');
+          const arch = { x64: 'amd64', arm64: 'arm64', ia32: 'x86' }[os.machine() === 'arm64' ? 'arm64' : process.arch] || 'amd64';
+          await this.fetchInstaller(arch, msi, (p) => { this.check(); onDownload(p); });
+        }
+        this.check();
+        onPrompt();
+        const code = await this.admin(adminScript({ msi, ssh }), accept);
+        if (code) throw new Error(ADMIN_ERRORS[code] || `The installation failed (code ${code}).`);
+      } finally {
+        this.installing = null;
+        if (dir) fs.rmSync(dir, { recursive: true, force: true });
+      }
+    })();
+    done.catch(() => {}); // it may fail while the steps below are busy with something else
+    this.installing = { accepted: Promise.race([accepted, done]), done };
+    this.installing.accepted.catch(() => {});
+    return this.installing;
+  }
 
   /**
    * Runs a command that may need the person to do something in their browser first.
@@ -234,47 +275,48 @@ class Anywhere {
    * @param {boolean} o.ssh           also set up SSH
    * @param {string} o.user           Windows user name, for the ssh command
    * @param {(step:string, state:'working'|'waiting'|'done', text?:string)=>void} o.onStep
+   * @param {(web:{ url:string, webPort:number })=>void} o.onWeb  the web address works; SSH may still take minutes
    * @returns {Promise<{ url:string, webPort:number|null, ssh:string, ready?:boolean }>}  ready: the web address already answers
    */
-  async setup({ webPort = null, ssh = true, user = os.userInfo().username, onStep = () => {} }) {
+  async setup({ webPort = null, ssh = true, user = os.userInfo().username, onStep = () => {}, onWeb = () => {} }) {
     this.cancelled = false;
+    const stopped = new Promise((_, reject) => { this.stop = () => reject(new Error('Stopped.')); });
+    stopped.catch(() => {});
+    const orStop = (p) => Promise.race([p, stopped]);
     this.visited = new Set();
     let st = await this.status();
 
-    // 1. Install what is missing, with a single permission prompt.
+    // 1. Install what is missing. Windows' SSH server can take ten minutes to arrive, so the
+    //    next steps carry on as soon as Tailscale is there.
     const needTailscale = !st.installed;
     const needSsh = ssh && !(await this.sshReady());
     if ((needTailscale || needSsh) && this.platform !== 'win32') {
       throw new Error(needTailscale ? 'Install Tailscale from tailscale.com/download, then press the button again.' : 'Turn on the SSH server on this computer, then press the button again.');
     }
+    let installing = null;
     if (needTailscale || needSsh) {
-      onStep('install', 'working', needTailscale ? 'Downloading Tailscale' : "Turning on Windows' SSH server");
-      let dir = null;
-      let msi = null;
-      try {
-        if (needTailscale) {
-          dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbitdesk-'));
-          msi = path.join(dir, 'tailscale.msi');
-          const arch = { x64: 'amd64', arm64: 'arm64', ia32: 'x86' }[os.machine() === 'arm64' ? 'arm64' : process.arch] || 'amd64';
-          await this.fetchInstaller(arch, msi, (p) => { this.check(); onStep('install', 'working', `Downloading Tailscale, ${p}%`); });
-        }
-        this.check();
-        onStep('install', 'waiting', 'Windows is asking for permission. Choose Yes.');
-        const code = await this.admin(adminScript({ msi, ssh: needSsh }));
-        if (code) throw new Error(ADMIN_ERRORS[code] || `The installation failed (code ${code}).`);
-      } finally {
-        if (dir) fs.rmSync(dir, { recursive: true, force: true });
-      }
+      const step = needTailscale ? 'install' : 'ssh';
+      if (needTailscale) onStep('install', 'working', 'Downloading Tailscale');
+      installing = this.install({
+        tailscale: needTailscale, ssh: needSsh,
+        onDownload: (p) => onStep('install', 'working', `Downloading Tailscale, ${p}%`),
+        onPrompt: () => onStep(step, 'waiting', 'Windows is asking for permission. Choose Yes.'),
+      });
+      await orStop(installing.accepted);
       if (needTailscale) {
-        for (let i = 0; i < 30; i++) { // its service takes a moment to start
+        onStep('install', 'working', 'Installing Tailscale');
+        let over = false;
+        let failed = null;
+        installing.done.then(() => { over = true; }, (err) => { failed = err; });
+        for (let left = 30; ; ) {
           st = await this.status();
-          if (st.state) break;
-          this.check();
-          await new Promise((r) => setTimeout(r, this.pause));
+          if (st.state) break; // its service answers
+          if (failed) throw failed;
+          if (over && !--left) throw new Error('Tailscale was installed but cannot be found. Restart this PC and press the button again.');
+          await orStop(new Promise((r) => setTimeout(r, this.pause)));
         }
-        if (!st.installed) throw new Error('Tailscale was installed but cannot be found. Restart this PC and press the button again.');
       }
-      if (needSsh && !(await this.sshReady())) throw new Error("Windows' SSH server is on, but it isn't answering on port 22.");
+      if (needSsh) onStep('ssh', 'working', 'Windows is downloading its SSH server. This often takes five to ten minutes.');
     }
     onStep('install', 'done');
     this.check();
@@ -282,7 +324,7 @@ class Anywhere {
     // 2. Sign in.
     if (!st.running) {
       onStep('signin', 'working', 'Connecting to Tailscale');
-      const r = await this.interactive(['up'], () => onStep('signin', 'waiting', 'Sign in to Tailscale in your browser. A free account is enough.'));
+      const r = await this.interactive(['up'], () => onStep('signin', 'waiting', 'Sign in to Tailscale in your browser. A free account is enough. If Tailscale opens a window of its own, you can close it.'));
       this.check();
       st = await this.status();
       if (!st.running) throw new Error(r.asked ? "Tailscale isn't signed in yet. Press the button again to finish." : lastLine(r.text) || 'Tailscale could not connect.');
@@ -301,11 +343,16 @@ class Anywhere {
       onStep('web', 'working', 'Getting its security certificate');
       result.ready = await this.probe(result.url);
       onStep('web', 'done', result.url);
+      onWeb({ url: result.url, webPort: result.webPort });
       this.check();
     }
 
     // 4. SSH, for the person's own Tailscale devices only.
     if (ssh) {
+      if (needSsh) {
+        await orStop(installing.done);
+        if (!(await this.sshReady())) throw new Error("Windows' SSH server isn't answering on port 22. Press the button again.");
+      }
       onStep('ssh', 'working', 'Connecting SSH');
       const held = (await this.served()).TCP?.['22'];
       if (held && held.TCPForward !== '127.0.0.1:22') throw new Error('Tailscale already uses port 22 of this PC for something else.');

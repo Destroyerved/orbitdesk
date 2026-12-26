@@ -7,7 +7,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { Anywhere, adminScript, SSHD_CONFIG, sshCommand } = require('../lib/anywhere');
+const { Anywhere, adminScript, SSHD_CONFIG, sshCommand, runAsAdmin } = require('../lib/anywhere');
 
 function rig(t, state = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-any-'));
@@ -22,7 +22,15 @@ function rig(t, state = {}) {
   const any = new Anywhere({
     exe: () => (pc.installed ? [process.execPath, path.join(__dirname, 'fake-tailscale.cjs'), file] : null),
     openUrl: (url) => { pc.opened.push(url); pc.onOpen?.(url); },
-    admin: async (script) => { pc.admin.push(script); if (!pc.adminCode) { pc.installed = true; pc.ssh = true; } return pc.adminCode; },
+    admin: async (script, accepted) => {
+      pc.admin.push(script);
+      if (pc.adminCode) return pc.adminCode;
+      accepted();
+      pc.installed = true;
+      const code = await pc.windows; // how long its SSH server takes, and how that ends
+      if (!code) pc.ssh = true;
+      return code || 0;
+    },
     fetchInstaller: async (_arch, dest, progress) => { fs.writeFileSync(dest, 'msi'); progress(100); },
     sshReady: async () => pc.ssh,
     probe: async () => true,
@@ -97,6 +105,36 @@ test('it can be stopped while waiting for the sign-in, and turned off afterwards
   assert.deepEqual(r.read().serve, { TCP: {}, Web: {}, AllowFunnel: {} });
 });
 
+test("the web address doesn't wait for Windows' SSH server", async (t) => {
+  const r = rig(t, { pc: { installed: false, ssh: false } });
+  let arrive;
+  r.pc.windows = new Promise((done) => { arrive = done; });
+  const web = new Promise((onWeb) => { r.running = r.setup({ onWeb }); });
+  assert.deepEqual(await web, { url: 'https://studio.tail1234.ts.net', webPort: 443 });
+  assert.equal(r.pc.ssh, false, 'SSH is still being downloaded');
+  assert.match(r.steps.findLast((s) => s[0] === 'ssh')[2], /downloading its SSH server/);
+  arrive(0);
+  assert.equal((await r.running).ssh, 'ssh ved@studio.tail1234.ts.net');
+});
+
+test("a failed SSH download is reported, and the web address stays", async (t) => {
+  const r = rig(t, { pc: { installed: false, ssh: false, windows: Promise.resolve(12) } });
+  const web = [];
+  await assert.rejects(r.setup({ onWeb: (w) => web.push(w.url) }), /could not add its SSH server/);
+  assert.deepEqual(web, ['https://studio.tail1234.ts.net']);
+  assert.equal((await r.any.overview(443)).web, true);
+});
+
+test('Stop works while Windows is busy, and pressing the button again joins the same installation', async (t) => {
+  const r = rig(t, { pc: { installed: false, ssh: false } });
+  let arrive;
+  r.pc.windows = new Promise((done) => { arrive = done; });
+  await assert.rejects(r.setup({ onWeb: () => setTimeout(() => r.any.cancel(), 30) }), /Stopped/);
+  const again = r.setup({ onWeb: () => arrive(0) });
+  assert.equal((await again).ssh, 'ssh ved@studio.tail1234.ts.net');
+  assert.equal(r.pc.admin.length, 1);
+});
+
 test('only SSH, for a PC that uses a server somewhere else', async (t) => {
   const r = rig(t);
   assert.deepEqual(await r.setup({ webPort: null }), { url: '', webPort: null, ssh: 'ssh ved@studio.tail1234.ts.net' });
@@ -105,6 +143,14 @@ test('only SSH, for a PC that uses a server somewhere else', async (t) => {
 
 test('Windows names with spaces are quoted', () => {
   assert.equal(sshCommand('Ved Sharma', 'pc.ts.net'), 'ssh "Ved Sharma@pc.ts.net"');
+});
+
+test('the exit code of the administrator script comes back, after word that it was allowed to start', { skip: process.platform !== 'win32' }, async () => {
+  // Started the same way, but without asking for administrator rights.
+  let accepted = 0;
+  assert.equal(await runAsAdmin('Start-Sleep -Milliseconds 300; exit 12', () => { accepted++; }, 'Open'), 12);
+  assert.equal(accepted, 1);
+  assert.equal(await runAsAdmin('exit 0', () => {}, 'NoSuchVerb'), 1223);
 });
 
 test('the administrator script parses, and repairs the config 1.1.0 broke', { skip: process.platform !== 'win32' }, (t) => {

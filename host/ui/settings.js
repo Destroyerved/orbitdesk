@@ -90,9 +90,8 @@ async function renderReach() {
   const web = hasWeb() && isPublic();
   const on = web || !!config.sshCommand;
   $('reachProgress').hidden = !busy;
-  $('reachOn').hidden = busy || !on;
+  $('reachOn').hidden = busy ? !web : !on; // the web address is usable while SSH is still on its way
   $('reachOffered').hidden = busy || on;
-  if (busy) return;
 
   $('reachPitch').textContent = hasWeb()
     ? 'Gives this PC a web address that works from any browser, wherever you are. It uses Tailscale, which is free and needs no changes to your router. If Tailscale isn’t on this PC yet, it gets installed and your browser opens so you can sign in.'
@@ -105,6 +104,8 @@ async function renderReach() {
     if ($('webUrl').textContent !== url) { $('webUrl').textContent = url; $('qrImage').src = await host.qr(url); }
     $('ownerText').textContent = config.ownerEmail || 'your account';
   }
+  for (const el of $('reachOn').children) if (el.id !== 'reachWeb') el.hidden = busy;
+  if (busy) return;
   $('reachSsh').hidden = !config.sshCommand;
   $('sshText').textContent = config.sshCommand || '';
   $('btnAddSsh').hidden = !!config.sshCommand;
@@ -130,13 +131,20 @@ async function refreshReach() {
   renderReach();
 }
 
-const STEPS = { install: 'Install what’s missing', signin: 'Sign in to Tailscale', web: 'Get a web address', ssh: 'Turn on SSH' };
+const STEPS = { install: 'Install Tailscale', signin: 'Sign in to Tailscale', web: 'Get a web address', ssh: 'Turn on SSH' };
 function step({ step: name, status, text }) {
   const li = $('reachSteps').querySelector(`[data-step=${name}]`);
   if (!li) return;
+  if (li.dataset.text !== (text || '')) { li.dataset.text = text || ''; li.dataset.since = Date.now(); }
   li.dataset.status = status;
-  li.querySelector('small').textContent = text || '';
+  showStep(li);
 }
+/** A step that takes long says for how long, so it doesn't look stuck. */
+function showStep(li) {
+  const minutes = li.dataset.status === 'working' ? Math.floor((Date.now() - li.dataset.since) / 60e3) : 0;
+  li.querySelector('small').textContent = `${li.dataset.text || ''}${minutes ? ` ${minutes} min so far.` : ''}`;
+}
+setInterval(() => { if (busy) document.querySelectorAll('#reachSteps li[data-status]').forEach(showStep); }, 5000);
 
 async function setUpReach(ssh) {
   busy = true;

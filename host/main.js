@@ -356,14 +356,15 @@ async function reachFromAnywhere({ ssh }) {
     const r = await anywhere.setup({
       webPort: server.running ? server.port : null, ssh: !!ssh,
       onStep: (step, status, text) => toUi('anywhere', { step, status, text }),
+      onWeb: ({ url, webPort }) => { // kept even if SSH fails afterwards
+        server.stopCloudflare();
+        cfg.set({ embeddedServer: { ...cfg.get('embeddedServer'), exposure: 'funnel', publicUrl: url, publicPort: webPort } });
+        server.setPublicUrl(url);
+        toUi('server', serverView());
+        toUi('config', cfg.publicView());
+      },
     });
-    const es = { ...cfg.get('embeddedServer') };
-    if (r.url) {
-      server.stopCloudflare();
-      Object.assign(es, { exposure: 'funnel', publicUrl: r.url, publicPort: r.webPort });
-      server.setPublicUrl(r.url);
-    }
-    cfg.set({ embeddedServer: es, sshCommand: r.ssh || cfg.get('sshCommand') });
+    if (r.ssh) cfg.set({ sshCommand: r.ssh });
     return { ...r, config: cfg.publicView(), server: serverView() };
   })().finally(() => { settingUp = null; });
   return settingUp;
