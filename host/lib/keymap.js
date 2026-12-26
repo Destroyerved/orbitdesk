@@ -29,6 +29,7 @@ for (let i = 0; i < 26; i++) map['Key' + String.fromCharCode(65 + i)] = [65 + i]
 for (let i = 0; i < 10; i++) map['Digit' + i] = [48 + i];
 
 module.exports = function codeToVk(code) {
-  const m = map[code];
+  const m = Object.hasOwn(map, code) ? map[code] : null;
   return m ? { vk: m[0], ext: !!m[1] } : null;
 };
+module.exports.codes = Object.keys(map);

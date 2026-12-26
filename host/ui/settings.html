@@ -26,7 +26,7 @@
       <fieldset class="ways">
         <legend>How do you want to reach it?</legend>
         <label class="check"><input type="radio" name="way" value="quick" checked><span>Just try it<small>Gives this PC a web address in under a minute, through Cloudflare. No account needed. The address changes every time OrbitDesk starts.</small></span></label>
-        <label class="check"><input type="radio" name="way" value="tailscale"><span>Set it up to stay<small>Gives this PC an address that never changes, through Tailscale. You need a free Tailscale account, and Windows asks for permission once.</small></span></label>
+        <label class="check"><input type="radio" name="way" value="tailscale"><span>Set it up to stay<small>Gives this PC an address that never changes, through Tailscale. You need a free Tailscale account<span data-linux=" and Tailscale installed.">, and Windows asks for permission once.</span></small></span></label>
         <label class="check sub" id="aioSshOption" hidden><input type="checkbox" id="aioSsh" checked><span>Turn on SSH too<small>Only devices signed in to your Tailscale account can use it.</small></span></label>
         <label class="check"><input type="radio" name="way" value="none"><span>Only on this PC<small>Nothing is reachable from outside. You can change this later.</small></span></label>
       </fieldset>
@@ -76,6 +76,7 @@
           <div>
             <span class="tape" id="pcName"></span>
             <p id="hostStatusText" role="status"></p>
+            <p id="hostProblem" class="bad" hidden></p>
           </div>
           <div class="pc-head-actions"><button class="btn" id="btnRename">Rename</button><button class="btn" id="btnPause">Pause</button></div>
         </div>
@@ -101,7 +102,7 @@
               <div>
                 <h3>With SSH</h3>
                 <div class="copyline"><code id="sshText"></code><button class="btn" id="btnCopySsh">Copy</button></div>
-                <p class="hint">Works from devices that have Tailscale and are signed in to the same Tailscale account. The password is your Windows account's password; a PIN doesn't work.</p>
+                <p class="hint">Works from devices that have Tailscale and are signed in to the same Tailscale account. The password is <span data-linux="your account's password on this computer.">your Windows account's password; a PIN doesn't work.</span></p>
               </div>
             </div>
             <p id="reachQuick" class="hint" hidden>This address lasts until OrbitDesk or this PC restarts. Then you get a new one, shown here.</p>
@@ -171,7 +172,7 @@
           <h2>On this PC</h2>
           <label class="check"><input type="checkbox" data-set="showBorder">Show a bar at the top of the screen while someone is connected</label>
           <label class="check"><input type="checkbox" data-set="notifyOnSession">Send a notification when someone connects</label>
-          <label class="check"><input type="checkbox" data-set="autoStart">Start with Windows</label>
+          <label class="check"><input type="checkbox" data-set="autoStart"><span data-linux="Start when I sign in">Start with Windows</span></label>
         </div>
       </section>
 

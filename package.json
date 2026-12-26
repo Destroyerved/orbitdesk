@@ -2,8 +2,11 @@
   "name": "orbitdesk",
   "private": true,
   "version": "1.2.1",
-  "description": "OrbitDesk — self-hosted remote desktop & remote shell infrastructure (host agent, relay server, desktop/mobile/web clients, CLI).",
+  "description": "Remote access to your own computers: screen, shell, files, SSH and tunnels, with no company in between.",
   "license": "MIT",
+  "author": "Ved Sharma",
+  "homepage": "https://github.com/Destroyerved/orbitdesk",
+  "repository": { "type": "git", "url": "git+https://github.com/Destroyerved/orbitdesk.git" },
   "workspaces": [
     "packages/protocol",
     "server",

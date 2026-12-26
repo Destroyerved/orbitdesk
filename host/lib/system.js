@@ -2,6 +2,7 @@
 const { execFile } = require('node:child_process');
 const os = require('node:os');
 const fs = require('node:fs');
+const path = require('node:path');
 
 const POWER_WIN = {
   lock: ['rundll32.exe', ['user32.dll,LockWorkStation']],
@@ -34,6 +35,16 @@ function power(action) {
   const cmd = table[action];
   if (!cmd) throw new Error(`Power action "${action}" is not supported on ${process.platform}`);
   execFile(cmd[0], cmd[1], { windowsHide: true }, () => {});
+}
+
+/** Linux has no call for "start when I sign in", only a file in a folder every desktop reads. */
+function startWithDesktop(on, program, dir = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart')) {
+  const file = path.join(dir, 'dev.orbitdesk.host.desktop');
+  if (!on) { fs.rmSync(file, { force: true }); return file; }
+  const quoted = `"${program.replace(/["`$\\]/g, '\\$&').replace(/\\/g, '\\\\').replace(/%/g, '%%')}"`;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=OrbitDesk Host\nComment=Lets you reach this computer from your other devices\nExec=${quoted} --hidden\nTerminal=false\n`);
+  return file;
 }
 
 let lastCpu = os.cpus();
@@ -94,4 +105,4 @@ function details() {
   return { ...summary(), disks: disks(), networks: nets };
 }
 
-module.exports = { power, summary, details };
+module.exports = { power, summary, details, startWithDesktop };

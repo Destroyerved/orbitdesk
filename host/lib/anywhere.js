@@ -291,7 +291,7 @@ class Anywhere {
     const needTailscale = !st.installed;
     const needSsh = ssh && !(await this.sshReady());
     if ((needTailscale || needSsh) && this.platform !== 'win32') {
-      throw new Error(needTailscale ? 'Install Tailscale from tailscale.com/download, then press the button again.' : 'Turn on the SSH server on this computer, then press the button again.');
+      throw new Error(needTailscale ? 'Install Tailscale from tailscale.com/download, then press the button again.' : 'Install and start an SSH server on this computer (on Ubuntu: sudo apt install openssh-server), then press the button again.');
     }
     let installing = null;
     if (needTailscale || needSsh) {
@@ -412,6 +412,9 @@ class Anywhere {
   }
 }
 
-const lastLine = (s) => String(s || '').trim().split(/\r?\n/).filter(Boolean).pop() || '';
+/** What Tailscale said, as one line. */
+const lastLine = (s) => (/access denied|--operator/i.test(s)
+  ? 'It only takes orders from the administrator here. Run this once in a terminal, then press the button again: sudo tailscale set --operator=$USER'
+  : String(s || '').trim().split(/\r?\n/).filter(Boolean).pop() || '');
 
 module.exports = { Anywhere, adminScript, SSHD_CONFIG, sshCommand, sshAnswers, runAsAdmin };

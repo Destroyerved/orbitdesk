@@ -1,4 +1,4 @@
-// OrbitDesk Client for Windows — Main Process.
+// OrbitDesk client: main process.
 const { app, BrowserWindow, Tray, Menu, ipcMain, shell, nativeImage, nativeTheme } = require('electron');
 const path = require('node:path');
 

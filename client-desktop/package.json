@@ -3,13 +3,15 @@
   "productName": "OrbitDesk",
   "version": "1.2.1",
   "private": true,
-  "description": "OrbitDesk for Windows — control your PCs, open terminals, move files and run SSH/SFTP/RDP tunnels.",
-  "author": "OrbitDesk",
+  "description": "Use your own computers from this one: their screens, shells, files and ports.",
+  "author": "Ved Sharma",
+  "license": "MIT",
+  "homepage": "https://github.com/Destroyerved/orbitdesk",
   "main": "main.js",
   "type": "commonjs",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win --x64 --publish never"
+    "dist": "electron-builder --x64 --publish never"
   },
   "dependencies": {
     "@orbitdesk/protocol": "1.2.1"
@@ -25,6 +27,23 @@
     "directories": { "output": "dist", "buildResources": "assets" },
     "files": ["main.js", "preload.js", "tunnels.mjs", "app/**", "assets/**", "package.json"],
     "win": { "target": ["nsis"], "icon": "assets/icon.ico" },
-    "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "createDesktopShortcut": true, "shortcutName": "OrbitDesk" }
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "OrbitDesk"
+    },
+    "linux": {
+      "target": ["deb", "AppImage"],
+      "icon": "assets/icons",
+      "executableName": "orbitdesk",
+      "artifactName": "OrbitDesk-Client-${version}-${arch}.${ext}",
+      "category": "Network;RemoteAccess",
+      "maintainer": "Destroyerved <Destroyerved@users.noreply.github.com>",
+      "synopsis": "Use your own computers from this one",
+      "description": "Use your own computers from this one: their screens, shells, files and ports."
+    },
+    "deb": { "packageName": "orbitdesk", "depends": ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0"] }
   }
 }

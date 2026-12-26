@@ -21,7 +21,7 @@ if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.setAppUserModelId('dev.orbitdesk.host');
 
 let cfg, tray, engineWin, settingsWin, indicatorWin;
-const input = new InputInjector();
+const input = new InputInjector({ onProblem: () => toUi('state', stateView()) });
 const server = new EmbeddedServer();
 const anywhere = new Anywhere({ openUrl: (url) => safeOpen(url) });
 const tunnel = new QuickTunnel({ dir: path.join(app.getPath('userData'), 'cloudflared') });
@@ -140,12 +140,20 @@ function updateIndicator() {
   }
 }
 
+/** What the window shows, with anything that keeps the screen of this computer out of reach. */
+const stateView = () => ({
+  ...state,
+  problem: process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland'
+    ? 'This desktop uses Wayland, which keeps other programs from controlling the screen. To see and control it from elsewhere, sign in with an Xorg (X11) session. Shell, files and tunnels work either way.'
+    : input.problem,
+});
+
 // ------------------------------------------------------------------ tray
 function setControl(s, err = null) {
   state.control = s;
   state.controlError = err;
   refreshTray();
-  toUi('state', state);
+  toUi('state', stateView());
 }
 
 function refreshTray() {
@@ -207,12 +215,20 @@ ipcMain.on('engine:state', (e, s) => {
     }
     refreshTray();
     updateIndicator();
-    toUi('state', state);
+    toUi('state', stateView());
   }
 });
 
 ipcMain.handle('engine:approve', (e, info) => (fromEngine(e) ? askApproval(info) : { accept: false }));
 ipcMain.handle('engine:checkPin', (e, pin) => (fromEngine(e) ? cfg.checkPin(pin) : 'bad'));
+
+/** Where a display is on the whole desktop, in real pixels, which is what mouse positions use. */
+function inPixels(d) {
+  if (process.platform === 'win32') return screen.dipToScreenRect(null, d.bounds);
+  if (process.platform !== 'linux') return d.bounds;
+  const { x, y } = screen.dipToScreenPoint?.({ x: d.bounds.x, y: d.bounds.y }) ?? { x: d.bounds.x * d.scaleFactor, y: d.bounds.y * d.scaleFactor };
+  return { x: Math.round(x), y: Math.round(y), width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor) };
+}
 
 ipcMain.handle('engine:sources', async (e) => {
   if (!fromEngine(e)) return [];
@@ -221,7 +237,7 @@ ipcMain.handle('engine:sources', async (e) => {
   const primary = screen.getPrimaryDisplay().id;
   return sources.map((s, i) => {
     const d = displays.find((x) => String(x.id) === String(s.display_id)) || displays[i] || displays[0];
-    const phys = process.platform === 'win32' ? screen.dipToScreenRect(null, d.bounds) : d.bounds;
+    const phys = inPixels(d);
     return {
       id: s.id, name: s.name || `Display ${i + 1}`, displayId: String(d.id), primary: d.id === primary,
       rect: phys, scale: d.scaleFactor, size: { width: phys.width, height: phys.height },
@@ -268,7 +284,7 @@ const serverView = () => ({
 });
 
 uiHandle('ui:get', async () => ({
-  config: cfg.publicView(), state, version: app.getVersion(),
+  config: cfg.publicView(), state: stateView(), version: app.getVersion(), platform: process.platform,
   server: serverView(), hostname: os.hostname(), user: os.userInfo().username,
 }));
 
@@ -475,6 +491,7 @@ uiHandle('ui:finish-setup', () => { cfg.set({ setupDone: true }); return cfg.pub
 
 function applyAutoStart() {
   if (!app.isPackaged) return;
+  if (process.platform === 'linux') { system.startWithDesktop(!!cfg.get('autoStart'), process.env.APPIMAGE || process.execPath); return; }
   app.setLoginItemSettings({ openAtLogin: !!cfg.get('autoStart'), args: ['--hidden'] });
 }
 

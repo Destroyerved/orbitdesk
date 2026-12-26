@@ -3,12 +3,14 @@
   "productName": "OrbitDesk Host",
   "version": "1.2.1",
   "private": true,
-  "description": "OrbitDesk host agent — makes this PC remotely accessible (screen, input, terminal, files, tunnels) and can run the OrbitDesk server itself.",
-  "author": "OrbitDesk",
+  "description": "Lets you reach this computer from your other devices: its screen, shell, files and ports.",
+  "author": "Ved Sharma",
+  "license": "MIT",
+  "homepage": "https://github.com/Destroyerved/orbitdesk",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "node ../scripts/bundle-server.mjs host/build/server --install && electron-builder --win --x64 --publish never"
+    "dist": "node ../scripts/bundle-server.mjs host/build/server --install && electron-builder --x64 --publish never"
   },
   "dependencies": {
     "@lydell/node-pty": "1.2.0-beta.15",
@@ -27,7 +29,7 @@
       "main.js", "preload.js", "lib/**", "engine/**", "ui/**", "assets/**", "package.json",
       "!**/*.map"
     ],
-    "asarUnpack": ["lib/input-helper.ps1", "node_modules/@lydell/**"],
+    "asarUnpack": ["lib/input-helper.*", "node_modules/@lydell/**"],
     "extraResources": [
       { "from": "build/server", "to": "server" },
       { "from": "build/server/node_modules", "to": "server/node_modules" }
@@ -39,6 +41,17 @@
       "runAfterFinish": true,
       "createDesktopShortcut": true,
       "shortcutName": "OrbitDesk Host"
-    }
+    },
+    "linux": {
+      "target": ["deb", "AppImage"],
+      "icon": "assets/icons",
+      "executableName": "orbitdesk-host",
+      "artifactName": "OrbitDesk-Host-${version}-${arch}.${ext}",
+      "category": "Network;RemoteAccess",
+      "maintainer": "Destroyerved <Destroyerved@users.noreply.github.com>",
+      "synopsis": "Reach this computer from your other devices",
+      "description": "Lets you reach this computer from your other devices: its screen, shell, files and ports."
+    },
+    "deb": { "packageName": "orbitdesk-host", "depends": ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0", "python3"] }
   }
 }

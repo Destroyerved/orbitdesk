@@ -1,11 +1,21 @@
-// Drives the PowerShell/SendInput helper. Input arrives from remote sessions as
+// Moves the mouse and types. The work is done by a small helper program: PowerShell with
+// SendInput on Windows, Python with XTEST on Linux. Input arrives from remote sessions as
 // display-relative normalized coordinates and physical key codes.
 const { spawn } = require('node:child_process');
 const path = require('node:path');
-const codeToVk = require('./keymap');
+
+const HELPERS = {
+  win32: { file: 'input-helper.ps1', keys: require('./keymap'), command: (script) => ['powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script]] },
+  linux: { file: 'input-helper.py', keys: require('./keymap-linux'), command: (script) => ['python3', ['-u', script]] },
+};
 
 class InputInjector {
-  constructor() {
+  /** @param {{ env?: NodeJS.ProcessEnv, onProblem?: (text:string)=>void }} [o] */
+  constructor({ env = process.env, onProblem = () => {} } = {}) {
+    this.helper = HELPERS[process.platform];
+    this.env = env;
+    this.onProblem = onProblem;
+    this.problem = ''; // why this computer can't be controlled, in words for its owner
     this.proc = null;
     this.ready = false;
     this.queue = [];
@@ -13,15 +23,19 @@ class InputInjector {
   }
 
   _script() {
-    // electron-builder unpacks the script next to app.asar so PowerShell can read it.
-    return path.join(__dirname, 'input-helper.ps1').replace('app.asar', 'app.asar.unpacked');
+    // electron-builder unpacks the script next to app.asar so the other program can read it.
+    return path.join(__dirname, this.helper.file).replace('app.asar', 'app.asar.unpacked');
   }
 
   start() {
-    if (this.proc || process.platform !== 'win32') return;
-    this.proc = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this._script()], {
-      windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+    if (this.proc || !this.helper || this.problem) return;
+    const [program, args] = this.helper.command(this._script());
+    this.proc = spawn(program, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: this.env });
+    this.proc.on('error', (err) => {
+      this.proc = null;
+      this._fail(err.code === 'ENOENT' ? 'Install python3 to control this computer from another device.' : `The mouse and keyboard helper would not start: ${err.message}`);
     });
+    this.proc.stdin.on('error', () => {}); // it ended; "exit" deals with that
     this.proc.stdout.on('data', (d) => {
       if (!this.ready && String(d).includes('READY')) {
         this.ready = true;
@@ -29,11 +43,22 @@ class InputInjector {
         this.queue = [];
       }
     });
-    this.proc.stderr.on('data', (d) => console.error('[input]', String(d).trim()));
+    this.proc.stderr.on('data', (d) => {
+      const text = String(d).trim();
+      console.error('[input]', text);
+      if (text.startsWith('NO-X11 ')) this._fail(text.slice(7));
+    });
     this.proc.on('exit', () => {
       this.proc = null; this.ready = false;
       setTimeout(() => this.start(), 1000); // self-heal
     });
+  }
+
+  /** Trying again won't help. */
+  _fail(text) {
+    this.problem = text;
+    this.queue = [];
+    this.onProblem(text);
   }
 
   _cmd(line) {
@@ -66,21 +91,22 @@ class InputInjector {
         return this._cmd(`W ${clamp(ev[1])} ${clamp(ev[2])}`);
       }
       case 'kd': case 'ku': {
-        const k = codeToVk(String(ev[1]));
+        const k = this.helper?.keys(String(ev[1]));
         if (!k) return;
         if (ev[0] === 'kd') this.down.add(ev[1]); else this.down.delete(ev[1]);
         return this._cmd(`K ${k.vk} ${ev[0] === 'kd' ? 1 : 0} ${k.ext ? 1 : 0}`);
       }
       case 't': {
+        const enter = this.helper?.keys('Enter').vk;
         for (const ch of String(ev[1]).slice(0, 2000)) {
-          if (ch === '\n') { this._cmd('K 13 1 0'); this._cmd('K 13 0 0'); }
+          if (ch === '\n') { this._cmd(`K ${enter} 1 0`); this._cmd(`K ${enter} 0 0`); }
           else this._cmd(`U ${ch.codePointAt(0)}`);
         }
         return;
       }
       case 'combo': {
         // e.g. ['combo', ['ControlLeft','ShiftLeft','Escape']]
-        const keys = (ev[1] || []).map(codeToVk).filter(Boolean).slice(0, 5);
+        const keys = (Array.isArray(ev[1]) ? ev[1] : []).map((c) => this.helper?.keys(String(c))).filter(Boolean).slice(0, 5);
         keys.forEach((k) => this._cmd(`K ${k.vk} 1 ${k.ext ? 1 : 0}`));
         keys.reverse().forEach((k) => this._cmd(`K ${k.vk} 0 ${k.ext ? 1 : 0}`));
         return;

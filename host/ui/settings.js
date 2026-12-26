@@ -6,6 +6,7 @@ let config = {};
 let live = { control: 'offline', sessions: [] };
 let server = {};
 let reach = null; // what Tailscale reports, see Anywhere.overview()
+let onWindows = true;
 let busy = false; // "reach it from anywhere" is being set up
 
 /** Errors from the main process arrive as "Error invoking remote method 'x': Error: message". */
@@ -64,6 +65,8 @@ document.querySelectorAll('.nav-link').forEach((b) => b.addEventListener('click'
 
 // ------------------------------------------------------------------ this PC
 function renderStatus() {
+  $('hostProblem').textContent = live.problem || '';
+  $('hostProblem').hidden = !live.problem;
   const online = live.control === 'online' && !config.paused;
   $('pcName').textContent = config.deviceName || '';
   $('pcName').classList.toggle('off', !online);
@@ -131,7 +134,7 @@ async function renderReach() {
 async function refreshReach() {
   if (busy) return;
   try { reach = await host.anywhere('overview'); } catch { reach = null; }
-  $('sshOnlyPanel').hidden = !!reach?.sshServer;
+  $('sshOnlyPanel').hidden = !!reach?.sshServer || !onWindows; // elsewhere it belongs to the system
   renderReach();
 }
 
@@ -360,6 +363,8 @@ async function applyConfig(next) {
 
 async function load() {
   const data = await host.get();
+  onWindows = data.platform === 'win32';
+  if (!onWindows) for (const el of document.querySelectorAll('[data-linux]')) el.textContent = el.dataset.linux;
   live = data.state;
   server = data.server;
   $('versionText').textContent = data.version;
