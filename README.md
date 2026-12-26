@@ -1,192 +1,163 @@
+<img src="web/assets/icon.png" width="76" height="76" alt="OrbitDesk's logo: a black ring on a line, on yellow">
+
 # OrbitDesk
 
-<img src="web/assets/icon.png" width="72" height="72" alt="">
+Open your own computers from anywhere: their screen, a shell, their files. In a browser, on your phone or from a terminal. It's free, the code is open, and it runs on your own machines.
 
-Open your own computers from anywhere: their screen, a shell, their files, and SSH. You run the server yourself, or let the host app run it for you. The server passes sessions along but can't read them.
+**[Try the demo](https://destroyerved.github.io/orbitdesk/app/)** · **[Download](https://github.com/Destroyerved/orbitdesk/releases/latest)** · [Website](https://destroyerved.github.io/orbitdesk/)
 
-![A PC's desktop open in a browser tab](website/assets/screen.webp)
+![A PC's desktop open in a browser tab, with buttons for the clipboard, power and full screen above it](website/assets/screen.webp)
 
-- **Screen**: every monitor, the clipboard both ways, Ctrl+Alt+Del. Goes directly between the two devices when it can, and through the server when it can't.
-- **Shell**: PowerShell, Command Prompt, Bash, Zsh or WSL in a tab.
-- **Files**: browse, upload, download, rename, delete.
-- **Phone**: tap to click, hold to right-click, two fingers to scroll, and the phone's own keyboard.
-- **SSH and tunnels**: plain `ssh` over Tailscale, or any port through the desktop client and the `orbit` command.
-- **Access**: a password per PC or an Allow button on it, two-step sign-in, sharing, permissions per PC, and a history of who connected.
+The demo needs no account and no install. Its computers are simulated inside your browser tab, but the app, the protocol and the encryption are the real ones.
 
----
+## What you can do with it
 
-## Reach a PC from Anywhere
+- **Use the screen.** All monitors, with the clipboard going both ways. The picture travels straight between the two devices when it can.
+- **Open a shell.** PowerShell, Command Prompt, Bash or Zsh, in a tab.
+- **Move files.** Browse, upload, download, rename and delete.
+- **Bring a port to you.** Remote Desktop, a database or a local website, as if it ran on your own computer.
+- **Connect with SSH.** From outside too, so VS Code and SFTP programs work.
+- **Share.** Let someone else use one of your computers, to control it or only to watch, and see in the history who connected.
 
-1. Start OrbitDesk Host on the PC (`npm run host`, or the installer).
-2. Enter an email and a password, and press **Set up this PC**.
-3. Windows asks for permission once. Then your browser opens to sign in to [Tailscale](https://tailscale.com), and possibly a second time to allow a public address. A free account is enough.
-4. The app shows a web address with a code to scan, and an `ssh` command.
+## Download
 
-That one button installs Tailscale if it is missing (after checking that Tailscale signed the download), turns on Windows' SSH server, starts the OrbitDesk server, and gives it an HTTPS address through Tailscale Funnel. Nothing changes on the router.
+| | For the PC you want to reach | To connect from |
+| :--- | :--- | :--- |
+| **Windows** 10, 11 | [OrbitDesk Host](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Host-Windows.exe) | any browser, or [the app](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Client-Windows.exe) |
+| **Ubuntu, Debian** | [OrbitDesk Host (.deb)](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Host-Linux.deb) | any browser, or [the app (.deb)](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Client-Linux.deb) |
+| **Other Linux** | [OrbitDesk Host (AppImage)](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Host-Linux.AppImage) | any browser, or [the app (AppImage)](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Client-Linux.AppImage) |
+| **Android** 10 and newer | not possible | any browser, or [the app (.apk)](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Android.apk) |
+| **iPhone, iPad** | not possible | Safari: Share, then **Add to Home Screen** |
+| **Mac** | not yet | any browser |
+| **Terminal** | | `npm install -g https://github.com/Destroyerved/orbitdesk/releases/latest/download/orbitdesk-cli.tgz` |
 
-Worth knowing:
+Windows may say it "protected your PC", because the setup files aren't signed with a paid certificate. Choose **More info**, then **Run anyway**. Every release lists a checksum for each file.
 
-- The web address works from any browser, with nothing installed there. Everyone on the internet can see its sign-in page, and its name appears in public certificate logs, so turn on two-step sign-in under **Account**.
-- SSH is not public. It listens on the PC itself only, and Tailscale passes it on to your own Tailscale devices, so the device you connect *from* needs Tailscale too. The password is the Windows account's password, not a PIN. An SSH server you had set up yourself keeps its settings.
-- After a restart, the screen is available again once someone has signed in to Windows. SSH works before that.
-- Tailscale asks for a new sign-in after some months unless you choose "Disable key expiry" for the PC. The app shows the date.
-- **Turn off** takes both addresses back. Tailscale and the SSH server stay installed.
+## Set up a PC
 
----
+1. Install **OrbitDesk Host** on the computer you want to reach, and open it.
+2. Enter an email and a password, choose how you want to reach the PC, and press **Set up this PC**.
+3. Open the address it shows, on any device. There's a code to scan for your phone.
 
-## Monorepo Architecture
+![OrbitDesk Host asking for an email, a password and how to reach the PC](website/assets/host.webp)
 
-```text
-orbitdesk/
-├── packages/
-│   ├── ui/              # Shared colours, type and form styles, copied into each app by npm run sync
-│   └── protocol/        # Isomorphic E2E crypto (ECDH/ECDSA/AES-GCM), Mux, API/Control clients, Node TunnelClient
-├── server/              # Express + WebSocket blind relay, SQLite (node:sqlite), TOTP 2FA, accounts, audit
-├── host/                # Electron host agent: screen capture, Win32 input injection, PTY, files, tunnels, embedded server, Tailscale setup
-├── client-desktop/      # Electron desktop client with native local TCP tunnel listeners
-├── cli/                 # "orbit" CLI tool for remote shells, tunnels, file transfers, and SSH ProxyCommand
-├── web/                 # Progressive Web App (PWA) served by server at /app
-├── website/             # Public project landing page served at /
-├── demo/                # In-browser demo: simulated PCs behind the real web app
-├── test/                # Tests for the web client and the built demo
-└── scripts/             # Asset sync, icon generation, and bundling utilities
+There are three ways to reach it. All are free, and none needs a change on your router.
+
+| | Just try it | Set it up to stay | Your own server |
+| :--- | :--- | :--- | :--- |
+| **Goes through** | Cloudflare | [Tailscale](https://tailscale.com) | a Linux machine of yours |
+| **Account needed** | none | a free Tailscale account | none |
+| **Address** | changes each time OrbitDesk starts | always the same | your own domain |
+| **SSH from outside** | through the `orbit` command | with any SSH program | through the `orbit` command |
+| **Good for** | trying it, helping someone once | a PC you'll come back to | several PCs, or a team |
+
+On Windows, the second way installs Tailscale and the SSH server for you. On Linux, [install Tailscale](https://tailscale.com/download/linux) first. For the third way, see [Run your own server](docs/server.md).
+
+## On your phone
+
+<img src="docs/images/phone-shell.webp" width="225" align="right" alt="A shell in the Android app, with a row of extra keys above the phone's keyboard">
+<img src="website/assets/phone.webp" width="225" align="right" alt="The list of computers in the Android app">
+
+The Android app and the page in a phone's browser work the same way:
+
+- Tap to click, hold to right-click, and scroll with two fingers.
+- **Keyboard** types on the PC with the phone's own keyboard, in any language it has.
+- The shell gets a row with the keys a phone doesn't have: Esc, Tab, Ctrl and the arrows.
+- **Full screen** hides everything but the picture. Turn the phone sideways for it.
+
+The app also saves files to Downloads, copies to the clipboard without asking each time, and uses the Back button.
+
+On an iPhone, open your address in Safari, tap Share, then **Add to Home Screen**. From then on it opens like an app.
+
+<br clear="right">
+
+## In a terminal
+
+![The orbit command open in a terminal: its logo, a list of computers, and the commands it knows](website/assets/terminal.webp)
+
+`orbit` on its own fills the window: pick a computer with the arrow keys, then open a shell, browse its files or bring one of its ports to you. Type `/` to see everything it can do. For scripts, each of those is also a command:
+
+```bash
+orbit login desk.example.com
+orbit shell studio-pc
+orbit files studio-pc get report.pdf
+orbit tunnel studio-pc 3389           # then connect Remote Desktop to 127.0.0.1:3389
+orbit ssh home-server sam
 ```
 
----
+`orbit help` lists the rest. It needs [Node.js](https://nodejs.org) 22.13 or newer.
 
-## Quick Start
+## Who can see your screen
 
-### 1. Prerequisites
-- **Node.js**: v22.13 or newer (uses built-in `node:sqlite`, `WebSocket`, and WebCrypto)
-- **npm**: v10+
+You, and the people you share a computer with. What you see, type and copy is encrypted on one device and decrypted on the other, so the server in between can't read it.
 
-### 2. Installation
+The PC has the last word. It asks for its own password, or shows a box that someone sitting there has to accept. While anyone is connected, a bar at the top of its screen says who, with a button to end it.
+
+Two things to know:
+
+- In a browser, the page itself comes from the server, so use a server you trust. The Windows, Linux and Android apps carry their own copy.
+- The sign-in page can be reached from the whole internet. Turn on two-step sign-in under **Account**.
+
+[How the security works](docs/security.md) has the details.
+
+## What it can't do yet
+
+- Send sound.
+- Show the sign-in screen. After a restart, the screen is available once someone has signed in to that computer.
+- Click "Do you want to allow this app to make changes" on Windows, which keeps those boxes away from other programs.
+- Control a Linux desktop that runs on Wayland. Choose "on Xorg" when you sign in. Shell and files work on both.
+- Control a Mac.
+
+## How it works
+
+```mermaid
+flowchart LR
+  you["Your device<br/>browser, phone, app or terminal"]
+  server["Server<br/>accounts, and passing sessions on"]
+  pc["The PC<br/>OrbitDesk Host"]
+  you -- "encrypted for the PC" --> server -- "still encrypted" --> pc
+  you <-. "picture, directly when possible (WebRTC)" .-> pc
+```
+
+OrbitDesk Host opens a connection to the server and waits. When you pick the PC, both sides agree on a key that the server never sees, and everything after that is encrypted with it. The server can be the PC itself: the host app has one built in, and that's what the first two ways use.
+
+It's written in JavaScript, with Electron for the desktop apps and a little Java for the Android app. The web app uses no framework and no build step.
+
+```text
+host/             the app for the PC you want to reach (Electron)
+web/              the web app, also inside the desktop and Android apps
+android/          the Android app
+client-desktop/   the desktop app to connect with (Electron)
+cli/              the orbit command
+server/           accounts, sign-in and the relay (Express, WebSocket, SQLite)
+packages/         the encrypted protocol, and the look the apps share
+website/          the page at the server's address
+demo/             the simulated computers in the demo
+test/, */test/    the tests
+scripts/          icons, the demo and the release files
+```
+
+## Build it yourself
+
+You need [Node.js](https://nodejs.org) 22.13 or newer.
+
 ```bash
 git clone https://github.com/Destroyerved/orbitdesk.git
 cd orbitdesk
 npm install
-```
-
-### 3. Run the Server
-```bash
-npm run server
-```
-- Web Application (PWA): `http://127.0.0.1:7443/app`
-- Public Landing Page: `http://127.0.0.1:7443/`
-- Health Check: `http://127.0.0.1:7443/healthz`
-
-The first account created becomes the server administrator. By default, subsequent accounts require an invite code (`registration: "invite"`), which can be created in the Admin tab or via the server maintenance CLI:
-```bash
-node server/src/cli.js invite [--admin]
-node server/src/cli.js set-registration <open|invite|closed>
-node server/src/cli.js reset-2fa <email>
-```
-
-### 4. Self-Host with Docker
-```bash
-docker compose up -d
-```
-Persistent SQLite data and downloads are stored in the `orbitdesk_data` volume (`/data`).
-
-### 5. Run the Host Agent
-```bash
-npm run host
-```
-The host agent appears in your system tray and opens its setup screen. **Set up this PC** runs a server on the PC itself; **Use an existing server** connects it to one you already have, with the code from **Add a computer** in the web app.
-
-### 6. Run the Desktop Client
-```bash
-npm run client
-```
-
----
-
-## Live Demo
-
-```bash
-npm run build:demo
-```
-This writes a static site to `demo/dist`: the landing page, and under `app/` the unmodified web app connected to simulated PCs that run inside the visitor's browser tab. Sessions use the real protocol and encryption, but there is no server behind it and no real computer to reach, so it can go on any static host, including in a sub-folder.
-
----
-
-## `orbit` CLI Reference
-
-Install the CLI globally (or link locally):
-```bash
-npm install -g ./cli
-```
-
-| Command | Description |
-| :--- | :--- |
-| `orbit login [server]` | Authenticate with an OrbitDesk server (supports 2FA TOTP) |
-| `orbit logout` | Revoke the active session and clear stored credentials |
-| `orbit whoami` | Print the authenticated user, role, 2FA status, and server |
-| `orbit devices` / `orbit ls` | List owned and shared computers with live online status |
-| `orbit shell <device>` | Open an interactive remote terminal (`--shell` optional) |
-| `orbit ssh <device> [user]` | Launch `ssh` using `orbit tunnel ... --stdio` as `ProxyCommand` |
-| `orbit tunnel <device> <target>` | Listen locally and forward TCP traffic (e.g. `3389:127.0.0.1:3389`) |
-| `orbit tunnel <device> <target> -s` | Pipe TCP stream over stdin/stdout for OpenSSH `ProxyCommand` |
-| `orbit files <device> ls [path]` | List files and directories on the remote host |
-| `orbit files <device> get <remote> [local]` | Download a remote file |
-| `orbit files <device> put <local> <remote>` | Upload a local file |
-| `orbit files <device> mkdir <remote>` | Create a directory on the remote host |
-| `orbit files <device> rm <remote>` | Move a file/directory to trash (`--permanent` to bypass trash) |
-
-Global CLI flags: `--server <url>`, `--pin <password>`, `--accept-new-key`, `--json`.
-
-Example `~/.ssh/config` integration:
-```sshconfig
-Host orbit-*
-  ProxyCommand orbit tunnel %h 127.0.0.1:22 --stdio
-```
-With that, `ssh you@orbit-studio-pc` reaches the computer called "Studio PC", through OrbitDesk and without Tailscale.
-
----
-
-## Server Environment Variables
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `ORBIT_PORT` | `7443` | HTTP/WebSocket listen port |
-| `ORBIT_HOST` | `127.0.0.1` | Bind address (set `0.0.0.0` behind reverse proxy or Docker) |
-| `ORBIT_PUBLIC_URL` | *(unset)* | Public HTTPS URL for reverse-proxied deployments |
-| `ORBIT_DATA` | `./server/data` | SQLite database and downloads directory |
-| `ORBIT_DOWNLOADS` | `$ORBIT_DATA/downloads` | Directory served at `/downloads` |
-| `ORBIT_TRUST_PROXY` | `loopback` | Express `trust proxy` configuration |
-| `ORBIT_TLS_CERT` / `ORBIT_TLS_KEY` | *(unset)* | Optional direct TLS certificate/key paths |
-| `ORBIT_SESSION_DAYS` | `30` | Login session token lifetime in days |
-
----
-
-## Security Model
-
-1. **Identity & TOFU**: Each host generates an ECDSA P-256 identity keypair stored via Electron `safeStorage` (Windows DPAPI). Clients pin the host public key on first connection and block connections with a fingerprint warning if the key changes.
-2. **E2E Session Encryption**: Every session executes an ephemeral ECDH P-256 exchange over the relay, signed by the host's identity key over `orbitdesk/v1|<sid>|<clientEph>|<hostEph>`. Directional AES-256-GCM keys are derived via HKDF-SHA256 using an implicit 96-bit counter nonce so dropped, replayed, or reordered frames immediately terminate the pipe.
-3. **Host Access Controls**: Hosts enforce either an unattended access password (`scrypt` + lockout after 8 failed attempts) or an interactive always-on-top approval prompt with View-Only mode, granular capability toggles, and a tunnel target whitelist.
-4. **Server Hardening**: `scrypt` password hashing (`N=32768`), RFC 6238 TOTP 2FA with replay-step protection, sliding-window rate limiters, and strict Content Security Policy headers.
-
----
-
-## Testing & Packaging
-
-Run the full test suite across protocol, server, host session engine, CLI, web client, and demo:
-```bash
 npm test
 ```
 
-Redraw the PNG, ICO and SVG icons (the shape is in `scripts/make-icons.mjs`):
-```bash
-npm run icons
-```
+| Command | What it does |
+| :--- | :--- |
+| `npm run host` | starts OrbitDesk Host |
+| `npm run client` | starts the desktop app |
+| `npm run server` | starts only the server, at `http://127.0.0.1:7443` |
+| `npm run build:host`, `npm run build:client` | build the setup files, for the system you run them on |
+| `npm run build:android` | builds the APK. Needs the Android SDK and Java 17 or newer |
+| `npm run build:cli` | packs the `orbit` command |
+| `npm run build:demo` | builds the demo as a static site, in `demo/dist` |
 
-Build Windows installers for host and desktop client:
-```bash
-npm run build:all
-```
+## Licence
 
----
-
-## License
-
-MIT License — see [LICENSE](LICENSE).
+[MIT](LICENSE). Made by [Ved Sharma](https://github.com/Destroyerved).

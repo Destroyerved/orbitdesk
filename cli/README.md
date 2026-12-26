@@ -1,8 +1,8 @@
 # orbit
 
 Your own computers, from a terminal. `orbit` is the command line for
-[OrbitDesk](https://github.com/Destroyerved/orbitdesk), which gives you remote access to your
-computers without a company in between.
+[OrbitDesk](https://github.com/Destroyerved/orbitdesk), open-source remote access to your own
+computers, through a server you run yourself.
 
 ```
 npm install -g https://github.com/Destroyerved/orbitdesk/releases/latest/download/orbitdesk-cli.tgz
