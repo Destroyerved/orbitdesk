@@ -9,10 +9,11 @@ browser tab. The app around it is the
 real one, encryption included.
 
 Things to try:
-- type here
+- type something here
 - drag a window by its title
-- draw something in Paint
-- open the shell and run: cat Documents/notes.txt
+- draw in Paint
+- copy a line, then press Copy from PC
+- go back, open a shell and type help
 `;
 
 const windowsDisk = (extra = {}) => new DemoFiles({
@@ -27,7 +28,7 @@ const windowsDisk = (extra = {}) => new DemoFiles({
           'budget.csv': 'month,rent,food,travel\nOct,820,310,95\nNov,820,287,140\nDec,820,365,60\n',
           ...extra,
         },
-        Downloads: { 'readme.md': '# Downloads\n\nDrop a file on the file manager and it lands on this PC.\n' },
+        Downloads: { 'readme.md': '# Downloads\n\nUpload a file in OrbitDesk and it lands in this folder.\n' },
         Pictures: {},
       },
     },
@@ -40,7 +41,7 @@ export const machines = [
     id: 'studio', name: 'Studio PC', platform: 'win32', online: true, user: 'demo', permissions: ALL,
     notes: 'C:\\Users\\demo\\Documents\\notes.txt', displays: 2,
     colors: ['#a9c6cf', '#5d8a8c', '#2f5d5a'],
-    files: windowsDisk({ 'project-plan.md': '# Project plan\n\n1. Ship the relay\n2. Invite the team\n3. Celebrate\n' }),
+    files: windowsDisk({ 'kitchen.md': '# New kitchen\n\n1. Measure the wall again\n2. Order the worktop\n3. Ask the electrician about March\n' }),
     info: { hostname: 'STUDIO-01', os: 'Windows 11 Pro', arch: 'x64', cpu: 23, cpuModel: 'AMD Ryzen 7 7700', cores: 16, memTotal: 32 * GB, memFree: 18.4 * GB, uptime: 3 * 86400 + 4000 },
   },
   {
