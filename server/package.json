@@ -1,6 +1,6 @@
 {
   "name": "@orbitdesk/server",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "private": true,
   "type": "module",
   "description": "The OrbitDesk server: accounts, the web app, and passing encrypted sessions between two devices.",
