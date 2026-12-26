@@ -1,0 +1,54 @@
+import groovy.json.JsonSlurper
+
+plugins { id 'com.android.application' }
+
+// One version for the whole project: 1.3.0 is also version code 10300.
+def orbit = new JsonSlurper().parse(file('../../package.json')).version
+def (major, minor, patch) = orbit.tokenize('.')*.toInteger()
+
+// The release key stays outside the project. Without it the release build is left unsigned.
+def signing = new Properties()
+def signingFile = file(System.getenv('ORBITDESK_SIGNING') ?: "${System.getProperty('user.home')}/.android/orbitdesk-release.properties")
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace 'dev.orbitdesk.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'dev.orbitdesk.app'
+        minSdk 29
+        targetSdk 36
+        versionCode major * 10000 + minor * 100 + patch
+        versionName orbit
+    }
+    signingConfigs {
+        if (signing) release {
+            storeFile file(signing.storeFile)
+            storePassword signing.storePassword
+            keyAlias signing.keyAlias
+            keyPassword signing.keyPassword
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (signing) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { warningsAsErrors true; disable 'OldTargetApi', 'AndroidGradlePluginVersion', 'GradleDependency' }
+}
+
+// The app shows the same pages as the web app. scripts/sync-web.mjs puts them in assets/www.
+tasks.register('checkWebApp') {
+    doLast {
+        if (!file('src/main/assets/www/index.html').exists()) throw new GradleException('Run "npm run sync" in the project folder first: it copies the web app into the Android app.')
+    }
+}
+preBuild.dependsOn 'checkWebApp'

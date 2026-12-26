@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">OrbitDesk</string>
+    <string name="no_app_for_link">No app on this phone can open that link.</string>
+    <string name="no_webview">OrbitDesk needs Android System WebView. Turn it on or install it from the Play Store.</string>
+</resources>

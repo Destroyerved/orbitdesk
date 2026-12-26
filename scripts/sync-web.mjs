@@ -2,7 +2,7 @@
 //   packages/protocol/src  -> web/lib/protocol, host/engine/protocol
 //   xterm (node_modules)   -> web/vendor
 //   packages/ui + font     -> vendor/ of the web app, the host windows and the website
-//   web/                   -> client-desktop/app, mobile/www
+//   web/                   -> client-desktop/app and the Android app
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,8 +49,6 @@ for (const dir of ['web/vendor', 'host/ui/vendor', 'website/vendor']) {
 
 if (fs.existsSync(r('web/index.html'))) {
   copyDir(r('web'), r('client-desktop/app'));
-  if (fs.existsSync(r('mobile'))) {
-    copyDir(r('web'), r('mobile/www'));
-  }
+  if (fs.existsSync(r('android'))) copyDir(r('web'), r('android/app/src/main/assets/www'));
 }
 console.log('orbitdesk: synced protocol + web assets');

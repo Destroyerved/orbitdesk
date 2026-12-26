@@ -17,9 +17,7 @@ website/vendor/
 host/ui/vendor/
 host/engine/protocol/
 client-desktop/app/
-mobile/www/
-mobile/android/
-mobile/ios/
+android/app/src/main/assets/www/
 
 .DS_Store
 Thumbs.db

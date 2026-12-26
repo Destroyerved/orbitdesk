@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#e9ebed</color>
+    <color name="session">#1b1e20</color>
+    <color name="tape">#ffd60a</color>
+    <color name="ink">#17191b</color>
+</resources>
