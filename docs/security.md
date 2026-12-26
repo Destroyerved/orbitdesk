@@ -36,6 +36,16 @@ The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` 
 - Two-step sign-in uses the usual 6-digit codes (TOTP). Each code works once.
 - Every sign-in can be ended from **Account**, which also ends the sessions it opened.
 
+## What the apps contact by themselves
+
+Your own server, and besides that only these:
+
+- **GitHub, once a day**, to see whether a newer version is out. GitHub sees your internet address and nothing about you or your computers. Nothing is downloaded or installed without you. You can turn it off in OrbitDesk Host under **Who gets in**, in the desktop and Android apps under **Account**, and for `orbit` by setting `ORBIT_NO_UPDATE_CHECK=1`.
+- **Google's and Cloudflare's STUN servers**, when you open a screen. They tell each device its own internet address, so that the two can find a direct way to each other. They don't see the picture.
+- **Cloudflare or Tailscale**, if you chose one of them to reach the PC. OrbitDesk Host also downloads their program from them if it isn't there yet, and checks who signed it.
+
+There are no statistics, and nothing is reported to the people who make OrbitDesk.
+
 ## Reporting a problem
 
 If you find a security problem, please [report it privately](https://github.com/Destroyerved/orbitdesk/security/advisories/new) instead of opening an issue.

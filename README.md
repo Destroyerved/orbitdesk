@@ -87,7 +87,7 @@ orbit ssh home-server sam
 
 The first time, it asks for your server's address. On the PC itself, press Enter to use the one shown. Anywhere else, enter the address OrbitDesk Host shows on its **This PC** page.
 
-`orbit help` lists the rest. It needs [Node.js](https://nodejs.org) 22.13 or newer.
+`orbit update` gets the newest version, and `orbit help` lists the rest. It needs [Node.js](https://nodejs.org) 22.13 or newer.
 
 ## Who can see your screen
 

@@ -2,6 +2,11 @@
 
 What changed in each version, newest first. The files are on the [releases page](https://github.com/Destroyerved/orbitdesk/releases).
 
+## Next version
+
+- **New:** the apps tell you when a newer version is out, with a button to download it. They ask GitHub once a day, and you can turn that off. Nothing is installed without you.
+- **New:** `orbit update` gets the newest version of the terminal command.
+
 ## 1.3.2, 26 December 2026
 
 - **Fixed:** `orbit` on the PC itself couldn't sign in when you entered `https://127.0.0.1:7443` instead of `http://127.0.0.1:7443`. Both work now.
