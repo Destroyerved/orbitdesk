@@ -33,7 +33,7 @@ class Hub {
     this.sessions = new Map();    // sid -> session
     this.tickets = new Map();     // ticket -> {sid, side}
     // Wired later by index.js to avoid a circular import.
-    this.lookup = { userFromToken: () => null, deviceFromToken: () => null, accessibleDevice: () => null };
+    this.lookup = { userFromToken: () => null, signInHolds: () => false, deviceFromToken: () => null, accessibleDevice: () => null };
   }
 
   attach(httpServer) {
@@ -61,6 +61,9 @@ class Hub {
         if (!s.paired && now - s.created > TICKET_TTL * 2) this._endSession(sid, 'not joined');
         else if (s.paired && now - (s.lastActivity || s.pairedAt) > config.relayIdleTimeoutMs) this._endSession(sid, 'idle timeout');
       }
+      // A sign-in lasts a set number of days, also for whoever stays connected all that time.
+      const signIns = new Set([...this.userConns.values()].flatMap((set) => [...set].map((ws) => ws.loginSession)));
+      for (const id of signIns) if (!this.lookup.signInHolds(id)) this.revokeUserSession(id);
     }, 25e3).unref();
   }
 
@@ -131,6 +134,10 @@ class Hub {
     const reply = (ok, data) => ws.send(JSON.stringify({ t: 'res', rid: m.rid, ok, ...data }));
     if (m.t === 'pong') return;
     if (m.t === 'connect') {
+      if (!this.lookup.signInHolds(user.sid)) {
+        reply(false, { error: 'Your sign-in has ended. Sign in again.' });
+        return this.revokeUserSession(user.sid);
+      }
       if (connectLimiter.blocked(user.id)) return reply(false, { error: 'That was a lot of connections at once. Wait a minute, then try again.' });
       connectLimiter.hit(user.id);
       const device = this.lookup.accessibleDevice(user.id, String(m.deviceId));
@@ -234,7 +241,7 @@ class Hub {
       const t = m && this.tickets.get(m.ticket);
       if (!t) return ws.close(4003, 'This connection took too long to start. Try again.');
       this.tickets.delete(m.ticket);
-      const s = this.sessions.get(t.sid);
+      const s = Date.now() - t.created <= TICKET_TTL && this.sessions.get(t.sid);
       if (!s || s.sides[t.side]) return ws.close(4003, 'This connection has already ended. Try again.');
       this._joinRelay(s, t.side, ws, req.clientIp);
     });

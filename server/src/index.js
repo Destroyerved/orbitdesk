@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { securityHeaders } from './security.js';
-import { api, db, userFromToken, deviceFromToken, accessibleDevice } from './api.js';
+import { api, db, userFromToken, signInHolds, deviceFromToken, accessibleDevice } from './api.js';
 import { hub } from './hub.js';
 
 const app = express();
@@ -36,7 +36,7 @@ app.get(/^\/app(\/.*)?$/, (req, res) => res.sendFile(path.join(config.webDir, 'i
 app.use('/', express.static(config.websiteDir, { extensions: ['html'] }));
 app.use((req, res) => res.status(404).sendFile(path.join(config.websiteDir, '404.html'), (e) => e && res.end()));
 
-hub.lookup = { userFromToken, deviceFromToken, accessibleDevice };
+hub.lookup = { userFromToken, signInHolds, deviceFromToken, accessibleDevice };
 hub.trustProxy = app.get('trust proxy fn');
 
 const server = config.tlsCert && config.tlsKey

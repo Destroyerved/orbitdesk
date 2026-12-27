@@ -105,6 +105,14 @@ export class RateLimiter {
   }
   blocked(key) { return this._prune(key).length >= this.max; }
   hit(key) { this._prune(key).push(Date.now()); }
+  /** Counts an attempt before it is checked, so that many sent at once can't all slip past the limit. False when it is reached. */
+  take(key) {
+    if (this.blocked(key)) return false;
+    this.hit(key);
+    return true;
+  }
+  /** The attempt taken for this turned out fine, so it doesn't count. */
+  give(key) { this.hits.get(key)?.pop(); }
   reset(key) { this.hits.delete(key); }
   retryAfter(key) {
     const arr = this._prune(key);

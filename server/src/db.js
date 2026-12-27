@@ -99,7 +99,6 @@ const DEFAULT_SETTINGS = {
   registration: 'invite',          // 'open' | 'invite' | 'closed'  (first account is always allowed)
   serverName: 'OrbitDesk',
   iceServers: JSON.stringify([{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }]),
-  require2faForAdmins: 'false',
 };
 
 export function getSetting(key) {

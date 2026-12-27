@@ -56,6 +56,11 @@ export function userFromToken(token) {
   return row;
 }
 
+/** Whether a sign-in that was fine when its socket opened still is. */
+export function signInHolds(sessionId) {
+  return !!q('SELECT 1 FROM sessions WHERE id=? AND expires_at>?').get(sessionId, Date.now());
+}
+
 export function deviceFromToken(token) {
   if (!token || !token.startsWith('odd_')) return null;
   const row = q(`SELECT d.*, u.disabled AS owner_disabled FROM devices d JOIN users u ON u.id = d.user_id
@@ -90,33 +95,39 @@ export function accessibleDevice(userId, deviceId) {
             OR EXISTS (SELECT 1 FROM shares s WHERE s.device_id = d.id AND s.user_id = ?))`).get(deviceId, userId, userId);
 }
 
+/** Uses up a sign-in code. The database has the last word, so a code sent twice at the same moment works once. */
+function useTotp(user, code) {
+  const step = verifyTotp(user.totp_secret, code, user.totp_last_step);
+  return !!step && q('UPDATE users SET totp_last_step=? WHERE id=? AND totp_last_step<?').run(step, user.id, step).changes === 1;
+}
+
 async function checkCredentials(req, res, { email, password, totp }) {
   const ipKey = req.ip;
   const acctKey = String(email || '').toLowerCase();
-  if (loginIp.blocked(ipKey) || loginAccount.blocked(acctKey)) {
-    const retry = Math.max(loginIp.retryAfter(ipKey), loginAccount.retryAfter(acctKey));
-    bad(res, 429, `Too many attempts. Try again in ${Math.ceil(retry / 60)} min.`);
+  const tooMany = (limit, key) => {
+    bad(res, 429, `Too many attempts. Try again in ${Math.ceil(limit.retryAfter(key) / 60)} min.`);
     return null;
-  }
+  };
+  // Checking a password takes a moment, so the attempt counts from the start and is given back when it was right.
+  if (!loginIp.take(ipKey)) return tooMany(loginIp, ipKey);
+  if (!loginAccount.take(acctKey)) { loginIp.give(ipKey); return tooMany(loginAccount, acctKey); }
+  const fine = () => { loginIp.give(ipKey); loginAccount.give(acctKey); };
   const user = q('SELECT * FROM users WHERE email = ?').get(String(email || ''));
   const ok = await verifyPassword(String(password || ''), user ? user.pass_hash : DUMMY_HASH);
   if (!user || !ok || user.disabled) {
-    loginIp.hit(ipKey); loginAccount.hit(acctKey);
     audit('login.failed', { userId: user?.id, ip: req.ip, detail: { email: acctKey } });
-    bad(res, 401, user?.disabled ? 'This account is disabled. Ask the person who runs the server.' : 'Wrong email or password.');
+    bad(res, 401, ok && user?.disabled ? 'This account is disabled. Ask the person who runs the server.' : 'Wrong email or password.');
     return null;
   }
   if (user.totp_enabled) {
-    if (!totp) { res.json({ needTotp: true }); return null; }
-    const step = verifyTotp(user.totp_secret, totp, user.totp_last_step);
-    if (!step) {
-      loginIp.hit(ipKey); loginAccount.hit(acctKey);
+    if (!totp) { fine(); res.json({ needTotp: true }); return null; }
+    if (!useTotp(user, totp)) {
       audit('login.failed_2fa', { userId: user.id, ip: req.ip });
       bad(res, 401, 'That code is not right. Use the newest one from your authenticator app.');
       return null;
     }
-    q('UPDATE users SET totp_last_step=? WHERE id=?').run(step, user.id);
   }
+  fine();
   loginAccount.reset(acctKey);
   return user;
 }
@@ -152,32 +163,40 @@ api.post('/auth/register', wrap(async (req, res) => {
   if (registerIp.blocked(req.ip)) return bad(res, 429, 'Too many accounts were created from this address. Try again in an hour.');
   const { email, password, name, invite } = req.body || {};
   const cleanEmail = String(email || '').trim();
-  const users = q('SELECT COUNT(*) AS n FROM users').get().n;
-  const mode = getSetting('registration');
-  let inviteRow = null;
-  if (users > 0) {
-    if (mode === 'closed') return bad(res, 403, 'This server does not take new accounts.');
-    if (mode === 'invite') {
-      inviteRow = invite && q('SELECT * FROM invites WHERE code_hash=? AND used_by IS NULL AND expires_at>?')
+  /** Whether this account may be made right now: { role, invite } or { status, error }. */
+  const admission = () => {
+    const first = q('SELECT COUNT(*) AS n FROM users').get().n === 0;
+    const mode = getSetting('registration');
+    let row = null;
+    if (!first && mode === 'closed') return { status: 403, error: 'This server does not take new accounts.' };
+    if (!first && mode === 'invite') {
+      row = invite && q('SELECT * FROM invites WHERE code_hash=? AND used_by IS NULL AND expires_at>?')
         .get(sha256(String(invite).trim().toUpperCase()), Date.now());
-      if (!inviteRow) return bad(res, 403, 'You need a valid invite code to create an account here.');
+      if (!row) return { status: 403, error: 'You need a valid invite code to create an account here.' };
     }
-  }
-  if (!EMAIL_RE.test(cleanEmail)) return bad(res, 400, 'Enter a valid email address.');
-  const problem = passwordProblem(password);
-  if (problem) return bad(res, 400, problem);
-  if (q('SELECT 1 FROM users WHERE email=?').get(cleanEmail)) return bad(res, 409, 'There is already an account with this email. Sign in instead.');
+    if (!EMAIL_RE.test(cleanEmail)) return { status: 400, error: 'Enter a valid email address.' };
+    const problem = passwordProblem(password);
+    if (problem) return { status: 400, error: problem };
+    if (q('SELECT 1 FROM users WHERE email=?').get(cleanEmail)) return { status: 409, error: 'There is already an account with this email. Sign in instead.' };
+    return { role: first ? 'admin' : (row?.role || 'user'), invite: row };
+  };
+  const early = admission();
+  if (early.error) return bad(res, early.status, early.error);
   registerIp.hit(req.ip);
+  const passHash = await hashPassword(password);
+  // Hashing took a moment. Someone else may have used the invite, or become the first account, since then.
+  const may = admission();
+  if (may.error) return bad(res, may.status, may.error);
 
   const user = {
     id: newId(), email: cleanEmail, name: String(name || cleanEmail.split('@')[0]).trim().slice(0, 60),
-    pass_hash: await hashPassword(password),
-    role: users === 0 ? 'admin' : (inviteRow?.role || 'user'),
+    pass_hash: passHash,
+    role: may.role,
     created_at: Date.now(),
   };
   q('INSERT INTO users(id,email,name,pass_hash,role,created_at) VALUES(?,?,?,?,?,?)')
     .run(user.id, user.email, user.name, user.pass_hash, user.role, user.created_at);
-  if (inviteRow) q('UPDATE invites SET used_by=? WHERE code_hash=?').run(user.id, inviteRow.code_hash);
+  if (may.invite) q('UPDATE invites SET used_by=? WHERE code_hash=?').run(user.id, may.invite.code_hash);
   audit('account.created', { userId: user.id, ip: req.ip, detail: { role: user.role } });
   res.json({ token: createSession(user, req), user: publicUser(user) });
 }));
@@ -206,12 +225,10 @@ api.patch('/me', requireUser, (req, res) => {
 });
 
 api.post('/me/password', requireUser, wrap(async (req, res) => {
-  if (sensitive.blocked(req.user.id)) return bad(res, 429, 'Too many attempts. Try again in a few minutes.');
+  if (!sensitive.take(req.user.id)) return bad(res, 429, 'Too many attempts. Try again in a few minutes.');
   const { current, next: nextPw } = req.body || {};
-  if (!(await verifyPassword(String(current || ''), req.user.pass_hash))) {
-    sensitive.hit(req.user.id);
-    return bad(res, 401, 'The current password is wrong.');
-  }
+  if (!(await verifyPassword(String(current || ''), req.user.pass_hash))) return bad(res, 401, 'The current password is wrong.');
+  sensitive.give(req.user.id);
   const problem = passwordProblem(nextPw);
   if (problem) return bad(res, 400, problem);
   const others = q('SELECT id FROM sessions WHERE user_id=? AND id<>?').all(req.user.id, req.user.sid);
@@ -241,10 +258,10 @@ api.post('/me/totp/enable', requireUser, (req, res) => {
 });
 
 api.post('/me/totp/disable', requireUser, wrap(async (req, res) => {
-  if (sensitive.blocked(req.user.id)) return bad(res, 429, 'Too many attempts. Try again in a few minutes.');
+  if (!sensitive.take(req.user.id)) return bad(res, 429, 'Too many attempts. Try again in a few minutes.');
   const okPw = await verifyPassword(String(req.body?.password || ''), req.user.pass_hash);
-  const okCode = req.user.totp_enabled && verifyTotp(req.user.totp_secret, req.body?.code, req.user.totp_last_step);
-  if (!okPw || !okCode) { sensitive.hit(req.user.id); return bad(res, 401, 'The password or the code is wrong.'); }
+  if (!okPw || !req.user.totp_enabled || !useTotp(req.user, req.body?.code)) return bad(res, 401, 'The password or the code is wrong.');
+  sensitive.give(req.user.id);
   q('UPDATE users SET totp_enabled=0, totp_secret=NULL WHERE id=?').run(req.user.id);
   audit('account.2fa_disabled', { userId: req.user.id, ip: req.ip });
   res.json({ ok: true });
