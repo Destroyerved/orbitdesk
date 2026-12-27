@@ -6,6 +6,7 @@ import { Terminal } from './vendor/xterm.mjs';
 import { FitAddon } from './vendor/addon-fit.mjs';
 import { createTouchInput, textEdits } from './remote-input.js';
 import { showPicture } from './remote-picture.js';
+import { createSound } from './remote-sound.js';
 import * as here from './device.js';
 
 // Pages that come from a server belong to that server. The apps ask which one to use.
@@ -58,6 +59,7 @@ const el = {
 
   pinModal: document.getElementById('pinModal'),
   pinInput: document.getElementById('pinInput'),
+  pinTitle: document.getElementById('pinTitle'),
   pinModalReason: document.getElementById('pinModalReason'),
   pinForm: document.getElementById('pinForm'),
   btnCancelPin: document.getElementById('btnCancelPin'),
@@ -103,12 +105,14 @@ const el = {
   sessionViewOnlyBadge: document.getElementById('sessionViewOnlyBadge'),
   sessionStateText: document.getElementById('sessionStateText'),
   selectDisplaySource: document.getElementById('selectDisplaySource'),
+  btnSound: document.getElementById('btnSound'),
   btnGetClipboard: document.getElementById('btnGetClipboard'),
   btnSyncClipboard: document.getElementById('btnSyncClipboard'),
   selectPowerAction: document.getElementById('selectPowerAction'),
   btnRemoteKeyboard: document.getElementById('btnRemoteKeyboard'),
   remoteTextInput: document.getElementById('remoteTextInput'),
   btnToggleFullscreen: document.getElementById('btnToggleFullscreen'),
+  touchHelp: document.getElementById('touchHelp'),
   btnDisconnectDesktop: document.getElementById('btnDisconnectDesktop'),
   desktopStage: document.getElementById('desktopStage'),
   remoteVideo: document.getElementById('remoteVideo'),
@@ -135,6 +139,9 @@ const el = {
 
   desktopTunnelsSection: document.getElementById('desktopTunnelsSection'),
   tunnelDeviceSelect: document.getElementById('tunnelDeviceSelect'),
+  tabTunnels: document.getElementById('tabTunnels'),
+  tunnelForm: document.getElementById('tunnelForm'),
+  tunnelProgramSelect: document.getElementById('tunnelProgramSelect'),
   tunnelTargetInput: document.getElementById('tunnelTargetInput'),
   tunnelLocalPortInput: document.getElementById('tunnelLocalPortInput'),
   btnStartDesktopTunnel: document.getElementById('btnStartDesktopTunnel'),
@@ -164,7 +171,6 @@ const el = {
   mySessionsList: document.getElementById('mySessionsList'),
   btnRevokeOtherSessions: document.getElementById('btnRevokeOtherSessions'),
   myAuditList: document.getElementById('myAuditList'),
-  btnRefreshDevices: document.getElementById('btnRefreshDevices'),
   toastContainer: document.getElementById('toastContainer'),
 };
 
@@ -175,6 +181,9 @@ function showToast(msg, type = 'info') {
   el.toastContainer.appendChild(toast);
   setTimeout(() => toast.remove(), type === 'error' ? 7000 : 3500);
 }
+
+/** Says why something didn't work. Pressing Cancel is no failure. */
+const showFailure = (err) => { if (err.code !== 'CANCELLED') showToast(err.message, 'error'); };
 
 /** Makes an element: h('button', { class: 'btn', onclick }, 'Save', child). Text is never parsed as HTML. */
 function h(tag, props = {}, ...children) {
@@ -257,18 +266,20 @@ document.getElementById('navBrand').addEventListener('click', () => switchView('
 // -------------------------------------------------------------
 // TOFU Host Key Store
 // -------------------------------------------------------------
-const browserKeyStore = {
+const savedByPc = (name) => ({
   get(id) {
-    try { return JSON.parse(localStorage.getItem('orbit_known_hosts') || '{}')[id] || null; } catch { return null; }
+    try { return JSON.parse(localStorage.getItem(name) || '{}')[id] || null; } catch { return null; }
   },
-  set(id, key) {
+  set(id, value) {
     try {
-      const map = JSON.parse(localStorage.getItem('orbit_known_hosts') || '{}');
-      map[id] = key;
-      localStorage.setItem('orbit_known_hosts', JSON.stringify(map));
+      const map = JSON.parse(localStorage.getItem(name) || '{}');
+      map[id] = value;
+      localStorage.setItem(name, JSON.stringify(map));
     } catch {}
   },
-};
+});
+const browserKeyStore = savedByPc('orbit_known_hosts');
+const fullAccess = savedByPc('orbit_full_access'); // from PCs that let this device in without asking
 
 function promptTrustNewKey(pinned, presented) {
   return new Promise(async (resolve) => {
@@ -313,6 +324,8 @@ async function connectForView(opts) {
   return mux;
 }
 
+const gaveUp = () => Object.assign(new Error('Not connected.'), { code: 'CANCELLED' });
+
 async function connectDeviceWithTofu(opts) {
   let acceptNewKey;
   for (;;) {
@@ -320,6 +333,7 @@ async function connectDeviceWithTofu(opts) {
       return await connectToDevice({
         ...opts,
         keyStore: browserKeyStore,
+        passStore: fullAccess,
         client: here.client,
         // In a browser this page itself comes from the server, so a question on it couldn't catch that server cheating.
         checkNewKey: here.inApp,
@@ -327,9 +341,9 @@ async function connectDeviceWithTofu(opts) {
       });
     } catch (err) {
       if (err instanceof HostKeyUnknownError) {
-        if (!await promptFirstKey(err.presented)) throw new Error('Not connected.');
+        if (!await promptFirstKey(err.presented)) throw gaveUp();
       } else if (err instanceof HostKeyChangedError) {
-        if (!await promptTrustNewKey(err.pinned, err.presented)) throw new Error('Not connected, because the identity key had changed.');
+        if (!await promptTrustNewKey(err.pinned, err.presented)) throw gaveUp();
       } else throw err;
       acceptNewKey = err.presented; // this one, not whatever the server sends next
     }
@@ -350,6 +364,7 @@ async function init() {
 
   if (window.desktop?.isDesktop) {
     el.desktopTunnelsSection.hidden = false;
+    document.getElementById('orbitCommand').open = false; // the form does the same
     window.desktop.onTunnelEvent?.((ev) => {
       if (ev?.type === 'log') showToast(ev.message, 'info');
       if (ev?.type === 'waiting') showToast(`Waiting for someone at ${ev.deviceName} to allow this…`, 'info');
@@ -399,6 +414,7 @@ function handleAuthSuccess(user, token) {
     window.desktop.configureTunnels({ serverUrl: state.serverUrl, token }).catch(() => {});
   }
 
+  el.tabTunnels.hidden = here.onTouch; // programs on a phone can't use them
   hideAuthModal();
   connectControlSocket();
   loadDevices();
@@ -410,6 +426,7 @@ function connectControlSocket() {
 
   state.control.on('open', () => {
     console.log('[control] online');
+    loadDevices(); // what changed while this device was asleep or offline
   });
 
   state.control.on('presence', (p) => {
@@ -464,8 +481,8 @@ function setAuthModalMode(mode) {
   const login = mode === 'login';
   const setup = mode === 'setup';
   el.authModalTitle.textContent = setup ? 'Set up this server' : login ? 'Sign in to OrbitDesk' : 'Create your account';
-  el.authIntro.textContent = setup ? 'The first account runs the server: it can invite people and change its settings.' : '';
-  el.authIntro.hidden = !setup;
+  el.authIntro.textContent = setup ? 'The first account runs the server: it can invite people and change its settings.'
+    : login ? 'Use the email and password you chose in OrbitDesk Host when you set up your PC.' : 'You need an invite code from the person who runs this server.';
   el.authNameGroup.hidden = login;
   el.authInviteGroup.hidden = mode !== 'register';
   el.authTotpGroup.hidden = true;
@@ -480,6 +497,7 @@ function setAuthModalMode(mode) {
 el.btnSignOut.addEventListener('click', async () => {
   try { await state.api?.post('/api/auth/logout', {}); } catch {}
   localStorage.removeItem('orbit_token');
+  localStorage.removeItem('orbit_full_access');
   state.token = null;
   state.user = null;
   if (state.control) state.control.close();
@@ -551,8 +569,6 @@ async function loadDevices() {
   }
 }
 
-el.btnRefreshDevices.addEventListener('click', loadDevices);
-
 const GB = 1024 ** 3;
 
 function howLong(seconds) {
@@ -570,8 +586,8 @@ function deviceFacts(d) {
   if (system) parts.push(system);
   if (d.online) {
     if (info.cpu !== undefined) parts.push(`CPU ${info.cpu}%`);
-    if (info.memTotal && info.memFree !== undefined) parts.push(`${Math.round((info.memTotal - info.memFree) / GB)} of ${Math.round(info.memTotal / GB)} GB in use`);
-    if (info.uptime) parts.push(`up\u00a0${howLong(info.uptime)}`);
+    if (info.memTotal && info.memFree !== undefined) parts.push(`memory ${Math.round((info.memTotal - info.memFree) / GB)} of ${Math.round(info.memTotal / GB)} GB`);
+    if (info.uptime) parts.push(`on for ${howLong(info.uptime)}`);
   } else parts.push(d.lastSeen ? `offline since ${when(d.lastSeen)}` : 'offline');
   if (!d.owner) parts.push(`shared by ${d.ownerEmail}`);
   return parts.map((p) => p.replace(/(\d) (?=\S)/g, '$1\u00a0')).join(' · '); // keeps “9 h” on one line
@@ -590,24 +606,26 @@ function deviceRow(d) {
       h('button', { class: 'btn-danger', onclick: act('delete') }, 'Remove')));
   const row = h('article', { class: 'pc' },
     h('div', {},
-      h('button', { class: `tape${d.online ? '' : ' off'}`, disabled: !d.online, title: d.online ? `Open ${d.name}` : null, onclick: act('desktop') }, d.name),
+      h('button', { class: `tape${d.online ? '' : ' off'}`, disabled: !d.online, title: d.online ? `Open the screen of ${d.name}` : null, onclick: act('desktop') }, d.name),
       facts),
     h('div', { class: 'pc-actions' },
       d.online && [
-        h('button', { class: 'btn', onclick: act('desktop') }, 'Screen'),
-        h('button', { class: 'btn', onclick: act('shell') }, 'Shell'),
+        h('button', { class: 'btn btn-primary', onclick: act('desktop') }, 'Screen'),
+        h('button', { class: 'btn', onclick: act('shell') }, 'Terminal'),
         h('button', { class: 'btn', onclick: act('files') }, 'Files'),
       ],
       more || h('span', { class: 'more-gap' })));
   return { row, facts };
 }
 
+const asleepNote = h('p', { class: 'pcs-note quiet' }, 'A computer can be opened while it is on, awake and connected to the internet.');
+
 function renderDevices() {
   if (!state.devices.length) {
     deviceRows.clear();
     el.devicesList.replaceChildren(h('div', { class: 'pcs-empty' },
       h('p', {}, h('strong', {}, 'No computers here yet.')),
-      h('p', { class: 'quiet' }, 'Install OrbitDesk Host on the computer you want to reach, then press Add a computer to connect the two.')));
+      h('p', { class: 'quiet' }, 'Install OrbitDesk Host on the computer you want to reach. Then press Add a computer here, and it tells you what to enter there.')));
     return;
   }
   // Status updates arrive every few seconds. Rebuild a row only when more than its
@@ -620,6 +638,7 @@ function renderDevices() {
     else { entry = { ...deviceRow(d), look }; deviceRows.set(d.id, entry); }
     return entry.row;
   });
+  if (!state.devices.some((d) => d.online)) rows.push(asleepNote);
   const shown = [...el.devicesList.children];
   if (rows.length !== shown.length || rows.some((r, i) => r !== shown[i])) el.devicesList.replaceChildren(...rows);
 }
@@ -661,7 +680,9 @@ function pinAsker(device) {
 
 function promptHostPin(device, reason) {
   return new Promise((resolve) => {
-    el.pinModalReason.textContent = reason || `Enter the access password that was chosen on ${device.name}.`;
+    el.pinTitle.textContent = `Access password of ${device.name}`;
+    el.pinModalReason.textContent = reason || '';
+    el.pinModalReason.hidden = !reason;
     el.pinInput.value = '';
     el.pinModal.classList.add('active');
     el.pinInput.focus();
@@ -689,6 +710,7 @@ async function startDesktopSession(device) {
   el.remoteDesktopView.classList.remove('view-only');
   el.selectDisplaySource.hidden = true;
   el.selectPowerAction.hidden = true;
+  el.btnSound.hidden = true;
   el.sessionStateText.textContent = 'Connecting…';
   resetScreen();
 
@@ -715,8 +737,10 @@ async function startDesktopSession(device) {
       el.remoteDesktopView.classList.toggle('view-only', !p?.control);
       el.selectPowerAction.hidden = !p?.power;
       el.btnGetClipboard.hidden = el.btnSyncClipboard.hidden = !p?.clipboard;
+      el.btnSound.hidden = !(mux.host?.sound && p?.control); // also there while it's turned off, to say where to turn it on
     };
     updatePermsUi(perms);
+    el.touchHelp.hidden = !here.onTouch || !!localStorage.getItem('orbit_touch_help');
 
     mux.on('transport', (t) => {
       el.sessionTransportPill.textContent = t === 'p2p' ? 'Direct, encrypted' : 'Through the server, encrypted';
@@ -751,16 +775,18 @@ async function startDesktopSession(device) {
       };
     }
 
-    const picture = showPicture({ mux, video: el.remoteVideo, canvas: el.remoteCanvas, channels: CH });
-    setupWebRtcViewer(mux, picture);
+    const sound = createSound({ mux, channels: CH, here: /^\w+:\/\/(localhost|127\.|\[::1\])/.test(state.serverUrl), onChange: (on) => el.btnSound.setAttribute('aria-pressed', on) });
+    state.activeSession.sound = sound;
+    const picture = showPicture({ mux, video: el.remoteVideo, canvas: el.remoteCanvas, channels: CH, onVideo: sound.direct });
+    setupWebRtcViewer(mux, picture, sound);
     setupInputHandlers(mux);
   } catch (err) {
-    if (el.remoteDesktopView.classList.contains('active')) showToast(err.message, 'error');
+    if (el.remoteDesktopView.classList.contains('active')) showFailure(err);
     closeDesktopSession();
   }
 }
 
-async function setupWebRtcViewer(mux, picture) {
+async function setupWebRtcViewer(mux, picture, sound) {
   try {
     const iceRes = await state.api.get('/api/ice').catch(() => ({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }));
     const pc = new RTCPeerConnection({ iceServers: iceRes.iceServers || [] });
@@ -775,7 +801,10 @@ async function setupWebRtcViewer(mux, picture) {
     };
 
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') picture.videoLost(); };
-    pc.ontrack = (e) => picture.videoArrives(e.streams[0] || new MediaStream([e.track]));
+    pc.ontrack = (e) => {
+      if (e.track.kind === 'audio') sound.arrives(e.track);
+      else picture.videoArrives(e.streams[0] || new MediaStream([e.track]));
+    };
 
     const early = []; // candidates that arrive before the answer
     const addCandidate = (c) => pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
@@ -790,7 +819,10 @@ async function setupWebRtcViewer(mux, picture) {
     });
 
     pc.addTransceiver('video', { direction: 'recvonly' });
-    const offer = await pc.createOffer();
+    if (mux.host?.sound) pc.addTransceiver('audio', { direction: 'recvonly' });
+    const { type, sdp } = await pc.createOffer();
+    // Browsers ask for one channel at a voice's quality, unless told otherwise.
+    const offer = { type, sdp: sdp.replace(/useinbandfec=1(?!.*stereo)/g, 'useinbandfec=1;stereo=1;maxaveragebitrate=128000') };
     await pc.setLocalDescription(offer);
     mux.sendJson(CH.CTRL, { t: 'webrtc:offer', sdp: offer });
   } catch (e) {
@@ -976,6 +1008,7 @@ function closeDesktopSession() {
   state.activeSession = null;
   state.connecting = null;
   s?.cleanupInput?.();
+  s?.sound?.close();
   if (s?.mux) s.mux.close();
   if (s?.pc) s.pc.close();
   resetScreen();
@@ -999,14 +1032,32 @@ function leaveFullScreen() {
   if (document.fullscreenElement) document.exitFullscreen();
 }
 document.getElementById('btnShowBars').addEventListener('click', leaveFullScreen);
+document.getElementById('btnTouchHelp').addEventListener('click', () => {
+  el.touchHelp.hidden = true;
+  localStorage.setItem('orbit_touch_help', 'seen');
+});
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) leaveFullScreen(); });
+
+el.btnSound.addEventListener('click', async () => {
+  const sound = state.activeSession?.sound;
+  if (!sound) return;
+  if (sound.on) return sound.stop();
+  el.btnSound.disabled = true;
+  try {
+    await sound.start();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    el.btnSound.disabled = false;
+  }
+});
 
 el.btnSyncClipboard.addEventListener('click', async () => {
   if (!state.activeSession?.mux) return;
   try {
     const text = await here.readClipboard();
     await state.activeSession.mux.request(CH.CTRL, { t: 'clipboard:write', text });
-    showToast('Your clipboard is now on the remote PC.');
+    showToast(`Copied to ${state.activeSession.device.name}. Paste it there.`);
   } catch (err) {
     showToast(err.message || 'This browser blocked reading the clipboard.', 'error');
   }
@@ -1019,12 +1070,12 @@ el.btnGetClipboard.addEventListener('click', async () => {
     const text = res.text || '';
     try {
       await here.writeClipboard(text);
-      showToast('Copied from the remote PC.');
+      showToast('Copied. You can paste it on this device.');
     } catch {
-      showToast(text ? `On the remote clipboard: ${text.slice(0, 80)}` : 'The remote clipboard is empty.');
+      showToast(text ? `This browser blocked copying. What was copied there: ${text.slice(0, 80)}` : 'Nothing was copied on that PC yet.');
     }
   } catch (err) {
-    showToast(err.message || 'Could not read the remote clipboard.', 'error');
+    showToast(err.message || 'Could not read what was copied on that PC.', 'error');
   }
 });
 
@@ -1108,7 +1159,7 @@ async function startTerminalSession(device) {
     const isWin = mux.host?.platform === 'win32';
     el.selectShellType.innerHTML = isWin
       ? '<option value="powershell.exe">PowerShell</option><option value="cmd.exe">Command Prompt</option><option value="bash">Bash (WSL)</option>'
-      : '<option value="">Default shell</option><option value="/bin/bash">Bash</option><option value="/bin/sh">sh</option><option value="/bin/zsh">Zsh</option>';
+      : '<option value="">Standard</option><option value="/bin/bash">Bash</option><option value="/bin/sh">sh</option><option value="/bin/zsh">Zsh</option>';
 
     let streamId = mux.nextStreamId();
     state.activeSession = { mux, device, type: 'shell', term, get streamId() { return streamId; } };
@@ -1126,8 +1177,8 @@ async function startTerminalSession(device) {
     mux.on('json:' + CH.TERM, (m) => {
       if (m.t === 'exit' && m.sid === streamId) {
         term.writeln(m.reason === 'disabled'
-          ? '\r\n[Shell access was turned off on that computer]'
-          : `\r\n[The shell ended with code ${m.code ?? 0}]`);
+          ? '\r\n[The terminal was turned off on that computer]'
+          : `\r\n[It ended${m.code ? ` with code ${m.code}` : ''}. Press Disconnect to go back.]`);
       }
     });
 
@@ -1173,7 +1224,7 @@ async function startTerminalSession(device) {
     };
     term.focus();
   } catch (err) {
-    if (el.remoteTerminalView.classList.contains('active')) showToast(err.message, 'error');
+    if (el.remoteTerminalView.classList.contains('active')) showFailure(err);
     closeTerminalSession();
   }
 }
@@ -1256,7 +1307,7 @@ async function startFilesSession(device) {
     currentRemotePath = driveRes.home || drives[0] || remotePathSep;
     await loadRemoteDirectory(currentRemotePath);
   } catch (err) {
-    if (el.remoteFilesView.classList.contains('active')) showToast(err.message, 'error');
+    if (el.remoteFilesView.classList.contains('active')) showFailure(err);
     closeFilesSession();
   }
 }
@@ -1459,24 +1510,36 @@ async function renderDesktopTunnels() {
   try {
     const list = await window.desktop.listTunnels();
     el.desktopTunnelsList.replaceChildren(...(list.length ? list.map((t) => h('div', {},
-      h('span', {}, h('code', {}, `127.0.0.1:${t.localPort}`), ' goes to ', h('code', {}, t.target), ' on ', h('span', { class: 'tape' }, t.deviceName)),
-      h('button', { class: 'btn btn-small btn-danger', onclick: async () => { await window.desktop.stopTunnel(t.id); renderDesktopTunnels(); } }, 'Close')))
-      : ['No tunnels open.']));
+      h('span', {}, h('span', { class: 'tape' }, t.deviceName), programName(t.target) === t.target
+        ? [' ', h('code', {}, t.target), ' there is ', h('code', {}, `127.0.0.1:${t.localPort}`), ' here']
+        : [` ${programName(t.target)} can connect to `, h('code', {}, `127.0.0.1:${t.localPort}`)]),
+      h('span', { class: 'pc-actions' },
+        h('button', { class: 'btn btn-small', onclick: () => copyText(`127.0.0.1:${t.localPort}`, 'Address copied.') }, 'Copy address'),
+        h('button', { class: 'btn btn-small btn-danger', onclick: async () => { await window.desktop.stopTunnel(t.id); renderDesktopTunnels(); } }, 'Close'))))
+      : []));
   } catch {}
 }
 
-el.btnStartDesktopTunnel?.addEventListener('click', async () => {
+const programName = (target) => [...el.tunnelProgramSelect.options].find((o) => o.value === target)?.text || target;
+el.tunnelProgramSelect.addEventListener('change', () => {
+  for (const f of el.tunnelForm.querySelectorAll('[data-custom]')) f.hidden = !!el.tunnelProgramSelect.value;
+});
+
+el.tunnelForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
   if (!window.desktop?.startTunnel) return;
   const deviceId = el.tunnelDeviceSelect.value;
   const dev = state.devices.find((d) => d.id === deviceId);
   if (!dev) return showToast('Pick a computer that is online.', 'error');
-  const target = el.tunnelTargetInput.value.trim() || '127.0.0.1:22';
-  const localPort = Number(el.tunnelLocalPortInput.value) || 0;
+  const program = el.tunnelProgramSelect.value;
+  const target = program || el.tunnelTargetInput.value.trim();
+  if (!target) return el.tunnelTargetInput.focus();
+  const localPort = program ? 0 : Number(el.tunnelLocalPortInput.value) || 0;
   el.btnStartDesktopTunnel.disabled = true;
   try {
     const res = await startDesktopTunnel(dev, { deviceId, deviceName: dev.name, target, localPort });
     if (!res) return;
-    showToast(`Tunnel open on 127.0.0.1:${res.localPort}.`);
+    showToast(`Ready. Connect ${program ? programName(target) : 'your program'} to 127.0.0.1:${res.localPort}.`);
     renderDesktopTunnels();
   } catch (err) {
     showToast(err.message, 'error');
@@ -1488,7 +1551,7 @@ el.btnStartDesktopTunnel?.addEventListener('click', async () => {
 /** Asks for the access password, or about a changed key, and tries again. Null when the person gives up. */
 async function startDesktopTunnel(dev, opts) {
   const askPin = pinAsker(dev);
-  opts = { ...opts, knownKey: browserKeyStore.get(dev.id) };
+  opts = { ...opts, knownKey: browserKeyStore.get(dev.id), pass: fullAccess.get(dev.id) };
   for (;;) {
     const res = await window.desktop.startTunnel(opts);
     if (res.code === 'NEED_PIN') {
@@ -1505,6 +1568,7 @@ async function startDesktopTunnel(dev, opts) {
       throw new Error(res.error);
     } else {
       if (opts.acceptNewKey) browserKeyStore.set(dev.id, opts.acceptNewKey);
+      if (res.newPass) fullAccess.set(dev.id, res.newPass);
       return res;
     }
   }
@@ -1594,7 +1658,7 @@ async function renameDevice(device) {
 
 async function removeDevice(device) {
   const sure = await askConfirm({
-    title: `Remove ${device.name}?`, message: 'You can add it again later with a new code.', ok: 'Remove', danger: true,
+    title: `Remove ${device.name}?`, message: 'Nobody can connect to it any more. You can add it again later with a new code.', ok: 'Remove', danger: true,
   });
   if (!sure) return;
   try {
@@ -1613,6 +1677,7 @@ const AUDIT_TEXT = {
   'device.enrolled': 'added', 'device.online': 'came online', 'device.removed': 'removed', 'device.unlinked': 'was unlinked from its own side',
   'device.shared': 'shared', 'device.unshared': 'stopped sharing',
   'session.requested': 'asked to open', 'session.connected': 'connected to', 'session.rejected': 'was refused by', 'session.wrong_password': 'gave a wrong access password to',
+  'session.full_access': 'got full access to',
   'session.closed': 'disconnected from', 'session.ended': 'disconnected from',
 };
 
@@ -1662,7 +1727,7 @@ async function loadAdminData() {
 
     const st = settingsRes.stats || {};
     const count = (n, one, many = one + 's') => `${n ?? 0} ${n === 1 ? one : many}`;
-    el.adminStatsGrid.textContent = `${count(st.users, 'person', 'people')}, ${count(st.devices, 'computer')} (${st.onlineDevices ?? 0} online), ${count(st.activeSessions, 'session')} open right now.`;
+    el.adminStatsGrid.textContent = `${count(st.users, 'person', 'people')}, ${count(st.devices, 'computer')} (${st.onlineDevices ?? 0} online), ${count(st.activeSessions, 'connection')} open right now.`;
 
     el.adminServerName.value = settingsRes.serverName || 'OrbitDesk';
     el.adminRegistrationMode.value = settingsRes.registration || 'invite';
@@ -1682,7 +1747,7 @@ async function loadAdminData() {
     const events = auditsRes.events || [];
     el.adminAuditLogs.replaceChildren(...auditRows(events, true));
   } catch (err) {
-    showToast('Could not load the server page: ' + err.message, 'error');
+    showToast('Could not load this page: ' + err.message, 'error');
   }
 }
 

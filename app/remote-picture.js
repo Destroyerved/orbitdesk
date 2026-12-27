@@ -7,7 +7,7 @@
  *
  * While it waits, the video plays behind the stills (class "waiting").
  */
-export function showPicture({ mux, video, canvas, channels: CH }) {
+export function showPicture({ mux, video, canvas, channels: CH, onVideo = () => {} }) {
   const ctx = canvas.getContext('2d');
   let showingVideo = false;
   let frames = 0;       // video frames that have appeared
@@ -22,6 +22,7 @@ export function showPicture({ mux, video, canvas, channels: CH }) {
       canvas.style.display = 'none';
     } // otherwise the next still takes over, so the screen never goes blank
     mux.sendJson(CH.CTRL, { t: 'screen:video', on });
+    onVideo(on);
   };
 
   const countFrame = () => { frames++; if (!mux.closed) video.requestVideoFrameCallback(countFrame); };

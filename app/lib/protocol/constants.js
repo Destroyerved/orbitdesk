@@ -9,6 +9,7 @@ export const CH = Object.freeze({
   FILES: 3,   // JSON + binary streams: file manager & transfers
   TUNNEL: 4,  // JSON + binary streams: TCP port forwarding (ssh, sftp, rdp, …)
   SCREEN: 5,  // binary: JPEG frames when WebRTC video is unavailable
+  SOUND: 6,   // binary: 16-bit samples when WebRTC sound is unavailable; the stream id is their rate
 });
 
 export const FRAME_JSON = 0;

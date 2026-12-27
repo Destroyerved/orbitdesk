@@ -23,8 +23,8 @@
     <button class="brand" id="navBrand"><img src="assets/icon.svg" alt="" width="26" height="26">OrbitDesk</button>
     <nav class="header-nav" aria-label="Main">
       <button class="nav-link active" id="tabDevices" data-view="devicesView" aria-current="page">Computers</button>
-      <button class="nav-link" id="tabTunnels" data-view="tunnelsView">Tunnels</button>
-      <button class="nav-link" id="tabAdmin" data-view="adminView" hidden>Server</button>
+      <button class="nav-link" id="tabTunnels" data-view="tunnelsView">Other programs</button>
+      <button class="nav-link" id="tabAdmin" data-view="adminView" hidden>People</button>
       <button class="nav-link" id="tabSettings" data-view="settingsView">Account</button>
     </nav>
     <div class="header-user" id="userBadge" hidden>
@@ -39,7 +39,6 @@
       <div class="view-head">
         <h1>Computers</h1>
         <div class="view-actions">
-          <button class="btn" id="btnRefreshDevices">Refresh</button>
           <button class="btn btn-primary" id="btnAddDeviceModal">Add a computer</button>
         </div>
       </div>
@@ -47,62 +46,71 @@
       <div id="devicesList" class="pcs"><p class="pcs-empty quiet">Loading your computers…</p></div>
     </section>
 
-    <!-- Tunnels -->
+    <!-- Other programs, through tunnels -->
     <section id="tunnelsView" class="view">
-      <div class="view-head"><h1>Tunnels</h1></div>
-      <p class="view-intro">A tunnel makes a port on one of your computers appear on this one, so programs like Remote Desktop or an SSH client can use it.</p>
+      <div class="view-head"><h1>Other programs</h1></div>
+      <p class="view-intro">Remote Desktop, VS Code and SSH programs can reach your computers too. The program connects to an address on this computer, and OrbitDesk passes it on.</p>
 
       <div id="desktopTunnelsSection" class="panel" hidden>
-        <h2>Open a tunnel</h2>
-        <div class="tunnel-form">
+        <h2>Connect a program</h2>
+        <form class="tunnel-form" id="tunnelForm">
           <div class="field"><label for="tunnelDeviceSelect">Computer</label><select id="tunnelDeviceSelect"></select></div>
-          <div class="field"><label for="tunnelTargetInput">Address over there</label><input type="text" id="tunnelTargetInput" class="mono" value="127.0.0.1:22"></div>
-          <div class="field"><label for="tunnelLocalPortInput">Port here (0 picks one)</label><input type="number" id="tunnelLocalPortInput" value="0" min="0" max="65535"></div>
-          <button class="btn btn-primary" id="btnStartDesktopTunnel">Open tunnel</button>
-        </div>
-        <div id="desktopTunnelsList" class="rows quiet">No tunnels open.</div>
+          <div class="field"><label for="tunnelProgramSelect">Program</label><select id="tunnelProgramSelect"><option value="127.0.0.1:3389">Remote Desktop</option><option value="127.0.0.1:22">SSH, SFTP or VS Code</option><option value="">Something else</option></select></div>
+          <div class="field" data-custom hidden><label for="tunnelTargetInput">Its address on that computer</label><input type="text" id="tunnelTargetInput" class="mono" placeholder="127.0.0.1:8080" spellcheck="false"></div>
+          <div class="field" data-custom hidden><label for="tunnelLocalPortInput">Port here</label><input type="number" id="tunnelLocalPortInput" min="0" max="65535" placeholder="Any free one"></div>
+          <button class="btn btn-primary" id="btnStartDesktopTunnel">Connect</button>
+        </form>
+        <div id="desktopTunnelsList" class="rows"></div>
       </div>
 
+      <details class="orbit-command" id="orbitCommand" open>
+        <summary>With the <code>orbit</code> command</summary>
       <div class="columns">
-        <div class="panel">
-          <h2>SSH, SFTP and VS Code</h2>
-          <p>Add this to <code>~/.ssh/config</code> on the machine you're working from. After that, any SSH program can reach your computers by name.</p>
-          <pre class="snippet">Host orbit-*
-  ProxyCommand orbit tunnel %h 127.0.0.1:22 --stdio</pre>
-          <p>For a quick session, run <code>orbit ssh studio-pc</code>.</p>
-        </div>
-        <div class="panel">
-          <h2>Windows Remote Desktop</h2>
-          <p>Leave this running, then connect Remote Desktop to <code>127.0.0.1:3389</code>.</p>
-          <pre class="snippet">orbit tunnel studio-pc 3389</pre>
-          <p><code>orbit</code> is OrbitDesk's command for the terminal. To install it, you need <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>, then run:</p>
+        <div class="panel wide">
+          <h2>Install it</h2>
+          <p><code>orbit</code> is OrbitDesk for the terminal. Install <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a> on the computer you're using now, then run this once:</p>
           <pre class="snippet">npm install -g https://github.com/Destroyerved/orbitdesk/releases/latest/download/orbitdesk-cli.tgz</pre>
         </div>
+        <div class="panel">
+          <h2>Remote Desktop</h2>
+          <p>Run this with your computer's name, and leave it open:</p>
+          <pre class="snippet">orbit tunnel studio-pc 3389</pre>
+          <p>Then open Remote Desktop and connect to <code>127.0.0.1:3389</code>.</p>
+        </div>
+        <div class="panel">
+          <h2>SSH, SFTP and VS Code</h2>
+          <p>For a quick session, run <code>orbit ssh studio-pc</code>.</p>
+          <p>To use your computers' names in any SSH program, add this to the file <code>~/.ssh/config</code>:</p>
+          <pre class="snippet">Host orbit-*
+  ProxyCommand orbit tunnel %h 127.0.0.1:22 --stdio</pre>
+        </div>
       </div>
+      </details>
     </section>
 
-    <!-- Server -->
+    <!-- People, for who runs the server -->
     <section id="adminView" class="view">
-      <div class="view-head"><h1>Server</h1></div>
+      <div class="view-head"><h1>People</h1></div>
       <p id="adminStatsGrid" class="view-intro"></p>
       <div class="columns">
         <div class="panel">
-          <h2>People</h2>
+          <h2>Who has an account</h2>
           <div id="adminUsersList" class="rows">Loading…</div>
         </div>
         <div class="panel">
           <h2>Invite someone</h2>
           <div class="invite-form">
-            <div class="field"><label for="inviteNoteInput">Who is it for?</label><input type="text" id="inviteNoteInput" placeholder="Optional note"></div>
-            <div class="field"><label for="inviteRoleSelect">Role</label><select id="inviteRoleSelect"><option value="user">User</option><option value="admin">Admin</option></select></div>
-            <div class="field"><label for="inviteDaysInput">Valid for (days)</label><input type="number" id="inviteDaysInput" value="7" min="1" max="90"></div>
+            <div class="field"><label for="inviteNoteInput">Who is it for?</label><input type="text" id="inviteNoteInput" placeholder="A note for yourself"></div>
+            <div class="field"><label for="inviteRoleSelect">They can</label><select id="inviteRoleSelect"><option value="user">Use OrbitDesk</option><option value="admin">Also manage people</option></select></div>
+            <div class="field"><label for="inviteDaysInput">Days it works</label><input type="number" id="inviteDaysInput" value="7" min="1" max="90"></div>
           </div>
-          <button class="btn btn-primary" id="btnCreateInviteModal">Create invite code</button>
+          <p class="hint">They open this same address, press “I have an invite code”, and create their own account. They only see their own computers and the ones shared with them.</p>
+          <button class="btn btn-primary spaced" id="btnCreateInviteModal">Create invite code</button>
           <div id="newInviteResult" class="copyline spaced" hidden><code id="newInviteCodeText"></code><button class="btn" id="btnCopyNewInvite">Copy</button></div>
           <div id="adminInvitesList" class="rows spaced"></div>
         </div>
         <div class="panel">
-          <h2>Settings</h2>
+          <h2>Server settings</h2>
           <div class="field"><label for="adminServerName">Server name</label><input type="text" id="adminServerName"></div>
           <div class="field">
             <label for="adminRegistrationMode">Who can create an account</label>
@@ -137,7 +145,7 @@
         <form class="panel" id="passwordForm">
           <h2>Password</h2>
           <div class="field"><label for="inputOldPassword">Current password</label><input type="password" id="inputOldPassword" autocomplete="current-password"></div>
-          <div class="field"><label for="inputNewPassword">New password</label><input type="password" id="inputNewPassword" autocomplete="new-password"><small>At least 10 characters, mixing capitals, small letters and digits. Changing it signs out your other devices.</small></div>
+          <div class="field"><label for="inputNewPassword">New password</label><input type="password" id="inputNewPassword" autocomplete="new-password"><small>At least 10 characters, with capitals, small letters and digits. Changing it signs out your other devices.</small></div>
           <button class="btn" id="btnChangePassword">Change password</button>
         </form>
         <div class="panel">
@@ -163,11 +171,11 @@
     <form class="signin-form" id="authForm">
       <img src="assets/icon.svg" alt="" width="52" height="52">
       <h1 id="authModalTitle">Sign in to OrbitDesk</h1>
-      <p id="authIntro" class="quiet" hidden></p>
-      <div id="authServerGroup" class="field" hidden><label for="authServerInput">Address of your server</label><input type="text" id="authServerInput" class="mono" inputmode="url" autocomplete="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="desk.example.com"><small>OrbitDesk Host shows it on its This PC page.</small></div>
+      <p id="authIntro" class="quiet">Use the email and password you chose in OrbitDesk Host when you set up your PC.</p>
+      <div id="authServerGroup" class="field" hidden><label for="authServerInput">Address</label><input type="text" id="authServerInput" class="mono" inputmode="url" autocomplete="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="desk.example.com"><small>OrbitDesk Host shows it on your PC, under This PC.</small></div>
       <div id="authNameGroup" class="field" hidden><label for="authNameInput">Your name</label><input type="text" id="authNameInput" autocomplete="name"></div>
       <div class="field"><label for="authEmailInput">Email</label><input type="email" id="authEmailInput" autocomplete="username" required></div>
-      <div class="field"><label for="authPasswordInput">Password</label><input type="password" id="authPasswordInput" autocomplete="current-password" required><small id="authPasswordHint" hidden>At least 10 characters, mixing capitals, small letters and digits.</small></div>
+      <div class="field"><label for="authPasswordInput">Password</label><input type="password" id="authPasswordInput" autocomplete="current-password" required><small id="authPasswordHint" hidden>At least 10 characters, with capitals, small letters and digits.</small></div>
       <div id="authTotpGroup" class="field" hidden><label for="authTotpInput">6-digit code from your authenticator app</label><input type="text" id="authTotpInput" class="mono" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
       <div id="authInviteGroup" class="field" hidden><label for="authInviteInput">Invite code</label><input type="text" id="authInviteInput" class="mono" autocomplete="off"></div>
       <p id="authError" class="bad" role="alert" hidden></p>
@@ -181,10 +189,10 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="linkTitle">
       <h2 id="linkTitle">Add a computer</h2>
       <ol class="steps">
-        <li>On that computer, install and open <strong>OrbitDesk Host</strong>. <a id="linkHostDownloadLink" href="https://github.com/Destroyerved/orbitdesk/releases/latest" target="_blank" rel="noopener">Download it</a></li>
-        <li>Choose <strong>I already have an OrbitDesk server</strong> and enter this address:
+        <li>On the computer you want to add, install and open <strong>OrbitDesk Host</strong>. <a id="linkHostDownloadLink" href="https://github.com/Destroyerved/orbitdesk/releases/latest" target="_blank" rel="noopener">Download it</a></li>
+        <li>There, press <strong>I already have an OrbitDesk account</strong> and enter this address:
           <div class="copyline"><code id="linkServerText"></code></div></li>
-        <li>Enter this code:
+        <li>Enter this code there too:
           <div id="linkCodeWrapper" class="copyline"><code id="linkCodeDisplay" class="big-code">········</code><button class="btn" id="btnCopyLinkCode">Copy</button></div>
           <small id="linkCodeExpiry" class="hint"></small></li>
       </ol>
@@ -197,9 +205,10 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
       <h2 id="shareModalTitle"></h2>
       <div class="field">
-        <label for="shareEmailInput">Email of someone with an account here</label>
+        <label for="shareEmailInput">Their email</label>
         <div class="copyline"><input type="email" id="shareEmailInput"><button class="btn btn-primary" id="btnConfirmShare">Share</button></div>
       </div>
+      <p class="hint" id="shareHint">They need an account here. What they can do on it is up to OrbitDesk Host on that computer, under Who gets in.</p>
       <div id="existingSharesList" class="rows"></div>
       <div class="modal-actions"><button class="btn" id="btnCancelShare">Close</button></div>
     </div>
@@ -210,7 +219,7 @@
     <form class="modal" id="pinForm" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
       <h2 id="pinTitle">Access password</h2>
       <p id="pinModalReason" class="quiet"></p>
-      <div class="field"><input type="password" id="pinInput" aria-labelledby="pinTitle" autocomplete="off"></div>
+      <div class="field"><input type="password" id="pinInput" aria-labelledby="pinTitle" autocomplete="off"><small>The one chosen in OrbitDesk Host on that computer. It isn't your account's password.</small></div>
       <div class="modal-actions"><button type="button" class="btn" id="btnCancelPin">Cancel</button><button class="btn btn-primary" id="btnSubmitPin">Connect</button></div>
     </form>
   </div>
@@ -225,14 +234,14 @@
     </form>
   </div>
 
-  <!-- Identity key changed -->
+  <!-- Security code changed -->
   <div class="modal-overlay" id="hostKeyModal">
     <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="hostKeyTitle">
       <h2 id="hostKeyTitle" class="bad">This may not be the same computer</h2>
-      <p>Its identity key is different from last time. That's normal if OrbitDesk Host was reinstalled there. If it wasn't, someone may be intercepting the connection.</p>
+      <p>Its security code is different from last time. That's normal if OrbitDesk Host was reinstalled there. If it wasn't, someone may be sitting in between.</p>
       <dl class="fingerprints"><dt>Last time</dt><dd id="hkPinnedFp"></dd><dt>Now</dt><dd id="hkPresentedFp"></dd></dl>
-      <p class="quiet">The host app shows its key under "This PC", so you can compare them.</p>
-      <div class="modal-actions"><button class="btn btn-danger" id="btnTrustNewHostKey">Trust the new key</button><button class="btn btn-primary" id="btnAbortHostKey">Don't connect</button></div>
+      <p class="quiet">OrbitDesk Host shows the right code on that computer, under This PC.</p>
+      <div class="modal-actions"><button class="btn btn-danger" id="btnTrustNewHostKey">The new code is right</button><button class="btn btn-primary" id="btnAbortHostKey">Don't connect</button></div>
     </div>
   </div>
 
@@ -240,22 +249,24 @@
   <div class="modal-overlay" id="newKeyModal">
     <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="newKeyTitle">
       <h2 id="newKeyTitle">Is this the right computer?</h2>
-      <p>This device connects to it for the first time. On that computer, open OrbitDesk Host and look under "This PC". Its identity key has to be the same as this one:</p>
-      <p class="mono" id="newKeyFp"></p>
-      <p class="quiet">If it's different, someone may be posing as that computer. You're only asked once, because this device remembers the key.</p>
-      <div class="modal-actions"><button class="btn" id="btnAbortNewKey">Don't connect</button><button class="btn btn-primary" id="btnTrustFirstKey">It's the same</button></div>
+      <p>You're connecting to it from this device for the first time. OrbitDesk Host on that computer shows a security code, under <strong>This PC</strong>. It has to be this one:</p>
+      <p class="mono security-code" id="newKeyFp"></p>
+      <p class="quiet">The same code means that nobody sits in between. You're only asked once. If you can't look at that computer now, connect when you're next to it.</p>
+      <div class="modal-actions"><button class="btn" id="btnAbortNewKey">Don't connect</button><button class="btn btn-primary" id="btnTrustFirstKey">The codes match</button></div>
     </div>
   </div>
 
   <!-- Remote screen -->
   <div id="remoteDesktopView" class="session dark">
     <div class="session-bar">
-      <div class="session-who"><span class="tape" id="sessionDeviceName"></span><span id="sessionStateText" role="status"></span><span id="sessionTransportPill"></span><span id="sessionViewOnlyBadge" hidden>You can look but not control</span></div>
+      <div class="session-who"><span class="tape" id="sessionDeviceName"></span><span id="sessionStateText" role="status"></span><span id="sessionTransportPill"></span><span id="sessionViewOnlyBadge" hidden>You can only watch</span></div>
       <div class="session-controls">
-        <select id="selectDisplaySource" aria-label="Display" hidden></select>
         <button class="btn" id="btnRemoteKeyboard" title="Type with this device's keyboard">Keyboard</button>
-        <button class="btn" id="btnGetClipboard" title="Copy what's on the remote clipboard to this device">Copy from PC</button>
-        <button class="btn" id="btnSyncClipboard" title="Put this device's clipboard on the remote PC">Paste to PC</button>
+        <button class="btn" id="btnToggleFullscreen">Full screen</button>
+        <button class="btn" id="btnSound" title="Hear what that PC plays" aria-pressed="false" hidden>Sound</button>
+        <button class="btn" id="btnGetClipboard" title="Take what was copied on that PC, to paste it here">Copy from PC</button>
+        <button class="btn" id="btnSyncClipboard" title="Give that PC what you copied here, to paste it there">Copy to PC</button>
+        <select id="selectDisplaySource" aria-label="Display" hidden></select>
         <select id="selectPowerAction" aria-label="Power" hidden>
           <option value="">Power</option>
           <option value="lock">Lock</option>
@@ -263,9 +274,8 @@
           <option value="restart">Restart</option>
           <option value="shutdown">Shut down</option>
         </select>
-        <button class="btn" id="btnToggleFullscreen">Full screen</button>
-        <button class="btn btn-danger" id="btnDisconnectDesktop">Disconnect</button>
       </div>
+      <button class="btn btn-danger" id="btnDisconnectDesktop">Disconnect</button>
     </div>
     <button class="btn btn-small" id="btnShowBars">Show buttons</button>
     <div class="session-stage" id="desktopStage">
@@ -274,29 +284,33 @@
       <textarea id="remoteTextInput" aria-label="Type on the remote PC" tabindex="-1" rows="1"
         autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
     </div>
+    <div class="touch-help" id="touchHelp" hidden>
+      <p><strong>Tap</strong> to click. <strong>Hold</strong> to right-click. <strong>Two fingers</strong> scroll. <strong>Keyboard</strong> lets you type.</p>
+      <button class="btn btn-primary" id="btnTouchHelp">Got it</button>
+    </div>
     <div class="vk-bar" role="group" aria-label="Keys to send">
       <button class="vk-key" data-vk="cad">Ctrl+Alt+Del</button>
       <button class="vk-key" data-vk="win">Win</button>
       <button class="vk-key" data-vk="alttab">Alt+Tab</button>
       <button class="vk-key" data-vk="esc">Esc</button>
-      <button class="vk-key" data-vk="tab">Tab</button>
-      <button class="vk-key" data-vk="enter">Enter</button>
-      <button class="vk-key" data-vk="backspace">Backspace</button>
-      <button class="vk-key" data-vk="up" aria-label="Up">↑</button>
-      <button class="vk-key" data-vk="down" aria-label="Down">↓</button>
-      <button class="vk-key" data-vk="left" aria-label="Left">←</button>
-      <button class="vk-key" data-vk="right" aria-label="Right">→</button>
+      <button class="vk-key finger" data-vk="tab">Tab</button>
+      <button class="vk-key finger" data-vk="enter">Enter</button>
+      <button class="vk-key finger" data-vk="backspace">Backspace</button>
+      <button class="vk-key finger" data-vk="up" aria-label="Up">↑</button>
+      <button class="vk-key finger" data-vk="down" aria-label="Down">↓</button>
+      <button class="vk-key finger" data-vk="left" aria-label="Left">←</button>
+      <button class="vk-key finger" data-vk="right" aria-label="Right">→</button>
     </div>
   </div>
 
-  <!-- Remote shell -->
+  <!-- Remote terminal -->
   <div id="remoteTerminalView" class="session dark">
     <div class="session-bar">
-      <div class="session-who"><span class="tape" id="termDeviceName"></span><span>Shell</span></div>
+      <div class="session-who"><span class="tape" id="termDeviceName"></span><span>Terminal</span></div>
       <div class="session-controls">
-        <select id="selectShellType" aria-label="Which shell"><option value="">Default shell</option></select>
-        <button class="btn btn-danger" id="btnDisconnectTerminal">Disconnect</button>
+        <select id="selectShellType" aria-label="What runs in it"><option value="">Standard</option></select>
       </div>
+      <button class="btn btn-danger" id="btnDisconnectTerminal">Disconnect</button>
     </div>
     <div class="terminal-container" id="terminalContainer"></div>
     <div class="vk-bar" id="shellKeys" role="group" aria-label="Keys that phone keyboards don't have">
@@ -319,7 +333,7 @@
   <div id="remoteFilesView" class="session">
     <div class="session-bar">
       <div class="session-who"><span class="tape" id="filesDeviceName"></span><span>Files</span></div>
-      <div class="session-controls"><button class="btn btn-danger" id="btnDisconnectFiles">Disconnect</button></div>
+      <button class="btn btn-danger" id="btnDisconnectFiles">Disconnect</button>
     </div>
     <div class="file-toolbar">
       <select id="selectDrive" aria-label="Drive"></select>

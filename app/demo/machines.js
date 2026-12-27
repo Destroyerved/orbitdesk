@@ -13,7 +13,7 @@ Things to try:
 - drag a window by its title
 - draw in Paint
 - copy a line, then press Copy from PC
-- go back, open a shell and type help
+- go back, open the terminal and type help
 `;
 
 const windowsDisk = (extra = {}) => new DemoFiles({
