@@ -19,14 +19,15 @@ There are two limits to that:
 4. **Everything is encrypted** with AES-256-GCM, with a separate key for each direction (HKDF-SHA256). Messages are counted, so one that is missing, repeated or out of order ends the session.
 5. **Then the PC decides.** Only now, inside the encrypted session, does it ask for its access password, show the box with Allow and Refuse, or do both.
 
-When the two devices can reach each other, the picture goes directly between them over WebRTC. That connection is agreed on inside the encrypted session.
+When the two devices can reach each other, the picture and the sound go directly between them over WebRTC. That connection is agreed on inside the encrypted session. Without it, they go through the server, inside the encrypted session too.
 
 The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` and `secure-pipe.js` are the ones to read.
 
 ## Letting people in
 
 - A connection is for one thing: the screen, a shell, files or a tunnel. The box with Allow says which, and the PC refuses everything else on that connection.
-- **Watch only** means the screen and nothing else: no mouse, keyboard, clipboard, locking or restarting.
+- **Watch only** means the screen and nothing else: no sound, mouse, keyboard, clipboard, locking or restarting.
+- **Sound** is off until you tick it under **Who gets in**, because it carries everything the PC plays, calls included. The microphone is never recorded. The PC records only while someone has the **Sound** button on, and the box with Allow says that they may hear it.
 - The box opens once per person at a time, and closes when they give up.
 - The access password is stored as a scrypt hash. Eight wrong ones within ten minutes lock it until the ten minutes are over.
 - In OrbitDesk Host, **Who gets in** has the choice of what it takes:
@@ -38,7 +39,7 @@ The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` 
   - The device gets a random secret inside the encrypted session, and the PC keeps only a hash of it. It counts for that device, that person's sign-in and that PC. The server doesn't see it.
   - When the time is over, everything the device has open there ends too. You can end it earlier under **This PC**. **Disconnect** also ends full access that was given for a time, but not "always".
   - The device keeps the secret where it keeps its sign-in, until you sign out there. In a browser, the page that comes from the server can read it, so give "always" to an app, or run the server yourself.
-- The PC's owner decides what sessions can do: control, clipboard, shell, files, power, and which ports a tunnel may reach. Switching something off ends it at once for people who are connected.
+- The PC's owner decides what sessions can do: sound, control, clipboard, shell, files, power, and which ports a tunnel may reach. Switching something off ends it at once for people who are connected.
 - While someone is connected, a bar on the PC's screen says who, with a button to end it. The history lists every connection, and every wrong access password.
 
 ## Accounts

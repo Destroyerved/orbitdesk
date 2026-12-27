@@ -4,6 +4,7 @@ What changed in each version, newest first. The files are on the [releases page]
 
 ## Next version
 
+- **New:** sound. Open the screen of a Windows PC and press **Sound** to hear what it plays, in any app or browser. It's off at first: tick **Hear the sound** on the PC, in OrbitDesk Host under **Who gets in**. Linux PCs can't send their sound yet.
 - **New:** full access. Tick it in the box with Allow, choose minutes, hours, days or always, and that device opens the screen, files, shell and tunnels without the box. OrbitDesk Host lists these devices under **This PC**, where you can end it at any time.
 - **Fixed:** when someone at the PC ends your connection, your device says so. It used to say that the connection was lost.
 - **Fixed:** a paused PC says that it is paused right away, instead of leaving you waiting for 20 seconds.

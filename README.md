@@ -12,7 +12,7 @@ The demo needs no account and no install. Its computers are simulated inside you
 
 ## What you can do with it
 
-- **Use the screen.** All monitors, with the clipboard going both ways. The picture travels straight between the two devices when it can.
+- **Use the screen.** All monitors, with the clipboard going both ways. The picture travels straight between the two devices when it can. From a Windows PC you can hear the sound too, once you allow it there.
 - **Open a shell.** PowerShell, Command Prompt, Bash or Zsh, in a tab.
 - **Move files.** Browse, upload, download, rename and delete.
 - **Bring a port to you.** Remote Desktop, a database or a local website, as if it ran on your own computer.
@@ -104,7 +104,7 @@ Two things to know:
 
 ## What it can't do yet
 
-- Send sound.
+- Send the sound of a Linux PC. A Windows PC can.
 - Show the sign-in screen. After a restart, the screen is available once someone has signed in to that computer.
 - Click "Do you want to allow this app to make changes" on Windows, which keeps those boxes away from other programs.
 - Control a Linux desktop that runs on Wayland. Choose "on Xorg" when you sign in. Shell and files work on both.
