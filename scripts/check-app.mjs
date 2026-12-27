@@ -79,5 +79,9 @@ try {
 } catch (err) { failed = err; }
 
 if (failed) console.error(failed.message);
-app.kill();
+if (!ended) { // the next check uses the same ports
+  const closed = new Promise((resolve) => app.once('exit', resolve));
+  app.kill();
+  await Promise.race([closed, new Promise((r) => setTimeout(r, 10000))]);
+}
 process.exit(failed ? 1 : 0);
