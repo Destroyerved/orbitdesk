@@ -44,7 +44,7 @@ export function serveDemoSession(machine, { pipe, purpose, device, onPower }) {
       if (machine.password && m.pin !== machine.password) {
         mux.reply(CH.CTRL, m, {
           status: 'need-pin',
-          reason: `${m.pin ? 'That is not it. ' : ''}${machine.name} asks for its access password. In this demo it is "${machine.password}".`,
+          reason: `${m.pin ? 'That is not it. ' : ''}In this demo it is "${machine.password}".`,
         });
         return;
       }
@@ -76,7 +76,7 @@ export function serveDemoSession(machine, { pipe, purpose, device, onPower }) {
 
   // ------------------------------------------------------------------ shell
   mux.on('json:' + CH.TERM, (m) => {
-    if (!ready || !permissions.terminal) return m.rid !== undefined && mux.replyError(CH.TERM, m, 'Shell access is turned off on that computer.');
+    if (!ready || !permissions.terminal) return m.rid !== undefined && mux.replyError(CH.TERM, m, 'The terminal is turned off on that computer.');
     if (m.t === 'open') {
       mux.reply(CH.TERM, m, { ok: true, sid: m.sid });
       shells.set(m.sid, new DemoShell({
@@ -92,7 +92,7 @@ export function serveDemoSession(machine, { pipe, purpose, device, onPower }) {
   // ------------------------------------------------------------------ files
   mux.on('json:' + CH.FILES, async (m) => {
     const { files } = machine;
-    if (!ready || !permissions.files) return m.rid !== undefined && mux.replyError(CH.FILES, m, 'File access is turned off on that computer.');
+    if (!ready || !permissions.files) return m.rid !== undefined && mux.replyError(CH.FILES, m, 'Files are turned off on that computer.');
     try {
       if (m.t === 'drives') mux.reply(CH.FILES, m, { drives: [files.root], sep: files.sep, home: files.home, platform: device.platform });
       else if (m.t === 'list') mux.reply(CH.FILES, m, { path: files.resolve(m.path), items: files.list(m.path) });
