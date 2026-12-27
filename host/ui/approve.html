@@ -30,7 +30,7 @@
     const $ = (x) => document.getElementById(x);
     const wants = { desktop: 'They want to see and use the screen', shell: 'They want to open a shell', files: 'They want to browse the files', tunnel: 'They want to open a tunnel' };
     $('who').textContent = data.email || data.name || 'Someone';
-    $('what').textContent = `${wants[data.purpose] || 'They want to connect'}, from ${data.ip || 'an unknown address'}.`;
+    $('what').textContent = `${wants[data.purpose] || 'They want to connect'}, from ${data.ip || 'an unknown address'}.${data.passwordOk ? ' They know the access password.' : ''}`;
     $('btnView').disabled = !!data.purpose && data.purpose !== 'desktop'; // watching only means something for the screen
 
     let left = data.timeout || 30;

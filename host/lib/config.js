@@ -13,7 +13,8 @@ const DEFAULTS = {
   tokenEnc: null,
   identityEnc: null,
   publicKey: null,
-  unattended: false,
+  unattended: false, // let people in with the access password
+  allowToo: false, // and even then someone here has to press Allow
   pinHash: null,
   approvalTimeout: 30,
   permissions: { view: true, control: true, clipboard: true, terminal: true, files: true, tunnels: true, power: true, audio: false },
@@ -109,7 +110,7 @@ class Config {
     const d = this.data;
     return {
       serverUrl: d.serverUrl, deviceId: d.deviceId, deviceName: d.deviceName, ownerEmail: d.ownerEmail,
-      publicKey: d.publicKey, linked: this.linked, unattended: d.unattended, hasPin: !!d.pinHash,
+      publicKey: d.publicKey, linked: this.linked, unattended: d.unattended, allowToo: d.allowToo, hasPin: !!d.pinHash,
       approvalTimeout: d.approvalTimeout, permissions: d.permissions, tunnelTargets: d.tunnelTargets,
       notifyOnSession: d.notifyOnSession, showBorder: d.showBorder, paused: d.paused, autoStart: d.autoStart, checkUpdates: d.checkUpdates,
       embeddedServer: d.embeddedServer, sshCommand: d.sshCommand, setupDone: d.setupDone,

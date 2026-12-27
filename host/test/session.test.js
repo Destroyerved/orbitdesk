@@ -218,6 +218,39 @@ test('unattended PIN auth flow, wrong PIN, and lockout after 8 failures', async 
   ctl.close();
 });
 
+test('password and Allow: the box only opens for the right password, and still decides', async () => {
+  pinStore = makePinStore('MyStrongPin99');
+  hostCtxConfig.unattended = true;
+  hostCtxConfig.allowToo = true;
+  const ctl = new ControlSocket(base, userToken);
+  await ctl.ready();
+  const join = (pin) => connectToDevice({ server: base, control: ctl, deviceId, purpose: 'desktop', pin });
+  const boxes = [];
+
+  approvalBehavior = (info) => { boxes.push(info); return { accept: true, viewOnly: false }; };
+  await assert.rejects(join('wrong-pin'), { code: 'NEED_PIN' });
+  assert.equal(boxes.length, 0);
+
+  approvalBehavior = (info) => { boxes.push(info); return { accept: false, reason: 'No one answered at the host.' }; };
+  await assert.rejects(join('MyStrongPin99'), /No one answered/);
+  assert.equal(boxes.length, 1);
+  assert.equal(boxes[0].passwordOk, true);
+
+  approvalBehavior = () => ({ accept: true, viewOnly: true });
+  const watching = await join('MyStrongPin99');
+  assert.equal(watching.host.control, false);
+  watching.close();
+
+  approvalBehavior = () => ({ accept: true, viewOnly: false });
+  const using = await join('MyStrongPin99');
+  assert.equal(using.host.control, true);
+  using.close();
+
+  hostCtxConfig.unattended = false;
+  hostCtxConfig.allowToo = false;
+  ctl.close();
+});
+
 test('interactive approval: view-only blocks input, deny rejects, full-control works', async () => {
   hostCtxConfig.unattended = false;
   const ctl = new ControlSocket(base, userToken);

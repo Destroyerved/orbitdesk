@@ -217,6 +217,7 @@ export class HostSession {
           }
 
           let authorized = false;
+          let passwordOk = false;
 
           if (this.ctx.config.unattended) {
             if (!req.pin) {
@@ -224,8 +225,9 @@ export class HostSession {
             }
             const pinResult = await this.ctx.ipc.invoke('engine:checkPin', req.pin);
             if (pinResult === 'ok') {
-              authorized = true;
-              this.control = true;
+              passwordOk = true;
+              authorized = !this.ctx.config.allowToo;
+              this.control = authorized;
             } else if (pinResult === 'locked') {
               this.ctx.logSession?.(this.sid, 'rejected', { reason: 'Too many wrong passwords' });
               return this.mux.replyError(CH.CTRL, req, 'Too many wrong passwords. That computer lets nobody in for ten minutes.');
@@ -241,6 +243,7 @@ export class HostSession {
               name: this.from.name,
               purpose: this.purpose,
               ip: this.from.ip,
+              passwordOk,
             });
 
             if (!approval || !approval.accept) {

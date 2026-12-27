@@ -190,7 +190,7 @@ const fromEngine = (e) => engineWin && e.sender === engineWin.webContents;
 function engineConfig() {
   const d = cfg.data;
   return {
-    serverUrl: d.serverUrl, deviceId: d.deviceId, deviceName: d.deviceName, unattended: d.unattended && !!d.pinHash,
+    serverUrl: d.serverUrl, deviceId: d.deviceId, deviceName: d.deviceName, unattended: d.unattended && !!d.pinHash, allowToo: d.allowToo,
     permissions: d.permissions, tunnelTargets: d.tunnelTargets, paused: d.paused, publicKey: d.publicKey,
   };
 }
@@ -294,6 +294,7 @@ uiHandle('ui:get', async () => ({
 const EDITABLE = {
   deviceName: (v) => String(v).trim().slice(0, 60) || os.hostname(),
   unattended: (v) => !!v && !!cfg.get('pinHash'),
+  allowToo: (v) => !!v,
   approvalTimeout: (v) => Math.min(Math.max(Number(v) || 30, 10), 300),
   permissions: (v) => Object.fromEntries(Object.keys(cfg.get('permissions')).map((k) => [k, !!v?.[k]])),
   tunnelTargets: (v) => (Array.isArray(v) ? v : []).map(String).map((s) => s.trim()).filter((s) => /^[\w.-]+:\d{1,5}$|^\*$/.test(s)).slice(0, 50),
