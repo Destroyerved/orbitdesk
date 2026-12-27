@@ -1,6 +1,6 @@
 {
   "name": "@orbitdesk/protocol",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "description": "How OrbitDesk devices talk: end-to-end encryption, channels and the server's API, for browsers and Node.js.",

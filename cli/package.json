@@ -1,11 +1,11 @@
 {
   "name": "@orbitdesk/cli",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "description": "Your own computers from a terminal: shells, files, SSH and tunnels through OrbitDesk.",
   "bin": { "orbit": "bin/orbit.js" },
   "dependencies": {
-    "@orbitdesk/protocol": "1.3.2"
+    "@orbitdesk/protocol": "1.4.0"
   }
 }
