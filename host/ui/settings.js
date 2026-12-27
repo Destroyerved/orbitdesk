@@ -72,7 +72,7 @@ function renderStatus() {
   $('pcName').classList.toggle('off', !online);
   $('btnPause').textContent = config.paused ? 'Resume' : 'Pause';
   $('hostStatusText').textContent = config.paused ? 'Paused. Nobody can connect until you resume.'
-    : live.control === 'online' ? `Online. ${config.unattended ? 'It asks for the access password.' : 'Someone here has to press Allow for each connection.'}`
+    : live.control === 'online' ? `Online. ${{ password: 'It asks for the access password.', both: 'It asks for the access password, and someone here has to press Allow.', allow: 'Someone here has to press Allow for each connection.' }[entryWay()]}`
       : live.controlError ? `Offline. ${live.controlError}` : 'Connecting to the server…';
 }
 
@@ -218,9 +218,12 @@ $('pinForm').addEventListener('submit', attempt(async (e) => {
   toast('Access password saved.');
 }));
 $('btnClearPin').addEventListener('click', attempt(async () => applyConfig(await host.setPin(null))));
-$('checkUnattended').addEventListener('change', attempt(async (e) => {
-  if (e.target.checked && !config.hasPin) { e.target.checked = false; $('inputPin').focus(); toast('Choose an access password first.', 'error'); return; }
-  applyConfig(await host.set({ unattended: e.target.checked }));
+// Without an access password only Allow is left. "Both" is remembered then, and counts as soon as there is one.
+const entryWay = () => (!config.unattended ? 'allow' : config.allowToo ? 'both' : 'password');
+$('entryWays').addEventListener('change', attempt(async (e) => {
+  const way = e.target.value;
+  applyConfig(await host.set({ unattended: way !== 'allow', allowToo: way === 'both' }));
+  if (way !== 'allow' && !config.hasPin) { $('inputPin').focus(); toast('Choose an access password first.', 'error'); }
 }));
 $('inputApprovalTimeout').addEventListener('change', attempt(async (e) => applyConfig(await host.set({ approvalTimeout: Number(e.target.value) || 30 }))));
 const permissionBoxes = [...document.querySelectorAll('[data-perm]')];
@@ -366,9 +369,10 @@ async function applyConfig(next) {
   $('ownerDetail').textContent = config.ownerEmail || '';
   $('serverDetail').textContent = config.serverUrl || '';
   $('pinStatus').textContent = !config.hasPin ? 'Not set, so someone has to be at this PC to let you in.'
-    : config.unattended ? 'Set. It is asked for every time someone connects.' : 'Set, but not in use: the box below is off.';
+    : config.unattended ? 'Set. It is asked for every time someone connects.' : 'Set, but not asked for with the choice below.';
   $('btnClearPin').hidden = !config.hasPin;
-  $('checkUnattended').checked = !!config.unattended;
+  for (const way of document.querySelectorAll('[name=entry]')) way.checked = way.value === entryWay();
+  $('approvalTimeoutField').hidden = entryWay() === 'password'; // nothing to wait for
   $('inputApprovalTimeout').value = config.approvalTimeout || 30;
   for (const box of permissionBoxes) box.checked = config.permissions?.[box.dataset.perm] !== false;
   for (const box of document.querySelectorAll('[data-set]')) box.checked = !!config[box.dataset.set];

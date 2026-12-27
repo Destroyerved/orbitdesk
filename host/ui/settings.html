@@ -157,8 +157,13 @@
             <button class="btn btn-primary">Save</button>
             <button type="button" class="btn" id="btnClearPin">Remove</button>
           </form>
-          <label class="check"><input type="checkbox" id="checkUnattended"><span>Let people in with the access password<small>Otherwise someone at this PC has to press Allow for every connection.</small></span></label>
-          <div class="field narrow"><label for="inputApprovalTimeout">Seconds to wait for Allow</label><input type="number" id="inputApprovalTimeout" min="10" max="300"></div>
+          <fieldset class="ways" id="entryWays">
+            <legend>What does it take to get in?</legend>
+            <label class="check"><input type="radio" name="entry" value="password"><span>The access password<small>Works when nobody is at this PC.</small></span></label>
+            <label class="check"><input type="radio" name="entry" value="both"><span>The access password, and then someone here presses Allow<small>The strictest. Nobody gets in while you're away, not even you.</small></span></label>
+            <label class="check"><input type="radio" name="entry" value="allow"><span>Someone here presses Allow<small>No password is asked. Nobody gets in while you're away, not even you.</small></span></label>
+          </fieldset>
+          <div class="field narrow" id="approvalTimeoutField"><label for="inputApprovalTimeout">Seconds to wait for Allow</label><input type="number" id="inputApprovalTimeout" min="10" max="300"></div>
         </div>
         <div class="panel">
           <h2>What they can do</h2>
