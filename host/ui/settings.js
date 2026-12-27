@@ -280,7 +280,7 @@ function addLog(lines) {
 // ------------------------------------------------------------------ history
 async function renderHistory() {
   const events = await host.history();
-  const text = { connected: 'connected', ended: 'disconnected', rejected: 'was refused' };
+  const text = { connected: 'connected', ended: 'disconnected', rejected: 'was refused', wrong_password: 'gave a wrong access password' };
   $('historyList').replaceChildren(...(events.length ? events.flatMap((e) => [
     h('time', {}, new Date(e.ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })),
     h('span', {}, `${e.email || 'Someone'} ${text[e.event] || e.event}${e.purpose ? ` (${(PURPOSE[e.purpose] || e.purpose).toLowerCase()})` : ''}${e.ip ? `, from ${e.ip}` : ''}`),

@@ -75,6 +75,8 @@ let clipboardValue = 'initial clipboard';
 let lastPowerAction = null;
 let lastInputEvents = [];
 let lastSession = null;
+const history = [];
+const withdrawn = [];
 let pinStore = makePinStore('SecretPin123');
 
 before(async () => {
@@ -118,6 +120,8 @@ before(async () => {
     ipc: {
       send(ch, ...args) {
         if (ch === 'engine:input') lastInputEvents.push(args[0]);
+        if (ch === 'engine:history') history.push(args[0]);
+        if (ch === 'engine:withdraw') withdrawn.push(args[0]);
       },
       async invoke(ch, ...args) {
         if (ch === 'engine:approve') return approvalBehavior(args[0]);
@@ -418,13 +422,15 @@ test('switching permissions off ends running shells and tunnels and tells the vi
   await ctl.ready();
   const mux = await connectToDevice({ server: base, control: ctl, deviceId, purpose: 'shell' });
   const session = lastSession;
+  const tunnelMux = await connectToDevice({ server: base, control: ctl, deviceId, purpose: 'tunnel' });
+  const tunnelSession = lastSession;
 
   const sid = mux.nextStreamId();
   await mux.request(CH.TERM, { t: 'open', sid, cols: 80, rows: 24, shell: testShell });
-  const tunnel = new TunnelClient(mux).openStream(`127.0.0.1:${echoPort}`);
+  const tunnel = new TunnelClient(tunnelMux).openStream(`127.0.0.1:${echoPort}`);
   await tunnel.opened;
   assert.equal(session.terminals.size, 1);
-  assert.equal(session.tunnels.size, 1);
+  assert.equal(tunnelSession.tunnels.size, 1);
 
   const told = new Promise((r) => mux.on('json:' + CH.CTRL, (m) => m.t === 'permissions' && r(m.permissions)));
   const exits = [];
@@ -435,14 +441,13 @@ test('switching permissions off ends running shells and tunnels and tells the vi
   try {
     hostCtxConfig.permissions = { ...allowed, terminal: false, tunnels: false, control: false };
     session.configChanged();
+    tunnelSession.configChanged();
 
     const perms = await told;
     assert.equal(perms.terminal, false);
-    assert.equal(perms.control, false);
-    assert.equal(perms.files, true);
     await tunnelClosed;
     assert.equal(session.terminals.size, 0);
-    assert.equal(session.tunnels.size, 0);
+    assert.equal(tunnelSession.tunnels.size, 0);
     await assert.rejects(mux.request(CH.TERM, { t: 'open', cols: 80, rows: 24 }), /turned off on that computer/);
 
     await new Promise((r) => setTimeout(r, 500)); // the killed shell must not report a second exit
@@ -450,6 +455,110 @@ test('switching permissions off ends running shells and tunnels and tells the vi
   } finally {
     hostCtxConfig.permissions = allowed;
     mux.close();
+    tunnelMux.close();
     ctl.close();
   }
+});
+
+/** What someone gets when they ask for everything, whatever their app would offer them. */
+async function tryEverything(mux) {
+  const file = path.join(workDir, 'untouched.txt');
+  fs.writeFileSync(file, 'x');
+  const got = [];
+  const ask = async (name, ch, msg) => { try { await mux.request(ch, msg, 8000); got.push(name); } catch {} };
+  await ask('shell', CH.TERM, { t: 'open', cols: 80, rows: 24, shell: testShell });
+  await ask('files', CH.FILES, { t: 'list', path: workDir });
+  await ask('files', CH.FILES, { t: 'delete', path: file });
+  await ask('tunnel', CH.TUNNEL, { t: 'open', id: 900, target: `127.0.0.1:${echoPort}` });
+  await ask('clipboard', CH.CTRL, { t: 'clipboard:read' });
+  await ask('clipboard', CH.CTRL, { t: 'clipboard:write', text: 'changed' });
+  await ask('power', CH.CTRL, { t: 'power', action: 'lock' });
+  await ask('screen', CH.CTRL, { t: 'screen:sources' });
+  lastInputEvents = [];
+  mux.sendJson(CH.INPUT, ['m', 0.5, 0.5]);
+  await new Promise((r) => setTimeout(r, 80));
+  if (lastInputEvents.length) got.push('input');
+  if (!fs.existsSync(file)) got.push('deleted');
+  return [...new Set(got)].sort();
+}
+
+test('a connection may only be used for what the box at the PC said', { timeout: 30000 }, async () => {
+  hostCtxConfig.unattended = false;
+  approvalBehavior = () => ({ accept: true, viewOnly: false });
+  const ctl = new ControlSocket(base, userToken);
+  await ctl.ready();
+  const may = {
+    desktop: ['clipboard', 'input', 'power', 'screen'],
+    shell: ['shell'],
+    files: ['deleted', 'files'],
+    tunnel: ['tunnel'],
+  };
+  for (const [purpose, expected] of Object.entries(may)) {
+    const mux = await connectToDevice({ server: base, control: ctl, deviceId, purpose });
+    assert.deepEqual(await tryEverything(mux), expected, purpose);
+    mux.close();
+  }
+  ctl.close();
+});
+
+test('someone who may only watch gets the screen and nothing else', { timeout: 20000 }, async () => {
+  hostCtxConfig.unattended = false;
+  approvalBehavior = () => ({ accept: true, viewOnly: true });
+  const ctl = new ControlSocket(base, userToken);
+  await ctl.ready();
+  const mux = await connectToDevice({ server: base, control: ctl, deviceId, purpose: 'desktop' });
+  assert.deepEqual(Object.keys(mux.host.permissions).filter((k) => mux.host.permissions[k]), ['view']);
+  lastPowerAction = null;
+  clipboardValue = 'private';
+  assert.deepEqual(await tryEverything(mux), ['screen']);
+  assert.equal(lastPowerAction, null);
+  assert.equal(clipboardValue, 'private');
+  await assert.rejects(mux.request(CH.CTRL, { t: 'clipboard:read' }), /only watch/);
+  mux.close();
+  ctl.close();
+});
+
+test('one connection opens one box, and leaving takes it back', async () => {
+  hostCtxConfig.unattended = false;
+  let boxes = 0;
+  let answer;
+  approvalBehavior = () => { boxes++; return new Promise((r) => { answer = r; }); };
+  const ctl = new ControlSocket(base, userToken);
+  await ctl.ready();
+  const s = await ctl.request({ t: 'connect', deviceId, purpose: 'desktop' });
+  const pipe = new SecurePipe(await openRelay(base, s.ticket), { role: 'client', sid: s.sid });
+  await pipe.clientHandshake({ hostPublicKey: s.pubkey });
+  const mux = new Mux(pipe);
+  mux.request(CH.CTRL, { t: 'auth' }).catch(() => {});
+  for (let i = 0; i < 20; i++) await assert.rejects(mux.request(CH.CTRL, { t: 'auth' }), /still deciding/);
+  assert.equal(boxes, 1);
+
+  const session = lastSession;
+  history.length = 0;
+  mux.close();
+  await new Promise((r) => session.pipe?.on('close', r) ?? r());
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(withdrawn.includes(s.sid));
+  answer({ accept: true, viewOnly: false }); // too late
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(session.ready, false);
+  assert.deepEqual(history, []);
+  ctl.close();
+});
+
+test('wrong access passwords are written down', async () => {
+  pinStore = makePinStore('MyStrongPin99');
+  hostCtxConfig.unattended = true;
+  history.length = 0;
+  const ctl = new ControlSocket(base, userToken);
+  await ctl.ready();
+  await assert.rejects(connectToDevice({ server: base, control: ctl, deviceId, pin: 'a-wrong-one' }), { code: 'NEED_PIN' });
+  assert.deepEqual(history.map((e) => [e.event, e.email]), [['wrong_password', 'hosttester@example.com']]);
+  await new Promise((r) => setTimeout(r, 100));
+  const { events } = await api.get('/api/me/audit');
+  const logged = events.find((e) => e.event === 'session.wrong_password');
+  assert.equal(logged.device_id, deviceId);
+  assert.ok(!JSON.stringify(events).includes('a-wrong-one'));
+  hostCtxConfig.unattended = false;
+  ctl.close();
 });

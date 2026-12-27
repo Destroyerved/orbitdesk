@@ -86,8 +86,12 @@ function safeOpen(url) {
 
 /** Frameless always-on-top prompt: "alice@x wants to control this PC". */
 function askApproval(info) {
+  // One box per person, or someone could cover the screen with them.
+  if ([...pendingApprovals.values()].some((p) => p.email === info.email)) {
+    return Promise.resolve({ accept: false, reason: 'That computer is already asking about another connection of yours.' });
+  }
   return new Promise((resolve) => {
-    const id = Math.random().toString(36).slice(2);
+    const id = crypto.randomUUID();
     const { workArea } = screen.getPrimaryDisplay();
     const w = 420, h = 262;
     const win = new BrowserWindow({
@@ -97,7 +101,7 @@ function askApproval(info) {
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
     });
     win.setAlwaysOnTop(true, 'screen-saver');
-    const timeout = Math.max(10, Number(cfg.get('approvalTimeout')) || 30);
+    const timeout = EDITABLE.approvalTimeout(cfg.get('approvalTimeout'));
     win.loadFile(path.join(__dirname, 'ui', 'approve.html'), {
       query: { id, data: JSON.stringify({ ...info, timeout }) },
     });
@@ -110,7 +114,7 @@ function askApproval(info) {
       resolve(answer);
     };
     const timer = setTimeout(() => done({ accept: false, reason: 'No one answered at the host.' }), timeout * 1000);
-    pendingApprovals.set(id, done);
+    pendingApprovals.set(id, { done, win, sid: info.sid, email: info.email });
     win.on('closed', () => done({ accept: false, reason: 'The request was dismissed at the host.' }));
   });
 }
@@ -223,6 +227,9 @@ ipcMain.on('engine:state', (e, s) => {
 });
 
 ipcMain.handle('engine:approve', (e, info) => (fromEngine(e) ? askApproval(info) : { accept: false }));
+ipcMain.on('engine:withdraw', (e, sid) => {
+  if (fromEngine(e)) for (const p of [...pendingApprovals.values()]) if (p.sid === sid) p.done({ accept: false });
+});
 ipcMain.handle('engine:checkPin', (e, pin) => (fromEngine(e) ? cfg.checkPin(pin) : 'bad'));
 
 /** Where a display is on the whole desktop, in real pixels, which is what mouse positions use. */
@@ -276,7 +283,10 @@ const uiHandle = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
   return fn(...a);
 });
 
-ipcMain.on('approve:answer', (e, id, answer) => pendingApprovals.get(id)?.({ accept: !!answer?.accept, viewOnly: !!answer?.viewOnly }));
+ipcMain.on('approve:answer', (e, id, answer) => {
+  const asked = pendingApprovals.get(id);
+  if (asked && !asked.win.isDestroyed() && e.sender === asked.win.webContents) asked.done({ accept: !!answer?.accept, viewOnly: !!answer?.viewOnly });
+});
 ipcMain.on('indicator:disconnect', () => toEngine('kick', '*'));
 
 const serverView = () => ({
@@ -295,7 +305,7 @@ const EDITABLE = {
   deviceName: (v) => String(v).trim().slice(0, 60) || os.hostname(),
   unattended: (v) => !!v && !!cfg.get('pinHash'),
   allowToo: (v) => !!v,
-  approvalTimeout: (v) => Math.min(Math.max(Number(v) || 30, 10), 300),
+  approvalTimeout: (v) => Math.min(Math.max(Number(v) || 30, 10), 90), // the other device gives up after 95
   permissions: (v) => Object.fromEntries(Object.keys(cfg.get('permissions')).map((k) => [k, !!v?.[k]])),
   tunnelTargets: (v) => (Array.isArray(v) ? v : []).map(String).map((s) => s.trim()).filter((s) => /^[\w.-]+:\d{1,5}$|^\*$/.test(s)).slice(0, 50),
   notifyOnSession: (v) => !!v,

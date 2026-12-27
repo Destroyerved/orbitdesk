@@ -24,6 +24,23 @@ try {
 
 const TARGET_RE = /^([\w.-]+):(\d{1,5})$/;
 
+// What each kind of connection is for. The box at the PC names the kind, so nothing else may come with it.
+const PURPOSES = {
+  desktop: ['view', 'control', 'clipboard', 'power'],
+  shell: ['terminal'],
+  files: ['files'],
+  tunnel: ['tunnels'],
+};
+
+const TURNED_OFF = {
+  view: 'Seeing the screen is turned off on that computer.',
+  clipboard: 'The clipboard is turned off on that computer.',
+  power: 'Locking and restarting is turned off on that computer.',
+  terminal: 'Shell access is turned off on that computer.',
+  files: 'File access is turned off on that computer.',
+  tunnels: 'Tunnels are turned off on that computer.',
+};
+
 const sameBytes = (a, b) => !!b && a.length === b.length && a.every((x, i) => x === b[i]);
 
 export class HostSession {
@@ -31,10 +48,11 @@ export class HostSession {
     this.sid = msg.sid;
     this.ticket = msg.ticket;
     this.from = msg.from || {};
-    this.purpose = msg.purpose || 'desktop';
+    this.purpose = Object.hasOwn(PURPOSES, msg.purpose) ? msg.purpose : 'desktop';
     this.ctx = ctx;
     this.ready = false;
-    this.control = false;
+    this.deciding = false; // the password is being checked, or the box is open
+    this.control = false;  // false while ready: they may only watch
     this.closed = false;
     this.started = Date.now();
     this.pipe = null;
@@ -66,11 +84,35 @@ export class HostSession {
     };
   }
 
+  /** What this visitor may use: allowed on this PC, part of this kind of connection, and only the screen for someone who watches. */
+  permissions() {
+    return Object.fromEntries(Object.entries(this.ctx.config.permissions).map(([name, on]) => [
+      name, !!on && PURPOSES[this.purpose].includes(name) && (name === 'view' || this.control),
+    ]));
+  }
+
+  /** Why this visitor may not use something, or null when they may. */
+  _refusal(name) {
+    if (this.permissions()[name]) return null;
+    if (!this.ctx.config.permissions[name]) return TURNED_OFF[name];
+    return PURPOSES[this.purpose].includes(name) ? 'You can only watch on this connection.' : 'This connection was not opened for that.';
+  }
+
+  /** Writes something down in the server's log and in this PC's history. */
+  _note(event, detail = null) {
+    this.ctx.logSession?.(this.sid, event, detail);
+    this.ctx.ipc.send('engine:history', {
+      ts: Date.now(),
+      event,
+      email: this.from.email,
+      ip: this.from.ip,
+      purpose: this.purpose,
+      detail,
+    });
+  }
+
   configChanged() {
-    const perms = {
-      ...this.ctx.config.permissions,
-      control: this.control && this.ctx.config.permissions.control,
-    };
+    const perms = this.permissions();
     if (!perms.control) {
       this.ctx.ipc.send('engine:releaseInput');
     }
@@ -124,6 +166,7 @@ export class HostSession {
     this.closed = true;
 
     this.ctx.ipc.send('engine:releaseInput');
+    if (this.deciding) this.ctx.ipc.send('engine:withdraw', this.sid); // nobody is waiting for the box any more
 
     if (this.frameInterval) {
       clearInterval(this.frameInterval);
@@ -153,30 +196,12 @@ export class HostSession {
       this.pipe = null;
     }
 
-    if (this.ready) {
-      this.ctx.logSession?.(this.sid, 'ended', { reason });
-      this.ctx.ipc.send('engine:history', {
-        ts: Date.now(),
-        event: 'ended',
-        email: this.from.email,
-        ip: this.from.ip,
-        purpose: this.purpose,
-        detail: { reason },
-      });
-    }
+    if (this.ready) this._note('ended', { reason });
   }
 
   async run() {
     if (this.ctx.config.paused) {
-      this.ctx.logSession?.(this.sid, 'rejected', { reason: 'Paused' });
-      this.ctx.ipc.send('engine:history', {
-        ts: Date.now(),
-        event: 'rejected',
-        email: this.from.email,
-        ip: this.from.ip,
-        purpose: this.purpose,
-        detail: { reason: 'Paused' },
-      });
+      this._note('rejected', { reason: 'Paused' });
       throw new Error('OrbitDesk is paused on that computer.');
     }
 
@@ -207,12 +232,12 @@ export class HostSession {
       if (!req || !req.t) return;
 
       if (req.t === 'auth') {
+        if (this.ready) return this.mux.reply(CH.CTRL, req, { status: 'ready' });
+        if (this.deciding) return this.mux.replyError(CH.CTRL, req, 'That computer is still deciding about this connection.');
+        this.deciding = true;
         try {
-          if (this.ready) {
-            return this.mux.reply(CH.CTRL, req, { status: 'ready' });
-          }
           if (this.ctx.config.paused) {
-            this.ctx.logSession?.(this.sid, 'rejected', { reason: 'Paused' });
+            this._note('rejected', { reason: 'Paused' });
             return this.mux.replyError(CH.CTRL, req, 'OrbitDesk is paused on that computer. Someone there has to resume it.');
           }
 
@@ -224,14 +249,16 @@ export class HostSession {
               return this.mux.reply(CH.CTRL, req, { status: 'need-pin', reason: '' });
             }
             const pinResult = await this.ctx.ipc.invoke('engine:checkPin', req.pin);
+            if (this.closed) return;
             if (pinResult === 'ok') {
               passwordOk = true;
               authorized = !this.ctx.config.allowToo;
               this.control = authorized;
             } else if (pinResult === 'locked') {
-              this.ctx.logSession?.(this.sid, 'rejected', { reason: 'Too many wrong passwords' });
+              this._note('rejected', { reason: 'Too many wrong passwords' });
               return this.mux.replyError(CH.CTRL, req, 'Too many wrong passwords. That computer lets nobody in for ten minutes.');
             } else {
+              this._note('wrong_password');
               return this.mux.reply(CH.CTRL, req, { status: 'need-pin', reason: 'That password is not right. Try again.' });
             }
           }
@@ -239,24 +266,18 @@ export class HostSession {
           if (!authorized) {
             this.mux.sendJson(CH.CTRL, { t: 'waiting' });
             const approval = await this.ctx.ipc.invoke('engine:approve', {
+              sid: this.sid,
               email: this.from.email,
               name: this.from.name,
               purpose: this.purpose,
               ip: this.from.ip,
               passwordOk,
             });
+            if (this.closed) return; // they left before anyone answered
 
             if (!approval || !approval.accept) {
               const reason = approval?.reason || 'The other computer refused the connection.';
-              this.ctx.logSession?.(this.sid, 'rejected', { reason });
-              this.ctx.ipc.send('engine:history', {
-                ts: Date.now(),
-                event: 'rejected',
-                email: this.from.email,
-                ip: this.from.ip,
-                purpose: this.purpose,
-                detail: { reason },
-              });
+              this._note('rejected', { reason });
               return this.mux.reply(CH.CTRL, req, { status: 'denied', reason });
             }
 
@@ -266,42 +287,31 @@ export class HostSession {
 
           this.ready = true;
           this.ctx.changed();
-          this.ctx.logSession?.(this.sid, 'connected', { purpose: this.purpose, control: this.control });
+          this._note('connected', { purpose: this.purpose, control: this.control });
 
-          this.ctx.ipc.send('engine:history', {
-            ts: Date.now(),
-            event: 'connected',
-            email: this.from.email,
-            ip: this.from.ip,
-            purpose: this.purpose,
-            control: this.control,
-          });
-
-          const sources = await this.ctx.ipc.invoke('engine:sources');
+          const sources = this._refusal('view') ? [] : await this.ctx.ipc.invoke('engine:sources');
+          if (this.closed) return;
           if (Array.isArray(sources) && sources.length > 0) {
             this.activeSourceId = sources[0].id;
             this.currentDisplayRect = sources[0].rect;
           }
 
-          const effectivePerms = {
-            ...this.ctx.config.permissions,
-            control: this.control && this.ctx.config.permissions.control,
-          };
-
           this.mux.reply(CH.CTRL, req, {
             status: 'ready',
             deviceName: this.ctx.config.deviceName,
             platform: process.platform,
-            permissions: effectivePerms,
+            permissions: this.permissions(),
             control: this.control,
             sources: sources || [],
           });
 
-          if (this.purpose === 'desktop' && effectivePerms.view) {
+          if (this.permissions().view) {
             this._capturePromise = this._startScreenCapture();
           }
         } catch (e) {
-          this.mux.replyError(CH.CTRL, req, e.message);
+          this.mux?.replyError(CH.CTRL, req, e.message);
+        } finally {
+          this.deciding = false;
         }
         return;
       }
@@ -339,15 +349,16 @@ export class HostSession {
       }
 
       if (req.t === 'screen:sources') {
+        const no = this._refusal('view');
+        if (no) return this.mux.replyError(CH.CTRL, req, no);
         const sources = await this.ctx.ipc.invoke('engine:sources');
         this.mux.reply(CH.CTRL, req, { sources });
         return;
       }
 
       if (req.t === 'screen:switch') {
-        if (!this.ctx.config.permissions.view) {
-          return this.mux.replyError(CH.CTRL, req, 'Seeing the screen is turned off on that computer.');
-        }
+        const no = this._refusal('view');
+        if (no) return this.mux.replyError(CH.CTRL, req, no);
         const sources = await this.ctx.ipc.invoke('engine:sources');
         const found = sources.find((s) => s.id === req.sourceId || s.displayId === req.sourceId);
         if (found) {
@@ -362,33 +373,32 @@ export class HostSession {
       }
 
       if (req.t === 'clipboard:read') {
-        if (!this.ctx.config.permissions.clipboard) {
-          return this.mux.replyError(CH.CTRL, req, 'The clipboard is turned off on that computer.');
-        }
+        const no = this._refusal('clipboard');
+        if (no) return this.mux.replyError(CH.CTRL, req, no);
         const text = await this.ctx.ipc.invoke('engine:clipboard', 'read');
         this.mux.reply(CH.CTRL, req, { text });
         return;
       }
 
       if (req.t === 'clipboard:write') {
-        if (!this.ctx.config.permissions.clipboard) {
-          return this.mux.replyError(CH.CTRL, req, 'The clipboard is turned off on that computer.');
-        }
+        const no = this._refusal('clipboard');
+        if (no) return this.mux.replyError(CH.CTRL, req, no);
         await this.ctx.ipc.invoke('engine:clipboard', 'write', req.text);
         this.mux.reply(CH.CTRL, req, { ok: true });
         return;
       }
 
       if (req.t === 'sysinfo') {
+        const no = this._refusal('view');
+        if (no) return this.mux.replyError(CH.CTRL, req, no);
         const info = await this.ctx.ipc.invoke('engine:sysinfo', true);
         this.mux.reply(CH.CTRL, req, { info });
         return;
       }
 
       if (req.t === 'power') {
-        if (!this.ctx.config.permissions.power) {
-          return this.mux.replyError(CH.CTRL, req, 'Locking and restarting is turned off on that computer.');
-        }
+        const no = this._refusal('power');
+        if (no) return this.mux.replyError(CH.CTRL, req, no);
         try {
           await this.ctx.ipc.invoke('engine:power', req.action);
           this.mux.reply(CH.CTRL, req, { ok: true });
@@ -402,7 +412,7 @@ export class HostSession {
 
   _setupInputChannel() {
     this.mux.on('json:' + CH.INPUT, (ev) => {
-      if (!this.ready || !this.control || !this.ctx.config.permissions.control) return;
+      if (!this.ready || !this.permissions().control) return;
       if (Array.isArray(ev) && Array.isArray(ev[0])) {
         for (const item of ev) this.ctx.ipc.send('engine:input', item, this.currentDisplayRect);
       } else if (Array.isArray(ev)) {
@@ -419,8 +429,9 @@ export class HostSession {
         return;
       }
 
-      if (!this.ctx.config.permissions.terminal) {
-        if (req.rid !== undefined) this.mux.replyError(CH.TERM, req, 'Shell access is turned off on that computer.');
+      const no = this._refusal('terminal');
+      if (no) {
+        if (req.rid !== undefined) this.mux.replyError(CH.TERM, req, no);
         return;
       }
 
@@ -442,6 +453,7 @@ export class HostSession {
           let spawned = false;
           proc.once('spawn', () => {
             spawned = true;
+            if (this.closed || this._refusal('terminal')) return proc.kill(); // it ended while the shell was starting
             this.terminals.set(streamId, proc);
             this.mux.reply(CH.TERM, req, { ok: true, sid: streamId });
           });
@@ -539,8 +551,9 @@ export class HostSession {
         return;
       }
 
-      if (!this.ctx.config.permissions.files) {
-        if (req.rid !== undefined) this.mux.replyError(CH.FILES, req, 'File access is turned off on that computer.');
+      const no = this._refusal('files');
+      if (no) {
+        if (req.rid !== undefined) this.mux.replyError(CH.FILES, req, no);
         return;
       }
 
@@ -659,6 +672,7 @@ export class HostSession {
             writeStream.once('open', resolve);
             writeStream.once('error', reject);
           });
+          if (this.closed || this._refusal('files')) return writeStream.destroy(); // it ended while the file was opening
           this.activeTransfers.set(streamId, transfer);
           return this.mux.reply(CH.FILES, req, { ok: true, sid: streamId });
         }
@@ -678,7 +692,7 @@ export class HostSession {
           return this.mux.reply(CH.FILES, req, { ok: true });
         }
       } catch (err) {
-        this.mux.replyError(CH.FILES, req, err.message);
+        this.mux?.replyError(CH.FILES, req, err.message);
       }
     });
 
@@ -707,9 +721,10 @@ export class HostSession {
         return;
       }
 
-      if (!this.ctx.config.permissions.tunnels) {
-        if (req.t === 'open') failOpen(req, streamId, 'Tunnels are turned off on that computer.');
-        else if (req.rid !== undefined) this.mux.replyError(CH.TUNNEL, req, 'Tunnels are turned off on that computer.');
+      const no = this._refusal('tunnels');
+      if (no) {
+        if (req.t === 'open') failOpen(req, streamId, no);
+        else if (req.rid !== undefined) this.mux.replyError(CH.TUNNEL, req, no);
         return;
       }
 
