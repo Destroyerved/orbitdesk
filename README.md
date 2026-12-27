@@ -160,6 +160,29 @@ npm test
 | `npm run build:cli` | packs the `orbit` command |
 | `npm run build:demo` | builds the demo as a static site, in `demo/dist` |
 
+### Making a release
+
+1. In [CHANGELOG.md](CHANGELOG.md), describe what's new under `## Next version`.
+2. Set the version. This also gives that section its number and date.
+
+   ```bash
+   npm run set-version 1.4.0
+   ```
+
+3. Commit it, tag it, and push both:
+
+   ```bash
+   git commit -am "Release 1.4.0"
+   git tag v1.4.0
+   git push origin main v1.4.0
+   ```
+
+GitHub then runs the tests, builds every file, checks that the desktop apps start, and publishes the release with the notes from the changelog. If anything fails, nothing is published.
+
+To try it without publishing, open **Actions**, then **Release**, and press **Run workflow**. The files are at the bottom of that run's page for a week.
+
+The Android app has to be signed with the same key every time, or people can't update the one they have. GitHub reads that key from two secrets of the repository: `ORBITDESK_KEY`, the key file as Base64, and `ORBITDESK_KEY_PROPERTIES`, a text with `storePassword`, `keyAlias` and `keyPassword`, each on its own line as `name=value`. In a fork, use your own key and put its certificate in [release.yml](.github/workflows/release.yml).
+
 ## Licence
 
 [MIT](LICENSE). Made by [Ved Sharma](https://github.com/Destroyerved).
