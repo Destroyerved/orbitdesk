@@ -1,5 +1,6 @@
 // Collects what was built in release/, under names that stay the same in every version, so
 // links to "the newest release" keep working. A server started from this folder offers them too.
+// With --all it fails if a file is missing.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,3 +43,7 @@ for (const [name, from] of Object.entries(FILES)) {
 }
 fs.writeFileSync(path.join(release, 'SHA256SUMS.txt'), sums.join('\n') + '\n');
 console.log(`Version ${version} is in release/`);
+if (process.argv.includes('--all') && sums.length < Object.keys(FILES).length) {
+  console.error('Not every file was built.');
+  process.exit(1);
+}
