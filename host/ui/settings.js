@@ -392,6 +392,7 @@ async function applyConfig(next) {
 async function load() {
   const data = await host.get();
   onWindows = data.platform === 'win32';
+  $('soundCheck').hidden = !onWindows; // only Windows can record it
   if (!onWindows) for (const el of document.querySelectorAll('[data-linux]')) el.textContent = el.dataset.linux;
   live = data.state;
   server = data.server;

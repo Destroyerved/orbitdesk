@@ -45,7 +45,7 @@
     let data = {};
     try { data = JSON.parse(params.get('data') || '{}'); } catch {}
     const $ = (x) => document.getElementById(x);
-    const wants = { desktop: 'They want to see and use the screen', shell: 'They want to open a shell', files: 'They want to browse the files', tunnel: 'They want to open a tunnel' };
+    const wants = { desktop: `They want to see and use the screen${data.sound ? ', and may hear the sound' : ''}`, shell: 'They want to open a shell', files: 'They want to browse the files', tunnel: 'They want to open a tunnel' };
     $('who').textContent = data.email || data.name || 'Someone';
     $('what').textContent = `${wants[data.purpose] || 'They want to connect'}, from ${data.ip || 'an unknown address'}.${data.passwordOk ? ' They know the access password.' : ''}`;
     const setView = () => { $('btnView').disabled = $('checkFull').checked || (!!data.purpose && data.purpose !== 'desktop'); }; // watching only means something for the screen

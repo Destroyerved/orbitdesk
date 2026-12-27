@@ -104,7 +104,7 @@ function askApproval(info) {
     win.setAlwaysOnTop(true, 'screen-saver');
     const timeout = EDITABLE.approvalTimeout(cfg.get('approvalTimeout'));
     win.loadFile(path.join(__dirname, 'ui', 'approve.html'), {
-      query: { id, data: JSON.stringify({ ...info, timeout }) },
+      query: { id, data: JSON.stringify({ ...info, timeout, sound: process.platform === 'win32' && !!cfg.get('permissions').audio }) },
     });
     win.once('ready-to-show', () => { win.show(); win.flashFrame(true); });
     const done = (answer) => {

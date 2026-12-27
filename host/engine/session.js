@@ -1,5 +1,6 @@
 // HostSession — Full implementation for remote desktop, terminal, files and tunnels.
 import { openRelay, SecurePipe, Mux, CH, CHUNK_SIZE, HIGH_WATER, fromUtf8 } from './protocol/index.js';
+import * as pcSound from './sound.js';
 
 let _req;
 if (typeof globalThis.require === 'function') {
@@ -26,16 +27,19 @@ const TARGET_RE = /^([\w.-]+):(\d{1,5})$/;
 
 // What each kind of connection is for. The box at the PC names the kind, so nothing else may come with it.
 const PURPOSES = {
-  desktop: ['view', 'control', 'clipboard', 'power'],
+  desktop: ['view', 'control', 'clipboard', 'power', 'audio'],
   shell: ['terminal'],
   files: ['files'],
   tunnel: ['tunnels'],
 };
 
+const isLocal = (url) => /^\w+:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:|\/|$)/i.test(url);
+
 const TURNED_OFF = {
   view: 'Seeing the screen is turned off on that computer.',
   clipboard: 'The clipboard is turned off on that computer.',
   power: 'Locking and restarting is turned off on that computer.',
+  audio: 'Sound is turned off on that computer. OrbitDesk Host there has a tick for it, under Who gets in.',
   terminal: 'Shell access is turned off on that computer.',
   files: 'File access is turned off on that computer.',
   tunnels: 'Tunnels are turned off on that computer.',
@@ -63,6 +67,9 @@ export class HostSession {
     this.currentDisplayRect = null;
     this._capturePromise = null;
     this.viewerHasVideo = false;
+    this.sound = ctx.sound || pcSound;
+    this.recording = null;            // while they listen: { stop }
+    this.audioSender = null;          // sends the sound next to the video
     this._lastStill = null;
     this.terminals = new Map();       // sid -> ptyProcess / childProcess
     this.tunnels = new Map();         // sid -> net.Socket
@@ -130,6 +137,7 @@ export class HostSession {
     if (!perms.terminal) this._closeTerminals();
     if (!perms.files) this._closeTransfers();
     if (!perms.tunnels) this._closeTunnels();
+    if (!perms.audio) this._endSound();
 
     if (this.mux && this.ready && !this.closed) {
       this.mux.sendJson(CH.CTRL, { t: 'permissions', permissions: perms });
@@ -177,6 +185,8 @@ export class HostSession {
       this.stream.getTracks().forEach((t) => t.stop());
       this.stream = null;
     }
+
+    this._stopSound();
 
     if (this.pc) {
       try { this.pc.close(); } catch {}
@@ -304,6 +314,7 @@ export class HostSession {
             permissions: this.permissions(),
             control: this.control,
             sources: sources || [],
+            sound: this.purpose === 'desktop' && this.sound.canRecord,
             pass: full?.pass,
           });
 
@@ -347,6 +358,21 @@ export class HostSession {
       if (req.t === 'screen:video') {
         this.viewerHasVideo = !!req.on;
         this._lastStill = null; // it needs one now, even if nothing moves
+        return;
+      }
+
+      if (req.t === 'sound') {
+        if (!req.on) return this._stopSound();
+        const no = this._refusal('audio') || this._whyNoSound(req);
+        if (no) return this.mux.replyError(CH.CTRL, req, no);
+        try {
+          await this._startSound();
+          this.mux?.reply(CH.CTRL, req, {});
+        } catch (err) {
+          console.warn('[sound]', err.message);
+          this._stopSound();
+          this.mux?.replyError(CH.CTRL, req, "That computer's sound can't be recorded right now.");
+        }
         return;
       }
 
@@ -855,6 +881,49 @@ export class HostSession {
     }
   }
 
+  _whyNoSound(req) {
+    if (!this.sound.canRecord) return 'Only Windows PCs can send their sound so far.';
+    // It would record what it plays there itself, over and over.
+    if (req.here && isLocal(this.ctx.config.serverUrl)) return 'You are on that computer now, so its sound would only echo. Try it from another device.';
+    return null;
+  }
+
+  async _startSound() {
+    this._stopSound();
+    const mine = this.recording = {}; // a stop, or a newer start, puts something else here
+    const { track, stop } = await this.sound.record(() => {
+      if (this.recording === mine) setTimeout(() => { if (this.recording === mine) this._startSound().catch(() => this._endSound()); }, 500);
+    });
+    if (this.recording !== mine) return stop();
+    const packets = new pcSound.Packets((rate, bytes) => {
+      if (this.recording !== mine || this._sendsVideo() || this.mux.bufferedAmount > 256 * 1024) return; // too slow for it: rather a gap than a delay
+      this.mux.sendBin(CH.SOUND, rate, bytes);
+    });
+    const stopListening = this.sound.listen(track, (channels, rate) => packets.add(channels, rate));
+    mine.track = track;
+    mine.stop = () => { stopListening(); stop(); };
+    this.audioSender?.replaceTrack(track).catch(() => {});
+  }
+
+  _stopSound() {
+    const was = this.recording;
+    this.recording = null;
+    was?.stop?.();
+    if (was) this.audioSender?.replaceTrack(null).catch(() => {});
+  }
+
+  /** Ends the sound from this side, and says so. */
+  _endSound() {
+    if (!this.recording) return;
+    this._stopSound();
+    this.mux?.sendJson(CH.CTRL, { t: 'sound:off' });
+  }
+
+  /** The visitor sees the video. Otherwise they get stills, and the sound in packets. */
+  _sendsVideo() {
+    return this.viewerHasVideo && this.pc?.connectionState === 'connected' && !!this.mux?.useDc;
+  }
+
   _setupCanvasFrameFallback(stream) {
     if (this.frameInterval) clearInterval(this.frameInterval);
     this._lastStill = null;
@@ -871,8 +940,9 @@ export class HostSession {
     let encoding = false;
     this.frameInterval = setInterval(() => {
       if (this.closed || !this.ctx.config.permissions.view) return;
-      if (this.viewerHasVideo && this.pc?.connectionState === 'connected' && this.mux?.useDc) return;
-      if (encoding || (this.mux && this.mux.bufferedAmount > 512 * 1024)) return;
+      if (this._sendsVideo()) return;
+      // With sound, fewer stills may wait in line, because the sound waits behind them.
+      if (encoding || (this.mux && this.mux.bufferedAmount > (this.recording ? 128 : 512) * 1024)) return;
       if (video.videoWidth === 0 || video.videoHeight === 0) return;
 
       encoding = true;
@@ -921,6 +991,12 @@ export class HostSession {
     await pc.setRemoteDescription(new RTCSessionDescription(offerSdp));
     for (const c of this._earlyCandidates.splice(0)) {
       pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+    }
+    const audio = pc.getTransceivers().find((t) => t.receiver.track.kind === 'audio');
+    if (audio) { // empty until they switch the sound on
+      audio.direction = 'sendonly';
+      this.audioSender = audio.sender;
+      if (this.recording?.track) await audio.sender.replaceTrack(this.recording.track);
     }
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);

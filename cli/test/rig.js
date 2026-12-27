@@ -12,7 +12,7 @@ export const cliBin = path.join(root, 'cli', 'bin', 'orbit.js');
 export const EMAIL = 'cli@example.com';
 export const PASSWORD = 'Correct-Horse-9-battery';
 
-/** @param {{ name:string, online?:boolean, info?:object }[]} computers  @param {string} [accessPassword]  @param {(request:object)=>Promise<object>} [approve]  instead of the box with Allow */
+/** @param {{ name:string, online?:boolean, info?:object, sound?:object }[]} computers  @param {string} [accessPassword]  @param {(request:object)=>Promise<object>} [approve]  instead of the box with Allow */
 export async function startRig(computers, accessPassword = '', approve = async () => ({ accept: true, viewOnly: false })) {
   const folders = [];
   const folder = (name) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), `orbit-cli-${name}-`)); folders.push(d); return d; };
@@ -35,8 +35,9 @@ export async function startRig(computers, accessPassword = '', approve = async (
   const controls = [];
   const configs = {}; // each computer's settings, by name, to change them in a test
   const history = []; // what the computers wrote down
+  const sessions = []; // every connection to them, the newest last
   const keys = {};
-  for (const { name, online = true, info = { hostname: 'cli-host', os: 'Linux' } } of computers) {
+  for (const { name, online = true, info = { hostname: 'cli-host', os: 'Linux' }, sound } of computers) {
     const identity = await generateIdentity();
     const { code } = await api.post('/api/devices/enroll-code');
     const device = await new OrbitApi(base).post('/api/devices/enroll', { code, name, platform: process.platform, pubkey: identity.publicKey });
@@ -51,7 +52,7 @@ export async function startRig(computers, accessPassword = '', approve = async (
     const control = new ControlSocket(base, device.token, { hello: { info } });
     await control.ready();
     const ctx = {
-      config, identity: await importIdentityPrivate(identity.privateJwk), token: device.token, changed: () => {},
+      config, identity: await importIdentityPrivate(identity.privateJwk), token: device.token, sound, changed: () => {},
       ipc: {
         send(ch, arg) { if (ch === 'engine:history') history.push(arg); },
         async invoke(ch, arg) {
@@ -64,7 +65,7 @@ export async function startRig(computers, accessPassword = '', approve = async (
         },
       },
     };
-    control.on('incoming', (msg) => new HostSession(msg, ctx).run().catch(() => {}));
+    control.on('incoming', (msg) => { const s = new HostSession(msg, ctx); sessions.push(s); s.run().catch(() => {}); });
     controls.push(control);
   }
 
@@ -82,5 +83,5 @@ export async function startRig(computers, accessPassword = '', approve = async (
     if (server.exitCode === null) await new Promise((r) => { server.once('exit', r); server.kill(); });
     for (const d of folders) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
-  return { base, api, echoPort, configs, history, folder, home, stop };
+  return { base, api, echoPort, configs, history, sessions, folder, home, stop };
 }
