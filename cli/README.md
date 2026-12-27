@@ -17,12 +17,12 @@ The first time, it asks for the address of your server and for your OrbitDesk em
 - On the PC that runs OrbitDesk Host, press Enter to use the address shown.
 - Anywhere else, enter the address OrbitDesk Host shows on its **This PC** page.
 
-The first time you open a computer, `orbit` shows its identity key. Compare it with the one on that
-same page. A script can't be asked, so run a command by hand once, or add `--accept-new-key`. The
+The first time you open a computer, `orbit` shows its security code. Compare it with the one on
+that same page. A script can't be asked, so run a command by hand once, or add `--accept-new-key`. The
 access password can come from `ORBIT_PIN`.
 
 On its own, `orbit` opens a full-screen app: choose a computer, then open a shell, browse its
-files, start SSH or bring one of its ports to your device. For scripts, everything is also a
+files, start SSH or connect another program to it. For scripts, everything is also a
 command:
 
 ```

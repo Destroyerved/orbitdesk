@@ -94,7 +94,7 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
     },
     askKey: async (key) => {
       try {
-        const typed = await ask(`Identity key ${key}`, { placeholder: 'no', hint: `First connection to ${clean(device.name)} · Is it the same there, under This PC? yes or no` });
+        const typed = await ask(`Security code ${key}`, { placeholder: 'no', hint: `First connection to ${clean(device.name)} · Is it the same there, under This PC? yes or no` });
         return /^y(es)?$/i.test(typed.trim());
       } catch { cancel?.(); return false; }
     },
@@ -182,7 +182,7 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
           const resized = () => { if (!mux.closed) mux.sendJson(CH.TERM, { t: 'resize', sid, cols: stdout.columns, rows: stdout.rows }); };
           const done = (err) => { stdin.off('data', typed); stdout.off('resize', resized); if (err) reject(err); else resolve(); };
           mux.on(`bin:${CH.TERM}`, (id, chunk) => { if (id === sid) show(chunk); });
-          mux.on(`json:${CH.TERM}`, (m) => { if (m.t === 'exit' && m.sid === sid) done(m.reason === 'disabled' ? new Error('Shell access was turned off on that computer.') : null); });
+          mux.on(`json:${CH.TERM}`, (m) => { if (m.t === 'exit' && m.sid === sid) done(m.reason === 'disabled' ? new Error('The terminal was turned off on that computer.') : null); });
           mux.on('close', () => done(new Error(`The connection to ${clean(device.name)} closed.`)));
           mux.request(CH.TERM, { t: 'open', sid, cols: stdout.columns || 80, rows: stdout.rows || 24 }).then(() => {
             stdin.on('data', typed);
@@ -387,7 +387,7 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
         { label: 'Shell', text: 'A command line on it', run: () => shell(d) },
         { label: 'Files', text: 'Browse, download and upload', run: () => browse(d) },
         { label: 'SSH', text: 'Through OrbitDesk, if an SSH server runs there', run: () => ssh(d) },
-        { label: 'Tunnel', text: 'Bring one of its ports here, such as Remote Desktop', run: () => tunnel(d) },
+        { label: 'Tunnel', text: 'Connect another program to it, such as Remote Desktop', run: () => tunnel(d) },
       ] };
       draw();
     });

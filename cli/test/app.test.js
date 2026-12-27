@@ -91,7 +91,7 @@ test('a shell: password, wrong once, then a command, and Ctrl+] back', async (t)
   await app.until(/Back from Studio PC/);
 });
 
-test('the first connection asks about the identity key, before the password', async (t) => {
+test('the first connection asks about the security code, before the password', async (t) => {
   const app = terminal(t, { signedIn: true, firstTime: true });
   const { devices } = await rig.api.get('/api/devices');
   const key = await fingerprint(devices.find((d) => d.name === 'Studio PC').pubkey);
@@ -99,11 +99,11 @@ test('the first connection asks about the identity key, before the password', as
   await app.type(ENTER);
   await app.until(/Shell\s+A command line on it/);
   await app.type(ENTER);
-  assert.ok((await app.until(/Identity key/)).includes(`Identity key ${key}`));
+  assert.ok((await app.until(/Security code/)).includes(`Security code ${key}`));
   await app.type(ENTER); // nothing typed is a no
   await app.until(/Not connected/);
   await app.type(ENTER);
-  await app.until(/Identity key/);
+  await app.until(/Security code/);
   await app.type('yes', ENTER);
   await app.until(/Access password for Studio PC/);
   await app.type(PIN, ENTER);

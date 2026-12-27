@@ -72,7 +72,7 @@ export const clean = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f
 async function compareKey(device, key, askKey) {
   const shown = await fingerprint(key);
   if (!askKey) {
-    throw new Error(`This is the first connection to ${clean(device.name)} from here. Its identity key is\n  ${shown}\n`
+    throw new Error(`This is the first connection to ${clean(device.name)} from here. Its security code is\n  ${shown}\n`
       + 'Compare it with the one in OrbitDesk Host on that computer, under This PC. If it is the same, run the command again with --accept-new-key.');
   }
   if (!await askKey(shown)) throw new Error('Not connected.');
@@ -103,7 +103,7 @@ export async function connect({ server, token, device, purpose, askPin, askKey, 
   } catch (err) {
     control.close();
     if (err instanceof HostKeyChangedError) {
-      throw new Error(`${clean(device.name)} has a different identity key than last time.\n`
+      throw new Error(`${clean(device.name)} has a different security code than last time.\n`
         + `  Before: ${await fingerprint(err.pinned)}\n  Now:    ${await fingerprint(err.presented)}\n`
         + 'If OrbitDesk was reinstalled there, run the command again with --accept-new-key. If not, someone may be posing as that computer.');
     }

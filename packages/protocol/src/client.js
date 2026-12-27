@@ -150,7 +150,7 @@ export class ControlSocket extends Emitter {
 
 export class HostKeyChangedError extends Error {
   constructor(deviceId, pinned, presented) {
-    super("This computer's identity key is different from last time. That's normal if OrbitDesk Host was reinstalled there. " +
+    super("This computer's security code is different from last time. That's normal if OrbitDesk Host was reinstalled there. " +
       "If it wasn't, someone may be posing as it.");
     this.code = 'HOST_KEY_CHANGED';
     this.deviceId = deviceId; this.pinned = pinned; this.presented = presented;
@@ -160,7 +160,7 @@ export class HostKeyChangedError extends Error {
 /** The first connection to a computer. Only the server says that this key belongs to it, so a person should compare it. */
 export class HostKeyUnknownError extends Error {
   constructor(deviceId, presented) {
-    super("This device has never connected to that computer, and nobody has compared the computer's identity key yet.");
+    super("This device has never connected to that computer, and nobody has compared the computer's security code yet.");
     this.code = 'HOST_KEY_NEW';
     this.deviceId = deviceId; this.presented = presented;
   }
@@ -234,5 +234,5 @@ export async function connectToDevice(o) {
     throw new Error(r.reason || 'The other computer refused the connection.');
   }
   mux.close('cancelled');
-  throw new Error('Cancelled.');
+  throw Object.assign(new Error('Cancelled.'), { code: 'CANCELLED' });
 }

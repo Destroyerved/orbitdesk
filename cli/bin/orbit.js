@@ -91,7 +91,7 @@ const cmd = positional[0] || (flags.help ? 'help' : 'app');
 
 /** Compares a computer's key with the person at the keyboard. In a script, or behind ssh, there is nobody to ask. */
 const askKey = (device, stream = process.stdout) => (process.stdin.isTTY && !flags.stdio ? async (key) => {
-  stream.write(`First connection to ${clean(device.name)} from here. Its identity key is\n  ${st.bold(key)}\nCompare it with the one in OrbitDesk Host on that computer, under This PC.\n`);
+  stream.write(`First connection to ${clean(device.name)} from here. Its security code is\n  ${st.bold(key)}\nCompare it with the one in OrbitDesk Host on that computer, under This PC.\n`);
   return /^y(es)?$/i.test(await ask('Is it the same? (yes/no) ', false, stream));
 } : undefined);
 
@@ -128,7 +128,7 @@ const HELP = [
     ['--pin <password>', "The computer's access password. Safer: set ORBIT_PIN"],
     ['--shell <program>', 'The shell to open, such as cmd.exe or bash'],
     ['--stdio, -s', 'Tunnel through standard input and output, for ProxyCommand'],
-    ['--accept-new-key', 'Trust an identity key that is new or changed'],
+    ['--accept-new-key', 'Trust a security code that is new or changed'],
     ['--permanent', 'With rm: delete without the recycle bin'],
     ['--json', 'Machine-readable output'],
     ['--version', 'Show the version'],

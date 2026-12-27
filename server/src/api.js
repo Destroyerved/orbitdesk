@@ -389,7 +389,7 @@ api.post('/devices/enroll', wrap(async (req, res) => {
   // Validate the host identity key is a real P-256 public key.
   try {
     await crypto.subtle.importKey('raw', Buffer.from(String(b.pubkey), 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-  } catch { return bad(res, 400, 'This computer sent an identity key the server cannot read.'); }
+  } catch { return bad(res, 400, 'This computer sent a key the server cannot read.'); }
 
   const token = newToken('odd_');
   const id = newId();
