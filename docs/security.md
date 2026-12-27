@@ -14,7 +14,7 @@ There are two limits to that:
 ## A session, step by step
 
 1. **The PC has an identity.** On its first start, OrbitDesk Host makes a key pair (ECDSA P-256). The private half stays on the PC, protected by Windows' or the desktop's own key store where there is one.
-2. **Your device remembers it.** The first time you connect, your device keeps the PC's public key. If it is ever different, the connection stops and shows both fingerprints.
+2. **Your device remembers it.** The first time you connect, the desktop app, the Android app and `orbit` show the PC's key and ask you to compare it with the one in OrbitDesk Host, under **This PC**. Your device then keeps it. If it is ever different, the connection stops and shows both. A browser keeps the key too, but doesn't ask the first time, because the page itself comes from the server.
 3. **Both sides make a fresh key** for this one session (ephemeral ECDH P-256). The PC signs the exchange with its identity, together with the session's number, so nobody in between can put in a key of their own.
 4. **Everything is encrypted** with AES-256-GCM, with a separate key for each direction (HKDF-SHA256). Messages are counted, so one that is missing, repeated or out of order ends the session.
 5. **Then the PC decides.** Only now, inside the encrypted session, does it ask for its access password, show the box with Allow and Refuse, or do both.
@@ -25,19 +25,43 @@ The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` 
 
 ## Letting people in
 
+- A connection is for one thing: the screen, a shell, files or a tunnel. The box with Allow says which, and the PC refuses everything else on that connection.
+- **Watch only** means the screen and nothing else: no mouse, keyboard, clipboard, locking or restarting.
+- The box opens once per person at a time, and closes when they give up.
 - The access password is stored as a scrypt hash. Eight wrong ones within ten minutes lock it until the ten minutes are over.
 - In OrbitDesk Host, **Who gets in** has the choice of what it takes:
   - **The access password.** The only one that works when nobody is at the PC.
   - **The access password, and then Allow.** Someone at the PC has to agree as well, and the box only opens for people who know the password.
-  - **Allow.** Someone at the PC has to agree each time, and no password is asked.
+  - **Allow.** Someone at the PC has to agree each time, and no password is asked. The name in the box is the one the server gives.
 - The PC's owner decides what sessions can do: control, clipboard, shell, files, power, and which ports a tunnel may reach. Switching something off ends it at once for people who are connected.
-- While someone is connected, a bar on the PC's screen says who, with a button to end it. The history lists every connection.
+- While someone is connected, a bar on the PC's screen says who, with a button to end it. The history lists every connection, and every wrong access password.
 
 ## Accounts
 
-- Passwords are stored as scrypt hashes. Signing in is limited per address and per account.
+- Passwords are stored as scrypt hashes. Signing in is limited to 8 wrong attempts per account and 20 per address within 15 minutes. That also holds for attempts sent at the same moment.
 - Two-step sign-in uses the usual 6-digit codes (TOTP). Each code works once.
 - Every sign-in can be ended from **Account**, which also ends the sessions it opened.
+
+- A sign-in lasts 30 days. Then you sign in again, and whatever it still had open ends.
+
+## Who could attack, and what stops them
+
+| Who | What stops them | What is left |
+|---|---|---|
+| **Someone on the network in between** | HTTPS, and the encryption inside it that only your two devices can open. Changed, repeated, missing and swapped messages end the connection. | They can see that you use OrbitDesk, and can cut the connection. |
+| **Someone who controls the server** | The PC proves who it is with its own key. The server never sees the access password or what happens in a session. | They see who connects to what and when. They can change the web page, so use an app if you don't run the server yourself. And with Allow alone, they could put your name in the box. The access password prevents that. |
+| **Someone who guesses passwords** | The limits on signing in and on the access password, and two-step sign-in. | They can use up your attempts, so that you wait 15 minutes too. |
+| **Someone you share a PC with** | What you allow under **Who gets in**, the access password, and Allow. | Whoever may use the mouse or a shell can do what you can do on that PC. |
+| **Someone with a device you're signed in on** | The access password, which is never saved. You can end the sign-in from **Account** on another device. | Without an access password, someone at the PC still has to press Allow. |
+| **A program running as you, on either side** | Nothing in OrbitDesk. It can already do what you can. | |
+
+## Known limits
+
+- Nobody from outside has audited OrbitDesk yet.
+- The desktop app and `orbit` keep your sign-in in a file in your user folder, not in the system's key store. The Android app keeps it in its own private storage.
+- The secrets for two-step sign-in are readable in the server's database, so keep that file and its backups to yourself.
+- The keys of a session are made when it starts and stay the same until it ends.
+- There are no passkeys yet.
 
 ## What the apps contact by themselves
 

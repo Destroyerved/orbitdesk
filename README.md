@@ -85,7 +85,7 @@ orbit tunnel studio-pc 3389           # then connect Remote Desktop to 127.0.0.1
 orbit ssh home-server sam
 ```
 
-The first time, it asks for your server's address. On the PC itself, press Enter to use the one shown. Anywhere else, enter the address OrbitDesk Host shows on its **This PC** page.
+The first time, it asks for your server's address. On the PC itself, press Enter to use the one shown. Anywhere else, enter the address OrbitDesk Host shows on its **This PC** page. The first time you open a PC, compare the key it shows with the one on that same page.
 
 `orbit update` gets the newest version, and `orbit help` lists the rest. It needs [Node.js](https://nodejs.org) 22.13 or newer.
 

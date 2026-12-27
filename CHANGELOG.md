@@ -4,7 +4,20 @@ What changed in each version, newest first. The files are on the [releases page]
 
 ## Next version
 
+This version closes security holes that a check of 1.4.0 found. Please update, starting with OrbitDesk Host.
+
+- **Fixed:** someone you let in with "Watch only" could also open a shell, change files, read the clipboard and lock the PC, if they changed their app. Now they get the screen and nothing else.
+- **Fixed:** a connection you allowed for one thing, such as files, could be used for everything. The PC now holds it to what the box said.
+- **Fixed:** many attempts sent at the same moment got past the limits on passwords and sign-in codes. One invite could also make several accounts, and one code could sign in several times.
+- **Fixed:** a sign-in that had run out could still open connections in an app that had stayed open.
+- **Fixed:** one person could fill the PC's screen with boxes asking for Allow. There is one now, and it closes when they give up.
+- **New:** the first time the desktop app, the Android app or `orbit` connects to a PC, it shows the PC's identity key, so that you can compare it with the one on the PC. A server that cheats can't pose as your PC any more.
 - **New:** in OrbitDesk Host, under **Who gets in**, you can ask for the access password and for someone at the PC to press Allow. Until now it was one or the other.
+- **New:** the history on the PC also shows wrong access passwords.
+- **Changed:** `orbit ssh` no longer puts the access password on a command line, where other programs could read it. In scripts, set `ORBIT_PIN` instead of using `--pin`.
+- **Changed:** the PC waits at most 90 seconds for Allow, because the other device gives up after that.
+
+If a script uses `orbit` on a device that never connected to that PC, run the command once by hand, or add `--accept-new-key`.
 
 ## 1.4.0, 27 December 2026
 
