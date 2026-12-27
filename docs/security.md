@@ -17,7 +17,7 @@ There are two limits to that:
 2. **Your device remembers it.** The first time you connect, your device keeps the PC's public key. If it is ever different, the connection stops and shows both fingerprints.
 3. **Both sides make a fresh key** for this one session (ephemeral ECDH P-256). The PC signs the exchange with its identity, together with the session's number, so nobody in between can put in a key of their own.
 4. **Everything is encrypted** with AES-256-GCM, with a separate key for each direction (HKDF-SHA256). Messages are counted, so one that is missing, repeated or out of order ends the session.
-5. **Then the PC decides.** Only now, inside the encrypted session, does it ask for its access password or show the box with Allow and Deny.
+5. **Then the PC decides.** Only now, inside the encrypted session, does it ask for its access password, show the box with Allow and Refuse, or do both.
 
 When the two devices can reach each other, the picture goes directly between them over WebRTC. That connection is agreed on inside the encrypted session.
 
@@ -26,7 +26,10 @@ The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` 
 ## Letting people in
 
 - The access password is stored as a scrypt hash. Eight wrong ones within ten minutes lock it until the ten minutes are over.
-- Without an access password, someone at the PC has to press Allow each time. They can also let a person watch without control.
+- In OrbitDesk Host, **Who gets in** has the choice of what it takes:
+  - **The access password.** The only one that works when nobody is at the PC.
+  - **The access password, and then Allow.** Someone at the PC has to agree as well, and the box only opens for people who know the password.
+  - **Allow.** Someone at the PC has to agree each time, and no password is asked.
 - The PC's owner decides what sessions can do: control, clipboard, shell, files, power, and which ports a tunnel may reach. Switching something off ends it at once for people who are connected.
 - While someone is connected, a bar on the PC's screen says who, with a button to end it. The history lists every connection.
 

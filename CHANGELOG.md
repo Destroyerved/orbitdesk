@@ -2,6 +2,10 @@
 
 What changed in each version, newest first. The files are on the [releases page](https://github.com/Destroyerved/orbitdesk/releases).
 
+## Next version
+
+- **New:** in OrbitDesk Host, under **Who gets in**, you can ask for the access password and for someone at the PC to press Allow. Until now it was one or the other.
+
 ## 1.4.0, 27 December 2026
 
 - **New:** the apps tell you when a newer version is out, with a button to download it. They ask GitHub once a day, and you can turn that off. Nothing is installed without you.
