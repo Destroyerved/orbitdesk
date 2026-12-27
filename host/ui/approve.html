@@ -8,14 +8,31 @@
     body { display: flex; flex-direction: column; height: 100vh; padding: 20px; border: 1px solid var(--line-strong); background: var(--surface); overflow: hidden; user-select: none; }
     h1 { font-size: 20px; overflow-wrap: anywhere; }
     p { margin-top: 8px; color: var(--ink-2); }
-    #left { margin-top: auto; font-size: 14px; font-variant-numeric: tabular-nums; }
+    #left { font-size: 14px; font-variant-numeric: tabular-nums; }
+    #ask { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; } /* a long name never pushes the buttons away */
+    #ask > * { flex: none; }
+    #full { margin-top: auto; padding-top: 8px; }
+    #fullTime { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px 26px; font-size: 14px; }
+    #fullTime input { width: 72px; }
+    #fullTime input, #fullTime select { min-height: 32px; padding: 2px 8px; }
     .actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 12px; }
     .btn { min-height: 42px; }
   </style>
 </head>
 <body>
+  <div id="ask">
   <h1><span id="who"></span> wants to connect to this PC</h1>
   <p id="what"></p>
+  <div id="full">
+    <label class="check"><input type="checkbox" id="checkFull"><span>Full access from this device<small>Screen, shell, files and tunnels, without this box.</small></span></label>
+    <div id="fullTime" hidden>
+      <label for="fullUnit">For</label>
+      <input type="number" id="fullAmount" min="1" max="999" value="1" required aria-label="How long">
+      <select id="fullUnit"><option value="1">minutes</option><option value="60" selected>hours</option><option value="1440">days</option><option value="always">always</option></select>
+      <span id="fullAlways" hidden>Until you end it.</span>
+    </div>
+  </div>
+  </div>
   <p id="left"></p>
   <div class="actions">
     <button id="btnAllow" class="btn btn-primary">Allow</button>
@@ -31,14 +48,25 @@
     const wants = { desktop: 'They want to see and use the screen', shell: 'They want to open a shell', files: 'They want to browse the files', tunnel: 'They want to open a tunnel' };
     $('who').textContent = data.email || data.name || 'Someone';
     $('what').textContent = `${wants[data.purpose] || 'They want to connect'}, from ${data.ip || 'an unknown address'}.${data.passwordOk ? ' They know the access password.' : ''}`;
-    $('btnView').disabled = !!data.purpose && data.purpose !== 'desktop'; // watching only means something for the screen
+    const setView = () => { $('btnView').disabled = $('checkFull').checked || (!!data.purpose && data.purpose !== 'desktop'); }; // watching only means something for the screen
+    $('checkFull').onchange = () => { $('fullTime').hidden = !$('checkFull').checked; setView(); };
+    $('fullUnit').onchange = () => {
+      const always = $('fullUnit').value === 'always';
+      $('fullAmount').hidden = always;
+      $('fullAlways').hidden = !always;
+    };
+    setView();
+    const full = () => $('checkFull').checked && ($('fullUnit').value === 'always' ? { always: true } : { minutes: Number($('fullAmount').value) * Number($('fullUnit').value) });
 
     let left = data.timeout || 30;
     const show = () => { $('left').textContent = `Refused automatically in ${left} second${left === 1 ? '' : 's'}.`; };
     show();
     const timer = setInterval(() => { left -= 1; if (left <= 0) answer({ accept: false }); else show(); }, 1000);
     function answer(a) { clearInterval(timer); window.host?.answerApproval(id, a); }
-    $('btnAllow').onclick = () => answer({ accept: true, viewOnly: false });
+    $('btnAllow').onclick = () => {
+      if (full() && !$('fullAmount').hidden && !$('fullAmount').reportValidity()) return; // an empty time would quietly mean no full access
+      answer({ accept: true, viewOnly: false, full: full() });
+    };
     $('btnView').onclick = () => answer({ accept: true, viewOnly: true });
     $('btnReject').onclick = () => answer({ accept: false });
   </script>

@@ -12,8 +12,8 @@ export const cliBin = path.join(root, 'cli', 'bin', 'orbit.js');
 export const EMAIL = 'cli@example.com';
 export const PASSWORD = 'Correct-Horse-9-battery';
 
-/** @param {{ name:string, online?:boolean, info?:object }[]} computers  @param {string} [accessPassword] */
-export async function startRig(computers, accessPassword = '') {
+/** @param {{ name:string, online?:boolean, info?:object }[]} computers  @param {string} [accessPassword]  @param {(request:object)=>Promise<object>} [approve]  instead of the box with Allow */
+export async function startRig(computers, accessPassword = '', approve = async () => ({ accept: true, viewOnly: false })) {
   const folders = [];
   const folder = (name) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), `orbit-cli-${name}-`)); folders.push(d); return d; };
   const port = 20000 + Math.floor(Math.random() * 20000);
@@ -33,6 +33,8 @@ export async function startRig(computers, accessPassword = '') {
   const echoPort = echo.address().port;
 
   const controls = [];
+  const configs = {}; // each computer's settings, by name, to change them in a test
+  const history = []; // what the computers wrote down
   const keys = {};
   for (const { name, online = true, info = { hostname: 'cli-host', os: 'Linux' } } of computers) {
     const identity = await generateIdentity();
@@ -45,14 +47,15 @@ export async function startRig(computers, accessPassword = '') {
       permissions: { view: true, control: true, clipboard: true, terminal: true, files: true, tunnels: true, power: true, audio: false },
       tunnelTargets: [`127.0.0.1:${echoPort}`],
     };
+    configs[name] = config;
     const control = new ControlSocket(base, device.token, { hello: { info } });
     await control.ready();
     const ctx = {
       config, identity: await importIdentityPrivate(identity.privateJwk), token: device.token, changed: () => {},
       ipc: {
-        send() {},
+        send(ch, arg) { if (ch === 'engine:history') history.push(arg); },
         async invoke(ch, arg) {
-          if (ch === 'engine:approve') return { accept: true, viewOnly: false };
+          if (ch === 'engine:approve') return approve(arg);
           if (ch === 'engine:checkPin') return arg === accessPassword ? 'ok' : 'bad';
           if (ch === 'engine:sources') return [];
           if (ch === 'engine:trash') { fs.rmSync(arg, { recursive: true, force: true }); return true; }
@@ -79,5 +82,5 @@ export async function startRig(computers, accessPassword = '') {
     if (server.exitCode === null) await new Promise((r) => { server.once('exit', r); server.kill(); });
     for (const d of folders) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
-  return { base, api, echoPort, folder, home, stop };
+  return { base, api, echoPort, configs, history, folder, home, stop };
 }

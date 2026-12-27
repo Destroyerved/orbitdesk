@@ -130,14 +130,14 @@ test('a server that gives its own key for a computer never gets the access passw
     const pipe = new SecurePipe(ws, { role: 'host', sid: 'S' });
     await pipe.hostHandshake({ identityPrivate });
     const mux = new Mux(pipe);
-    mux.on('json:' + CH.CTRL, (m) => { caught.push(m.pin); mux.reply(CH.CTRL, m, { status: 'ready' }); });
+    mux.on('json:' + CH.CTRL, (m) => { caught.push(m.pin, m.pass); mux.reply(CH.CTRL, m, { status: 'ready' }); });
   });
   const known = new Map();
   let asked = evil.publicKey;
   const connect = (o) => connectToDevice({
     server: `http://127.0.0.1:${wss.address().port}`, deviceId: 'pc', pin: 'secret', checkNewKey: true,
     control: { request: async () => ({ sid: 'S', ticket: 'x', pubkey: asked }) },
-    keyStore: { get: (id) => known.get(id), set: (id, k) => known.set(id, k) }, ...o,
+    keyStore: { get: (id) => known.get(id), set: (id, k) => known.set(id, k) }, passStore: { get: () => 'full access', set() {} }, ...o,
   });
 
   await assert.rejects(connect(), { code: 'HOST_KEY_NEW', presented: evil.publicKey });
@@ -155,6 +155,12 @@ test('a server that gives its own key for a computer never gets the access passw
   asked = evil.publicKey;
   (await connect({ acceptNewKey: evil.publicKey })).close();
   assert.equal(known.get('pc'), evil.publicKey);
+  // The secret for full access belongs to the computer that gave it. A key that is new here gets none.
+  known.set('pc', real);
+  (await connect({ acceptNewKey: true })).close();
+  assert.deepEqual(caught, ['secret', undefined, 'secret', undefined]);
+  (await connect()).close();
+  assert.equal(caught.at(-1), 'full access');
 });
 
 test('fingerprints are stable and formatted', async () => {

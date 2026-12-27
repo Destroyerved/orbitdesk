@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('host', {
   link: invoke('ui:link'),
   unlink: invoke('ui:unlink'),
   kick: invoke('ui:kick'),
+  endFullAccess: invoke('ui:end-full-access'),
   history: invoke('ui:history'),
   qr: invoke('ui:qr'),
   open: invoke('ui:open'),

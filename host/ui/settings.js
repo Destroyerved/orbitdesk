@@ -82,7 +82,14 @@ function renderSessions() {
   $('activeSessionsList').replaceChildren(...sessions.map((s) => h('div', {},
     h('span', {}, s.email || 'Someone', h('small', {}, [PURPOSE[s.purpose] || s.purpose, s.control ? '' : 'can only watch', s.ip, `since ${new Date(s.started).toLocaleTimeString([], { timeStyle: 'short' })}`].filter(Boolean).join(' · '))),
     h('button', { class: 'btn btn-small btn-danger', onclick: () => host.kick(s.sid) }, 'Disconnect'))));
+
+  const full = live.fullAccess || [];
+  $('fullAccessPanel').hidden = !full.length;
+  $('fullAccessList').replaceChildren(...full.map((f) => h('div', {},
+    h('span', {}, f.email, h('small', {}, [f.device, untilWhen(f.until)].filter(Boolean).join(' · '))),
+    h('button', { class: 'btn btn-small', onclick: () => host.endFullAccess(f.id) }, 'End'))));
 }
+const untilWhen = (until) => (until ? `until ${new Date(until).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'always');
 const PURPOSE = { desktop: 'Screen', shell: 'Shell', files: 'Files', tunnel: 'Tunnel' };
 
 /** The built-in server is on, so a web address for it makes sense. Otherwise only SSH does. */
@@ -280,10 +287,10 @@ function addLog(lines) {
 // ------------------------------------------------------------------ history
 async function renderHistory() {
   const events = await host.history();
-  const text = { connected: 'connected', ended: 'disconnected', rejected: 'was refused', wrong_password: 'gave a wrong access password' };
+  const text = { connected: 'connected', ended: 'disconnected', rejected: 'was refused', wrong_password: 'gave a wrong access password', full_access: 'got full access' };
   $('historyList').replaceChildren(...(events.length ? events.flatMap((e) => [
     h('time', {}, new Date(e.ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })),
-    h('span', {}, `${e.email || 'Someone'} ${text[e.event] || e.event}${e.purpose ? ` (${(PURPOSE[e.purpose] || e.purpose).toLowerCase()})` : ''}${e.ip ? `, from ${e.ip}` : ''}`),
+    h('span', {}, `${e.email || 'Someone'} ${text[e.event] || e.event}${e.purpose ? ` (${(PURPOSE[e.purpose] || e.purpose).toLowerCase()})` : ''}${e.ip ? `, from ${e.ip}` : ''}${e.event === 'full_access' ? `, ${untilWhen(e.detail?.until)}` : ''}`),
   ]) : [h('span', {}, 'Nobody has connected yet.')]));
 }
 
@@ -372,7 +379,7 @@ async function applyConfig(next) {
     : config.unattended ? 'Set. It is asked for every time someone connects.' : 'Set, but not asked for with the choice below.';
   $('btnClearPin').hidden = !config.hasPin;
   for (const way of document.querySelectorAll('[name=entry]')) way.checked = way.value === entryWay();
-  $('approvalTimeoutField').hidden = entryWay() === 'password'; // nothing to wait for
+  $('approvalTimeoutField').hidden = $('fullAccessHint').hidden = entryWay() === 'password'; // nobody has to press Allow
   $('inputApprovalTimeout').value = config.approvalTimeout || 30;
   for (const box of permissionBoxes) box.checked = config.permissions?.[box.dataset.perm] !== false;
   for (const box of document.querySelectorAll('[data-set]')) box.checked = !!config[box.dataset.set];

@@ -257,18 +257,20 @@ document.getElementById('navBrand').addEventListener('click', () => switchView('
 // -------------------------------------------------------------
 // TOFU Host Key Store
 // -------------------------------------------------------------
-const browserKeyStore = {
+const savedByPc = (name) => ({
   get(id) {
-    try { return JSON.parse(localStorage.getItem('orbit_known_hosts') || '{}')[id] || null; } catch { return null; }
+    try { return JSON.parse(localStorage.getItem(name) || '{}')[id] || null; } catch { return null; }
   },
-  set(id, key) {
+  set(id, value) {
     try {
-      const map = JSON.parse(localStorage.getItem('orbit_known_hosts') || '{}');
-      map[id] = key;
-      localStorage.setItem('orbit_known_hosts', JSON.stringify(map));
+      const map = JSON.parse(localStorage.getItem(name) || '{}');
+      map[id] = value;
+      localStorage.setItem(name, JSON.stringify(map));
     } catch {}
   },
-};
+});
+const browserKeyStore = savedByPc('orbit_known_hosts');
+const fullAccess = savedByPc('orbit_full_access'); // from PCs that let this device in without asking
 
 function promptTrustNewKey(pinned, presented) {
   return new Promise(async (resolve) => {
@@ -320,6 +322,7 @@ async function connectDeviceWithTofu(opts) {
       return await connectToDevice({
         ...opts,
         keyStore: browserKeyStore,
+        passStore: fullAccess,
         client: here.client,
         // In a browser this page itself comes from the server, so a question on it couldn't catch that server cheating.
         checkNewKey: here.inApp,
@@ -480,6 +483,7 @@ function setAuthModalMode(mode) {
 el.btnSignOut.addEventListener('click', async () => {
   try { await state.api?.post('/api/auth/logout', {}); } catch {}
   localStorage.removeItem('orbit_token');
+  localStorage.removeItem('orbit_full_access');
   state.token = null;
   state.user = null;
   if (state.control) state.control.close();
@@ -1488,7 +1492,7 @@ el.btnStartDesktopTunnel?.addEventListener('click', async () => {
 /** Asks for the access password, or about a changed key, and tries again. Null when the person gives up. */
 async function startDesktopTunnel(dev, opts) {
   const askPin = pinAsker(dev);
-  opts = { ...opts, knownKey: browserKeyStore.get(dev.id) };
+  opts = { ...opts, knownKey: browserKeyStore.get(dev.id), pass: fullAccess.get(dev.id) };
   for (;;) {
     const res = await window.desktop.startTunnel(opts);
     if (res.code === 'NEED_PIN') {
@@ -1505,6 +1509,7 @@ async function startDesktopTunnel(dev, opts) {
       throw new Error(res.error);
     } else {
       if (opts.acceptNewKey) browserKeyStore.set(dev.id, opts.acceptNewKey);
+      if (res.newPass) fullAccess.set(dev.id, res.newPass);
       return res;
     }
   }
@@ -1613,6 +1618,7 @@ const AUDIT_TEXT = {
   'device.enrolled': 'added', 'device.online': 'came online', 'device.removed': 'removed', 'device.unlinked': 'was unlinked from its own side',
   'device.shared': 'shared', 'device.unshared': 'stopped sharing',
   'session.requested': 'asked to open', 'session.connected': 'connected to', 'session.rejected': 'was refused by', 'session.wrong_password': 'gave a wrong access password to',
+  'session.full_access': 'got full access to',
   'session.closed': 'disconnected from', 'session.ended': 'disconnected from',
 };
 

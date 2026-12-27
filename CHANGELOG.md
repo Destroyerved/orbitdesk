@@ -2,6 +2,13 @@
 
 What changed in each version, newest first. The files are on the [releases page](https://github.com/Destroyerved/orbitdesk/releases).
 
+## Next version
+
+- **New:** full access. Tick it in the box with Allow, choose minutes, hours, days or always, and that device opens the screen, files, shell and tunnels without the box. OrbitDesk Host lists these devices under **This PC**, where you can end it at any time.
+- **Fixed:** when someone at the PC ends your connection, your device says so. It used to say that the connection was lost.
+- **Fixed:** a paused PC says that it is paused right away, instead of leaving you waiting for 20 seconds.
+- **Fixed:** a very long name can't push the buttons out of the box with Allow any more.
+
 ## 1.5.0, 27 December 2026
 
 This version closes security holes that a check of 1.4.0 found. Please update, starting with OrbitDesk Host.

@@ -16,12 +16,13 @@ const { EmbeddedServer } = require('./lib/server-runner');
 const { Anywhere } = require('./lib/anywhere');
 const { QuickTunnel } = require('./lib/quick-tunnel');
 const { Updates } = require('./lib/updates');
+const { FullAccess } = require('./lib/full-access');
 const system = require('./lib/system');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.setAppUserModelId('dev.orbitdesk.host');
 
-let cfg, tray, engineWin, settingsWin, indicatorWin, updates;
+let cfg, fullAccess, tray, engineWin, settingsWin, indicatorWin, updates;
 let update = null; // the newer version there is, see Updates.view()
 const input = new InputInjector({ onProblem: () => toUi('state', stateView()) });
 const server = new EmbeddedServer();
@@ -93,7 +94,7 @@ function askApproval(info) {
   return new Promise((resolve) => {
     const id = crypto.randomUUID();
     const { workArea } = screen.getPrimaryDisplay();
-    const w = 420, h = 262;
+    const w = 420, h = 340;
     const win = new BrowserWindow({
       width: w, height: h, x: workArea.x + workArea.width - w - 16, y: workArea.y + workArea.height - h - 16,
       frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: false, show: false, icon: ICON,
@@ -117,6 +118,13 @@ function askApproval(info) {
     pendingApprovals.set(id, { done, win, sid: info.sid, email: info.email });
     win.on('closed', () => done({ accept: false, reason: 'The request was dismissed at the host.' }));
   });
+}
+
+/** Disconnects someone, or everyone with '*'. Full access for a time ends with it, "always" doesn't. */
+function kick(sid) {
+  if (sid === '*') fullAccess.endTimed();
+  else fullAccess.endTimed(state.sessions.find((s) => s.sid === sid)?.email || '');
+  toEngine('kick', sid);
 }
 
 /** Small pill at the top of the screen while someone is connected. */
@@ -149,6 +157,7 @@ function updateIndicator() {
 /** What the window shows, with anything that keeps the screen of this computer out of reach. */
 const stateView = () => ({
   ...state,
+  fullAccess: fullAccess?.list() || [],
   problem: process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland'
     ? 'This desktop uses Wayland, which keeps other programs from controlling the screen. To see and control it from elsewhere, sign in with an Xorg (X11) session. Shell, files and tunnels work either way.'
     : input.problem,
@@ -168,7 +177,7 @@ function refreshTray() {
   const status = cfg.get('paused') ? 'Paused, nobody can connect' : (labels[state.control] || state.control);
   tray.setToolTip(`OrbitDesk Host: ${status}`);
   const sessionItems = state.sessions.map((s) => ({
-    label: `Disconnect ${s.email} (${s.purpose})`, click: () => toEngine('kick', s.sid),
+    label: `Disconnect ${s.email} (${s.purpose})`, click: () => kick(s.sid),
   }));
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: cfg.get('deviceName') || os.hostname(), enabled: false },
@@ -177,7 +186,7 @@ function refreshTray() {
     { label: 'Open OrbitDesk Host', click: () => openSettings() },
     ...(update ? [{ label: `Version ${update.version} is out…`, click: () => openSettings('pc') }] : []),
     ...(sessionItems.length ? [{ type: 'separator' }, ...sessionItems,
-      { label: 'Disconnect everyone', click: () => toEngine('kick', '*') }] : []),
+      { label: 'Disconnect everyone', click: () => kick('*') }] : []),
     { type: 'separator' },
     {
       label: 'Pause (nobody can connect)', type: 'checkbox', checked: !!cfg.get('paused'),
@@ -226,7 +235,7 @@ ipcMain.on('engine:state', (e, s) => {
   }
 });
 
-ipcMain.handle('engine:approve', (e, info) => (fromEngine(e) ? askApproval(info) : { accept: false }));
+ipcMain.handle('engine:approve', (e, request) => (fromEngine(e) ? fullAccess.letIn(request, askApproval) : { accept: false }));
 ipcMain.on('engine:withdraw', (e, sid) => {
   if (fromEngine(e)) for (const p of [...pendingApprovals.values()]) if (p.sid === sid) p.done({ accept: false });
 });
@@ -270,6 +279,7 @@ ipcMain.on('engine:revoked', (e) => {
   if (!fromEngine(e)) return;
   cfg.setSecrets({ token: null, identity: null });
   cfg.set({ deviceId: null, ownerEmail: null });
+  fullAccess.endAll();
   new Notification({ title: 'OrbitDesk', body: 'This PC was removed from your account. Open OrbitDesk Host to link it again.', icon: ICON }).show();
   createEngine();
   toUi('config', cfg.publicView());
@@ -285,9 +295,9 @@ const uiHandle = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
 
 ipcMain.on('approve:answer', (e, id, answer) => {
   const asked = pendingApprovals.get(id);
-  if (asked && !asked.win.isDestroyed() && e.sender === asked.win.webContents) asked.done({ accept: !!answer?.accept, viewOnly: !!answer?.viewOnly });
+  if (asked && !asked.win.isDestroyed() && e.sender === asked.win.webContents) asked.done({ accept: !!answer?.accept, viewOnly: !!answer?.viewOnly, full: answer?.full });
 });
-ipcMain.on('indicator:disconnect', () => toEngine('kick', '*'));
+ipcMain.on('indicator:disconnect', () => kick('*'));
 
 const serverView = () => ({
   running: server.running,
@@ -369,12 +379,14 @@ uiHandle('ui:unlink', async () => {
   }
   cfg.setSecrets({ token: null, identity: null });
   cfg.set({ deviceId: null, ownerEmail: null });
+  fullAccess.endAll();
   createEngine();
   refreshTray();
   return cfg.publicView();
 });
 
-uiHandle('ui:kick', (sid) => toEngine('kick', sid));
+uiHandle('ui:kick', (sid) => kick(sid));
+uiHandle('ui:end-full-access', (id) => fullAccess.end(String(id)));
 uiHandle('ui:history', () => cfg.history());
 uiHandle('ui:qr', (text) => QRCode.toDataURL(String(text), { margin: 1, width: 220, color: { dark: '#17191b', light: '#ffffff' } }));
 uiHandle('ui:open', (url) => safeOpen(url));
@@ -519,6 +531,12 @@ app.on('before-quit', () => { app.isQuitting = true; anywhere.cancel(); tunnel.s
 
 app.whenReady().then(async () => {
   cfg = new Config();
+  fullAccess = new FullAccess({
+    load: () => cfg.get('fullAccess'),
+    save: (list) => cfg.set({ fullAccess: list }),
+    ended: (ids) => toEngine('full-access-ended', ids),
+    changed: () => toUi('state', stateView()),
+  });
   const img = nativeImage.createFromPath(TRAY);
   tray = new Tray(img.isEmpty() ? nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }) : img);
   tray.on('click', () => openSettings());

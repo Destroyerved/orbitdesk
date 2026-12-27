@@ -11,6 +11,10 @@ import { fileKeyStore } from '@orbitdesk/protocol/node';
 const FOLDER = path.join(os.homedir(), '.orbitdesk');
 const CONFIG = path.join(FOLDER, 'config.json');
 const knownKeys = fileKeyStore(path.join(FOLDER, 'known_hosts.json'));
+const FULL_ACCESS = path.join(FOLDER, 'full_access.json');
+
+/** On signing out: the secrets of PCs that let this device in without asking. */
+export const forgetFullAccess = () => fs.rmSync(FULL_ACCESS, { force: true });
 export const DEFAULT_SERVER = 'http://127.0.0.1:7443';
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -83,6 +87,7 @@ export async function connect({ server, token, device, purpose, askPin, askKey, 
   const open = (accept) => connectToDevice({
     server, control, deviceId: device.id, purpose, pin, acceptNewKey: accept, checkNewKey: true, askPin, onState,
     keyStore: knownKeys,
+    passStore: fileKeyStore(FULL_ACCESS),
     WS: globalThis.WebSocket,
     client: { name: 'orbit', platform: process.platform, kind: 'cli' },
   });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, execFile } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { cliBin, startRig } from './rig.js';
 import { fingerprint } from '../../packages/protocol/src/index.js';
@@ -72,6 +73,23 @@ test('orbit files mkdir, put, ls, get, and rm', async () => {
 
   await runCli(['files', 'CLI-Host', 'rm', remoteFile, '--permanent']);
   assert.equal(fs.existsSync(remoteFile), false);
+});
+
+test('full access is kept until signing out', async (t) => {
+  const { FullAccess } = createRequire(import.meta.url)('../../host/lib/full-access.js');
+  const full = new FullAccess({ load: () => [], save: () => {} });
+  let boxes = 0;
+  const pc = await startRig([{ name: 'Studio PC' }], '', (request) => full.letIn(request, async () => { boxes++; return { accept: true, viewOnly: false, full: { always: true } }; }));
+  t.after(() => pc.stop());
+  const { dir, env: mine } = pc.home(true);
+  const file = path.join(dir, '.orbitdesk', 'full_access.json');
+  const list = ['files', 'Studio PC', 'ls', remoteDir];
+  await runCli(list, mine);
+  await runCli(list, mine);
+  assert.deepEqual([boxes, full.list()[0].device], [1, `orbit, ${process.platform}`]);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o077, 0, 'only this user may read it');
+  await runCli(['logout'], mine);
+  assert.equal(fs.existsSync(file), false);
 });
 
 test('a script stops at a computer whose key nobody has compared', async () => {

@@ -9,7 +9,7 @@ import { TunnelClient } from '@orbitdesk/protocol/node';
 import { RESET, Screen, shellOutput, styles } from './terminal.js';
 import { COMMANDS, matching, view, visibleDevices, visibleFiles } from './view.js';
 import {
-  checkForUpdate, clean, connect, DEFAULT_SERVER, download, findDevice, findServer, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, startSsh, upload, VERSION,
+  checkForUpdate, clean, connect, DEFAULT_SERVER, download, findDevice, findServer, forgetFullAccess, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, startSsh, upload, VERSION,
 } from './session.js';
 
 const LEAVE_SHELL = 0x1d; // Ctrl+]
@@ -318,7 +318,7 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
       note(`Closed the tunnel to ${clean(t.device.name)}.`);
     },
     refresh: async () => { await busy('Looking for your computers', refresh); note('Up to date.'); },
-    logout: async () => { await api.post('/api/auth/logout').catch(() => {}); signedOut(); },
+    logout: async () => { await api.post('/api/auth/logout').catch(() => {}); forgetFullAccess(); signedOut(); },
     update: async () => {
       s.update = await busy('Looking for a newer version', () => checkForUpdate(true));
       if (!s.update) note(`You have the newest version, ${VERSION}.`);

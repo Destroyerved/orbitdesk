@@ -177,6 +177,7 @@ export class HostKeyUnknownError extends Error {
  * @param {boolean} [o.checkNewKey]          fail with HOST_KEY_NEW on the first connection, so that someone can compare the key
  * @param {boolean|string} [o.acceptNewKey]  a new or changed key is fine: this one, or any if true
  * @param {string} [o.pin]                   device password (unattended access)
+ * @param {{get(id):string|null, set(id,pass):any}} [o.passStore]  secrets of PCs that gave this device full access, so they don't ask again
  * @param {(reason:string)=>Promise<string|null>} [o.askPin]
  * @param {(state:string)=>void} [o.onState]
  * @param {object} [o.client]                {name, platform, kind}
@@ -203,12 +204,14 @@ export async function connectToDevice(o) {
   mux.sid = s.sid;
   mux.on('json:' + CH.CTRL, (m) => { if (m.t === 'waiting') state('Waiting for someone there to press Allow…'); });
 
+  // Only for the computer that gave it, so not when its key is new or different.
+  const pass = (pinned === s.pubkey && await o.passStore?.get(o.deviceId)) || undefined;
   let pin = o.pin || '';
   for (let attempt = 0; attempt < 5; attempt++) {
     state('Asking to be let in…');
     let r;
     try {
-      r = await mux.request(CH.CTRL, { t: 'auth', pin, client: o.client || {}, purpose: o.purpose || 'desktop' }, 95000);
+      r = await mux.request(CH.CTRL, { t: 'auth', pin, pass, client: o.client || {}, purpose: o.purpose || 'desktop' }, 95000);
     } catch (e) {
       const reason = mux.pipe.closeReason && mux.pipe.closeReason !== 'closed' ? mux.pipe.closeReason : e.message;
       mux.close('auth failed');
@@ -217,6 +220,7 @@ export async function connectToDevice(o) {
     if (r.status === 'ready') {
       mux.host = r;
       mux.pinUsed = pin;
+      if (r.pass) await o.passStore?.set(o.deviceId, r.pass);
       state('Connected');
       return mux;
     }

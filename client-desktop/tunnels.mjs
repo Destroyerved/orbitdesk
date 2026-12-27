@@ -46,7 +46,7 @@ export class TunnelManager {
     return { configured: true };
   }
 
-  async start({ deviceId, deviceName, target = '127.0.0.1:22', localPort = 0, pin, knownKey = null, acceptNewKey = false }) {
+  async start({ deviceId, deviceName, target = '127.0.0.1:22', localPort = 0, pin, pass, knownKey = null, acceptNewKey = false }) {
     if (!this.serverUrl || !this.token || !this.control) {
       throw new Error('Sign in first before starting a tunnel.');
     }
@@ -57,6 +57,7 @@ export class TunnelManager {
     const file = this.knownHostsFile ? fileKeyStore(this.knownHostsFile) : null;
     const keyStore = { get: (d) => file?.get(d) || knownKey, set: (d, key) => file?.set(d, key) };
 
+    let newPass; // the window keeps these, for tunnels and everything else
     // Fails with the code NEED_PIN, HOST_KEY_NEW or HOST_KEY_CHANGED when the person has to answer something first.
     const mux = await connectToDevice({
       server: this.serverUrl,
@@ -64,6 +65,7 @@ export class TunnelManager {
       deviceId,
       purpose: 'tunnel',
       keyStore,
+      passStore: { get: () => pass, set: (_id, given) => { newPass = given; } },
       pin,
       checkNewKey: true,
       acceptNewKey,
@@ -111,6 +113,7 @@ export class TunnelManager {
       target: entry.target,
       localPort: entry.localPort,
       createdAt: entry.createdAt,
+      newPass,
     };
   }
 

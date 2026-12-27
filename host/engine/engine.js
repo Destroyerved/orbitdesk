@@ -75,6 +75,10 @@ ipcRenderer.on('kick', (_e, sid) => {
   for (const s of sessions.values()) if (sid === '*' || s.sid === sid) s.close('Someone at that computer ended the connection.');
 });
 
+ipcRenderer.on('full-access-ended', (_e, ids) => {
+  for (const s of sessions.values()) if (ids.includes(s.fullId)) s.close('The full access you had on that computer has ended.');
+});
+
 window.addEventListener('beforeunload', () => {
   for (const s of sessions.values()) s.close('OrbitDesk Host was closed there.');
   control.close();

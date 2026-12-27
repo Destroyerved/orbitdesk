@@ -30,9 +30,14 @@ The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` 
 - The box opens once per person at a time, and closes when they give up.
 - The access password is stored as a scrypt hash. Eight wrong ones within ten minutes lock it until the ten minutes are over.
 - In OrbitDesk Host, **Who gets in** has the choice of what it takes:
-  - **The access password.** The only one that works when nobody is at the PC.
+  - **The access password.** Works when nobody is at the PC.
   - **The access password, and then Allow.** Someone at the PC has to agree as well, and the box only opens for people who know the password.
   - **Allow.** Someone at the PC has to agree each time, and no password is asked. The name in the box is the one the server gives.
+- **Full access**, a tick in the box with Allow, lets one device in without the box from then on: for minutes, hours, days, or always.
+  - Each connection is still for one thing, what you switched off stays off, and the access password is still asked if you chose it.
+  - The device gets a random secret inside the encrypted session, and the PC keeps only a hash of it. It counts for that device, that person's sign-in and that PC. The server doesn't see it.
+  - When the time is over, everything the device has open there ends too. You can end it earlier under **This PC**. **Disconnect** also ends full access that was given for a time, but not "always".
+  - The device keeps the secret where it keeps its sign-in, until you sign out there. In a browser, the page that comes from the server can read it, so give "always" to an app, or run the server yourself.
 - The PC's owner decides what sessions can do: control, clipboard, shell, files, power, and which ports a tunnel may reach. Switching something off ends it at once for people who are connected.
 - While someone is connected, a bar on the PC's screen says who, with a button to end it. The history lists every connection, and every wrong access password.
 
@@ -52,13 +57,13 @@ The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` 
 | **Someone who controls the server** | The PC proves who it is with its own key. The server never sees the access password or what happens in a session. | They see who connects to what and when. They can change the web page, so use an app if you don't run the server yourself. And with Allow alone, they could put your name in the box. The access password prevents that. |
 | **Someone who guesses passwords** | The limits on signing in and on the access password, and two-step sign-in. | They can use up your attempts, so that you wait 15 minutes too. |
 | **Someone you share a PC with** | What you allow under **Who gets in**, the access password, and Allow. | Whoever may use the mouse or a shell can do what you can do on that PC. |
-| **Someone with a device you're signed in on** | The access password, which is never saved. You can end the sign-in from **Account** on another device. | Without an access password, someone at the PC still has to press Allow. |
+| **Someone with a device you're signed in on** | The access password, which is never saved. You can end the sign-in from **Account** on another device. | Without an access password, someone at the PC still has to press Allow, unless that device has full access. If you lose such a device, end its full access under **This PC** and its sign-in under **Account**. |
 | **A program running as you, on either side** | Nothing in OrbitDesk. It can already do what you can. | |
 
 ## Known limits
 
 - Nobody from outside has audited OrbitDesk yet.
-- The desktop app and `orbit` keep your sign-in in a file in your user folder, not in the system's key store. The Android app keeps it in its own private storage.
+- The desktop app and `orbit` keep your sign-in, and the secrets for full access, in a file in your user folder, not in the system's key store. The Android app keeps it in its own private storage.
 - The secrets for two-step sign-in are readable in the server's database, so keep that file and its backups to yourself.
 - The keys of a session are made when it starts and stay the same until it ends.
 - There are no passkeys yet.

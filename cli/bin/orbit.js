@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { OrbitApi, CH } from '@orbitdesk/protocol';
 import { TunnelClient } from '@orbitdesk/protocol/node';
 import {
-  checkForUpdate, clean, connect, DEFAULT_SERVER, download, findDevice, findServer, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, startSsh, UPDATE_COMMAND, upload, VERSION,
+  checkForUpdate, clean, connect, DEFAULT_SERVER, download, findDevice, findServer, forgetFullAccess, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, startSsh, UPDATE_COMMAND, upload, VERSION,
 } from '../src/session.js';
 import { pad, RESET, shellOutput, styles, width } from '../src/terminal.js';
 
@@ -192,6 +192,7 @@ async function main() {
       try { await new OrbitApi(serverUrl, cfg.token).post('/api/auth/logout', {}); } catch {}
     }
     saveConfig({ server: serverUrl, token: null });
+    forgetFullAccess();
     console.log(`${st.good('✓')} Signed out.`);
     return;
   }

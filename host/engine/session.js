@@ -238,6 +238,7 @@ export class HostSession {
 
           let authorized = false;
           let passwordOk = false;
+          let full;
 
           if (this.ctx.config.unattended) {
             if (!req.pin) {
@@ -267,6 +268,8 @@ export class HostSession {
               purpose: this.purpose,
               ip: this.from.ip,
               passwordOk,
+              client: req.client,
+              pass: req.pass, // from an earlier "Full access"
             });
             if (this.closed) return; // they left before anyone answered
 
@@ -278,6 +281,9 @@ export class HostSession {
 
             authorized = true;
             this.control = !approval.viewOnly;
+            this.fullId = approval.fullId; // when that full access ends, so does this connection
+            full = approval.full;
+            if (full) this._note('full_access', { until: full.until });
           }
 
           this.ready = true;
@@ -298,6 +304,7 @@ export class HostSession {
             permissions: this.permissions(),
             control: this.control,
             sources: sources || [],
+            pass: full?.pass,
           });
 
           if (this.permissions().view) {

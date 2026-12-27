@@ -93,7 +93,7 @@ The first time, it asks for your server's address. On the PC itself, press Enter
 
 You, and the people you share a computer with. What you see, type and copy is encrypted on one device and decrypted on the other, so the server in between can't read it.
 
-The PC has the last word. It asks for its own password, or shows a box that someone sitting there has to accept. While anyone is connected, a bar at the top of its screen says who, with a button to end it.
+The PC has the last word. It asks for its own password, or shows a box that someone sitting there has to accept. In that box you can also give a device full access, for a time you choose or always. While anyone is connected, a bar at the top of its screen says who, with a button to end it.
 
 Two things to know:
 

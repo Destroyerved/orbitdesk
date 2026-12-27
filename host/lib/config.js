@@ -17,6 +17,7 @@ const DEFAULTS = {
   allowToo: false, // and even then someone here has to press Allow
   pinHash: null,
   approvalTimeout: 30,
+  fullAccess: [], // devices that don't need Allow, see full-access.js
   permissions: { view: true, control: true, clipboard: true, terminal: true, files: true, tunnels: true, power: true, audio: false },
   tunnelTargets: ['127.0.0.1:22', '127.0.0.1:21', '127.0.0.1:3389', '127.0.0.1:5900'],
   notifyOnSession: true,

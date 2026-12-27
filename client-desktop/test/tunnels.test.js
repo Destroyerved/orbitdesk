@@ -5,6 +5,24 @@ const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 
+test('full access that comes with a tunnel goes to the window, and back', async (t) => {
+  const { startRig, EMAIL, PASSWORD } = await import('../../cli/test/rig.js');
+  const { TunnelManager } = await import('../tunnels.mjs');
+  const asked = [];
+  const rig = await startRig([{ name: 'Studio PC' }], '', async ({ pass }) => { asked.push(pass); return { accept: true, viewOnly: false, ...(pass ? {} : { full: { pass: 'a-secret', until: null } }) }; });
+  const tunnels = new TunnelManager({ onEvent: () => {} });
+  t.after(async () => { tunnels.destroyAll(); await rig.stop(); });
+  const { token } = await rig.api.post('/api/auth/login', { email: EMAIL, password: PASSWORD });
+  tunnels.configure({ serverUrl: rig.base, token });
+  const { devices: [pc] } = await rig.api.get('/api/devices');
+  const wanted = { deviceId: pc.id, target: `127.0.0.1:${rig.echoPort}`, knownKey: pc.pubkey };
+  const { newPass } = await tunnels.start(wanted);
+  assert.equal(newPass, 'a-secret');
+  assert.equal((await tunnels.start({ ...wanted, pass: newPass })).newPass, undefined);
+  assert.deepEqual(asked, [undefined, 'a-secret']);
+  assert.ok(!JSON.stringify(tunnels.list()).includes('a-secret'));
+});
+
 test('a tunnel to a computer with an access password asks for it, then works', async (t) => {
   const { startRig, EMAIL, PASSWORD } = await import('../../cli/test/rig.js');
   const { TunnelManager } = await import('../tunnels.mjs');
