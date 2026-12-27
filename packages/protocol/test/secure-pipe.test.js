@@ -6,7 +6,7 @@ import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import {
   SecurePipe, Mux, CH, generateIdentity, importIdentityPrivate, fingerprint, toU8,
-  ControlSocket, HostKeyChangedError,
+  ControlSocket, connectToDevice, HostKeyChangedError,
 } from '../src/index.js';
 import { fileKeyStore } from '../src/node/index.js';
 
@@ -93,6 +93,68 @@ test('tampered ciphertext kills the pipe', async () => {
   const closed = new Promise((r) => host.on('close', r));
   client.send(new TextEncoder().encode('evil'));
   assert.equal(await closed, 'Something arrived damaged or changed, so the connection was closed.');
+});
+
+test('a relay that repeats, drops, swaps or replays messages ends the connection', async () => {
+  /** Three messages, handed over in the order the relay likes. */
+  const deliver = async (order, recorded) => {
+    const { client, host, hostDone, clientDone } = await pair();
+    await Promise.all([hostDone, clientDone]);
+    const sent = [];
+    client.ws.send = (d) => sent.push(toU8(d).slice().buffer);
+    const got = [];
+    host.on('frame', (f) => got.push(Buffer.from(f).toString()));
+    for (const text of ['one', 'two', 'three']) await client.send(new TextEncoder().encode(text));
+    for (const i of order) host.ws.onmessage({ data: (recorded || sent)[i] });
+    await host._rx;
+    return { got, sent, closed: host.closed };
+  };
+  const honest = await deliver([0, 1, 2]);
+  assert.deepEqual([honest.got, honest.closed], [['one', 'two', 'three'], false]);
+  for (const [order, got] of [[[0, 0, 1, 2], ['one']], [[0, 2], ['one']], [[1, 0, 2], []]]) {
+    const r = await deliver(order);
+    assert.deepEqual([r.got, r.closed], [got, true], `order ${order}`);
+  }
+  const replayed = await deliver([0, 1, 2], honest.sent);
+  assert.deepEqual([replayed.got, replayed.closed], [[], true]);
+});
+
+test('a server that gives its own key for a computer never gets the access password', async (t) => {
+  const evil = await generateIdentity();
+  const identityPrivate = await importIdentityPrivate(evil.privateJwk);
+  const caught = [];
+  const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+  t.after(() => { for (const c of wss.clients) c.terminate(); wss.close(); });
+  await new Promise((r) => wss.once('listening', r));
+  wss.on('connection', async (ws) => {
+    const pipe = new SecurePipe(ws, { role: 'host', sid: 'S' });
+    await pipe.hostHandshake({ identityPrivate });
+    const mux = new Mux(pipe);
+    mux.on('json:' + CH.CTRL, (m) => { caught.push(m.pin); mux.reply(CH.CTRL, m, { status: 'ready' }); });
+  });
+  const known = new Map();
+  let asked = evil.publicKey;
+  const connect = (o) => connectToDevice({
+    server: `http://127.0.0.1:${wss.address().port}`, deviceId: 'pc', pin: 'secret', checkNewKey: true,
+    control: { request: async () => ({ sid: 'S', ticket: 'x', pubkey: asked }) },
+    keyStore: { get: (id) => known.get(id), set: (id, k) => known.set(id, k) }, ...o,
+  });
+
+  await assert.rejects(connect(), { code: 'HOST_KEY_NEW', presented: evil.publicKey });
+  // Agreeing to one key is not agreeing to the next one.
+  const real = (await generateIdentity()).publicKey;
+  await assert.rejects(connect({ acceptNewKey: real }), { code: 'HOST_KEY_NEW' });
+  known.set('pc', real);
+  await assert.rejects(connect(), { code: 'HOST_KEY_CHANGED', pinned: real });
+  // And someone who has only the real computer's public key can't prove to be it.
+  asked = real;
+  await assert.rejects(connect(), /could not prove who it is/);
+  assert.deepEqual(caught, []);
+
+  known.clear();
+  asked = evil.publicKey;
+  (await connect({ acceptNewKey: evil.publicKey })).close();
+  assert.equal(known.get('pc'), evil.publicKey);
 });
 
 test('fingerprints are stable and formatted', async () => {

@@ -4,13 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
-import { spawn } from 'node:child_process';
 import { OrbitApi, CH } from '@orbitdesk/protocol';
 import { TunnelClient } from '@orbitdesk/protocol/node';
 import { RESET, Screen, shellOutput, styles } from './terminal.js';
 import { COMMANDS, matching, view, visibleDevices, visibleFiles } from './view.js';
 import {
-  checkForUpdate, clean, connect, DEFAULT_SERVER, download, findDevice, findServer, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, sshArguments, upload, VERSION,
+  checkForUpdate, clean, connect, DEFAULT_SERVER, download, findDevice, findServer, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, startSsh, upload, VERSION,
 } from './session.js';
 
 const LEAVE_SHELL = 0x1d; // Ctrl+]
@@ -92,6 +91,12 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
         pins.set(device.id, typed);
         return typed;
       } catch { cancel?.(); return null; }
+    },
+    askKey: async (key) => {
+      try {
+        const typed = await ask(`Identity key ${key}`, { placeholder: 'no', hint: `First connection to ${clean(device.name)} · Is it the same there, under This PC? yes or no` });
+        return /^y(es)?$/i.test(typed.trim());
+      } catch { cancel?.(); return false; }
     },
   }), (c) => c.close());
 
@@ -198,9 +203,10 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
       stdout.write('\n');
       stdin.setRawMode?.(false);
       stdin.pause();
-      const child = spawn('ssh', sshArguments({ server: s.server, device: device.id, user, pin: pin || pins.get(device.id), acceptNewKey }), { stdio: 'inherit' });
-      child.on('error', () => reject(new Error('The ssh program is not installed on this device.')));
-      child.on('exit', resolve);
+      startSsh({ server: s.server, device, user, pin: pin || pins.get(device.id), acceptNewKey }).then((child) => {
+        child.on('error', () => reject(new Error('The ssh program is not installed on this device.')));
+        child.on('exit', resolve);
+      }, reject);
     }));
     note(code ? `SSH to ${clean(device.name)} ended with an error. An SSH server has to be running there.` : `Back from ${clean(device.name)}.`, !!code);
   }

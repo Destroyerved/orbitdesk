@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { cliBin, startRig } from './rig.js';
+import { fingerprint } from '../../packages/protocol/src/index.js';
 import { findServer, serverAddress, parseTunnelTarget } from '../src/session.js';
 
 let rig;
@@ -12,8 +13,8 @@ let env;
 let remoteDir;
 let localWork;
 
-const runCli = (args) => new Promise((resolve, reject) => {
-  execFile(process.execPath, [cliBin, ...args], { env, encoding: 'utf8', timeout: 15000 }, (err, stdout, stderr) => {
+const runCli = (args, home = env) => new Promise((resolve, reject) => {
+  execFile(process.execPath, [cliBin, ...args], { env: home, encoding: 'utf8', timeout: 15000 }, (err, stdout, stderr) => {
     if (err) return reject(Object.assign(err, { stdout, stderr }));
     resolve({ stdout, stderr });
   });
@@ -71,6 +72,17 @@ test('orbit files mkdir, put, ls, get, and rm', async () => {
 
   await runCli(['files', 'CLI-Host', 'rm', remoteFile, '--permanent']);
   assert.equal(fs.existsSync(remoteFile), false);
+});
+
+test('a script stops at a computer whose key nobody has compared', async () => {
+  const { env: fresh } = rig.home(true, { firstTime: true });
+  const { devices: [pc] } = await rig.api.get('/api/devices');
+  const key = await fingerprint(pc.pubkey);
+  const list = ['files', 'CLI-Host', 'ls', remoteDir];
+  await assert.rejects(runCli(list, fresh), (err) => err.stderr.includes(key) && /--accept-new-key/.test(err.stderr));
+  await assert.rejects(runCli(['ssh', 'CLI-Host', 'someone'], fresh), (err) => err.stderr.includes(key));
+  await runCli([...list, '--accept-new-key'], fresh);
+  await runCli(list, fresh); // it is known now
 });
 
 test('orbit tunnel --stdio pipes traffic end-to-end', async () => {

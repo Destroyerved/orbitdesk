@@ -46,16 +46,18 @@ export class TunnelManager {
     return { configured: true };
   }
 
-  async start({ deviceId, deviceName, target = '127.0.0.1:22', localPort = 0, pin, acceptNewKey = false }) {
+  async start({ deviceId, deviceName, target = '127.0.0.1:22', localPort = 0, pin, knownKey = null, acceptNewKey = false }) {
     if (!this.serverUrl || !this.token || !this.control) {
       throw new Error('Sign in first before starting a tunnel.');
     }
 
     await this.control.ready();
     const id = Math.random().toString(36).slice(2, 10);
-    const keyStore = this.knownHostsFile ? fileKeyStore(this.knownHostsFile) : null;
+    // The window has its own list of keys. One that was compared there doesn't have to be compared again.
+    const file = this.knownHostsFile ? fileKeyStore(this.knownHostsFile) : null;
+    const keyStore = { get: (d) => file?.get(d) || knownKey, set: (d, key) => file?.set(d, key) };
 
-    // Fails with the code NEED_PIN or HOST_KEY_CHANGED when the person has to answer something first.
+    // Fails with the code NEED_PIN, HOST_KEY_NEW or HOST_KEY_CHANGED when the person has to answer something first.
     const mux = await connectToDevice({
       server: this.serverUrl,
       control: this.control,
@@ -63,6 +65,7 @@ export class TunnelManager {
       purpose: 'tunnel',
       keyStore,
       pin,
+      checkNewKey: true,
       acceptNewKey,
       WS: globalThis.WebSocket,
       client: { name: 'OrbitDesk Desktop', platform: process.platform, kind: 'desktop' },

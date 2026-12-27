@@ -33,10 +33,12 @@ export async function startRig(computers, accessPassword = '') {
   const echoPort = echo.address().port;
 
   const controls = [];
+  const keys = {};
   for (const { name, online = true, info = { hostname: 'cli-host', os: 'Linux' } } of computers) {
     const identity = await generateIdentity();
     const { code } = await api.post('/api/devices/enroll-code');
     const device = await new OrbitApi(base).post('/api/devices/enroll', { code, name, platform: process.platform, pubkey: identity.publicKey });
+    keys[device.deviceId] = identity.publicKey;
     if (!online) continue;
     const config = {
       serverUrl: base, deviceName: name, unattended: !!accessPassword, paused: false,
@@ -63,11 +65,12 @@ export async function startRig(computers, accessPassword = '') {
     controls.push(control);
   }
 
-  /** A home folder for the CLI, signed in or not. */
-  const home = (signedIn) => {
+  /** A home folder for the CLI, signed in or not. It has connected to the computers before, unless `firstTime`. */
+  const home = (signedIn, { firstTime = false } = {}) => {
     const dir = folder('home');
     fs.mkdirSync(path.join(dir, '.orbitdesk'));
     fs.writeFileSync(path.join(dir, '.orbitdesk', 'config.json'), JSON.stringify(signedIn ? { server: base, token: account.token, user: account.user } : { server: base, token: null }));
+    if (!firstTime) fs.writeFileSync(path.join(dir, '.orbitdesk', 'known_hosts.json'), JSON.stringify(keys));
     return { dir, env: { ...process.env, HOME: dir, USERPROFILE: dir, ORBIT_NO_UPDATE_CHECK: '1' } };
   };
   const stop = async () => {

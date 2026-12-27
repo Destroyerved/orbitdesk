@@ -19,6 +19,10 @@ test('a tunnel to a computer with an access password asks for it, then works', a
   const { devices: [pc] } = await rig.api.get('/api/devices');
   const wanted = { deviceId: pc.id, deviceName: pc.name, target: `127.0.0.1:${rig.echoPort}` };
 
+  await assert.rejects(tunnels.start(wanted), { code: 'HOST_KEY_NEW', presented: pc.pubkey });
+  await assert.rejects(tunnels.start({ ...wanted, acceptNewKey: 'another-key' }), { code: 'HOST_KEY_NEW' });
+  await assert.rejects(tunnels.start({ ...wanted, knownKey: 'another-key' }), { code: 'HOST_KEY_CHANGED' });
+  wanted.knownKey = pc.pubkey; // compared in the window
   await assert.rejects(tunnels.start(wanted), { code: 'NEED_PIN' });
   await assert.rejects(tunnels.start({ ...wanted, pin: 'wrong' }), { code: 'NEED_PIN', message: 'That password is not right. Try again.' });
   const open = await tunnels.start({ ...wanted, pin: 'open-sesame' });

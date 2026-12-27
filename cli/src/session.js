@@ -2,13 +2,15 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ControlSocket, connectToDevice, HostKeyChangedError, fingerprint, CH, CHUNK_SIZE, downloadLink, newerVersion } from '@orbitdesk/protocol';
+import { spawn } from 'node:child_process';
+import { ControlSocket, connectToDevice, HostKeyChangedError, HostKeyUnknownError, fingerprint, CH, CHUNK_SIZE, downloadLink, newerVersion } from '@orbitdesk/protocol';
 
 export { serverAddress } from '@orbitdesk/protocol';
 import { fileKeyStore } from '@orbitdesk/protocol/node';
 
 const FOLDER = path.join(os.homedir(), '.orbitdesk');
 const CONFIG = path.join(FOLDER, 'config.json');
+const knownKeys = fileKeyStore(path.join(FOLDER, 'known_hosts.json'));
 export const DEFAULT_SERVER = 'http://127.0.0.1:7443';
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -62,19 +64,34 @@ export async function findServer(address) {
 /** Names come from other computers. Control characters in them could take over the terminal. */
 export const clean = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
 
+/** Someone compares a computer's key before the first connection. `askKey` is missing when nobody can be asked. */
+async function compareKey(device, key, askKey) {
+  const shown = await fingerprint(key);
+  if (!askKey) {
+    throw new Error(`This is the first connection to ${clean(device.name)} from here. Its identity key is\n  ${shown}\n`
+      + 'Compare it with the one in OrbitDesk Host on that computer, under This PC. If it is the same, run the command again with --accept-new-key.');
+  }
+  if (!await askKey(shown)) throw new Error('Not connected.');
+}
+
 /**
  * Connects to a computer.
- * @param {{ server:string, token:string, device:{id:string,name:string}, purpose:string, askPin:(reason:string)=>Promise<string|null>, pin?:string, acceptNewKey?:boolean, onState?:(s:string)=>void }} o
+ * @param {{ server:string, token:string, device:{id:string,name:string}, purpose:string, askPin:(reason:string)=>Promise<string|null>, askKey?:(key:string)=>Promise<boolean>, pin?:string, acceptNewKey?:boolean, onState?:(s:string)=>void }} o
  */
-export async function connect({ server, token, device, purpose, askPin, pin, acceptNewKey, onState }) {
+export async function connect({ server, token, device, purpose, askPin, askKey, pin, acceptNewKey, onState }) {
   const control = new ControlSocket(server, token, { WS: globalThis.WebSocket });
+  const open = (accept) => connectToDevice({
+    server, control, deviceId: device.id, purpose, pin, acceptNewKey: accept, checkNewKey: true, askPin, onState,
+    keyStore: knownKeys,
+    WS: globalThis.WebSocket,
+    client: { name: 'orbit', platform: process.platform, kind: 'cli' },
+  });
   try {
     await control.ready();
-    const mux = await connectToDevice({
-      server, control, deviceId: device.id, purpose, pin, acceptNewKey, askPin, onState,
-      keyStore: fileKeyStore(path.join(FOLDER, 'known_hosts.json')),
-      WS: globalThis.WebSocket,
-      client: { name: 'orbit', platform: process.platform, kind: 'cli' },
+    const mux = await open(acceptNewKey).catch(async (err) => {
+      if (!(err instanceof HostKeyUnknownError)) throw err;
+      await compareKey(device, err.presented, askKey);
+      return open(err.presented);
     });
     const close = () => { try { mux.close(); } catch { /* already closed */ } control.close(); };
     return { control, mux, close };
@@ -166,9 +183,19 @@ export async function upload(mux, localPath, remotePath, onProgress = () => {}) 
   await mux.request(CH.FILES, { t: 'upload:end', sid });
 }
 
-/** The arguments for the ssh program, which reaches the computer through `orbit tunnel --stdio`. */
-export function sshArguments({ server, device, user, pin, acceptNewKey }) {
+/**
+ * Starts the ssh program, which reaches the computer through `orbit tunnel --stdio`. That one can't ask
+ * anything, so the key is compared here. The password goes along in the environment, because other
+ * programs can read a command line.
+ */
+export async function startSsh({ server, device, user, pin, acceptNewKey, askKey }) {
+  if (!acceptNewKey && !knownKeys.get(device.id)) {
+    await compareKey(device, device.pubkey, askKey);
+    knownKeys.set(device.id, device.pubkey);
+  }
   const orbit = path.join(import.meta.dirname, '..', 'bin', 'orbit.js');
-  const extra = [`--server=${server}`, ...(pin ? [`--pin=${pin}`] : []), ...(acceptNewKey ? ['--accept-new-key'] : [])];
-  return ['-o', `ProxyCommand="${process.execPath}" "${orbit}" tunnel "${device}" 127.0.0.1:22 --stdio ${extra.map((x) => `"${x}"`).join(' ')}`, `${user}@orbit`];
+  const extra = [`--server=${server}`, ...(acceptNewKey ? ['--accept-new-key'] : [])];
+  return spawn('ssh', [
+    '-o', `ProxyCommand="${process.execPath}" "${orbit}" tunnel "${device.id}" 127.0.0.1:22 --stdio ${extra.map((x) => `"${x}"`).join(' ')}`, `${user}@orbit`,
+  ], { stdio: 'inherit', env: { ...process.env, ...(pin && { ORBIT_PIN: pin }) } });
 }

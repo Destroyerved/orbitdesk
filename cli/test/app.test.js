@@ -8,6 +8,7 @@ import path from 'node:path';
 import pty from '@lydell/node-pty';
 import headless from '@xterm/headless';
 import { cliBin, EMAIL, PASSWORD, startRig } from './rig.js';
+import { fingerprint } from '../../packages/protocol/src/index.js';
 import { shellOutput, styles, width } from '../src/terminal.js';
 import { view } from '../src/view.js';
 
@@ -18,8 +19,8 @@ let rig;
 before(async () => { rig = await startRig([{ name: 'Studio PC' }, { name: 'Laptop', online: false }], PIN); });
 after(() => rig?.stop());
 
-function terminal(t, { signedIn, cwd = process.cwd(), cols = 100, rows = 34, newest }) {
-  const { dir, env } = rig.home(signedIn);
+function terminal(t, { signedIn, firstTime, cwd = process.cwd(), cols = 100, rows = 34, newest }) {
+  const { dir, env } = rig.home(signedIn, { firstTime });
   delete env.NO_COLOR;
   if (newest) { // asked GitHub a moment ago
     delete env.ORBIT_NO_UPDATE_CHECK;
@@ -88,6 +89,25 @@ test('a shell: password, wrong once, then a command, and Ctrl+] back', async (t)
   await app.until(/^sum 42/m, 20);
   await app.type('\x1d');
   await app.until(/Back from Studio PC/);
+});
+
+test('the first connection asks about the identity key, before the password', async (t) => {
+  const app = terminal(t, { signedIn: true, firstTime: true });
+  const { devices } = await rig.api.get('/api/devices');
+  const key = await fingerprint(devices.find((d) => d.name === 'Studio PC').pubkey);
+  await app.until(/Studio PC\s+● online/);
+  await app.type(ENTER);
+  await app.until(/Shell\s+A command line on it/);
+  await app.type(ENTER);
+  assert.ok((await app.until(/Identity key/)).includes(`Identity key ${key}`));
+  await app.type(ENTER); // nothing typed is a no
+  await app.until(/Not connected/);
+  await app.type(ENTER);
+  await app.until(/Identity key/);
+  await app.type('yes', ENTER);
+  await app.until(/Access password for Studio PC/);
+  await app.type(PIN, ENTER);
+  await app.until(/Press Ctrl\+\] to go back/);
 });
 
 test('a tunnel by command, and quitting asks first', async (t) => {

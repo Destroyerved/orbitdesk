@@ -157,6 +157,15 @@ export class HostKeyChangedError extends Error {
   }
 }
 
+/** The first connection to a computer. Only the server says that this key belongs to it, so a person should compare it. */
+export class HostKeyUnknownError extends Error {
+  constructor(deviceId, presented) {
+    super("This device has never connected to that computer, and nobody has compared the computer's identity key yet.");
+    this.code = 'HOST_KEY_NEW';
+    this.deviceId = deviceId; this.presented = presented;
+  }
+}
+
 /**
  * Open an end-to-end encrypted session to a device.
  *
@@ -165,6 +174,8 @@ export class HostKeyChangedError extends Error {
  * @param {ControlSocket} o.control
  * @param {string} o.deviceId
  * @param {{get(id):Promise<string|null>|string|null, set(id,key):any}} [o.keyStore]  pinned host keys
+ * @param {boolean} [o.checkNewKey]          fail with HOST_KEY_NEW on the first connection, so that someone can compare the key
+ * @param {boolean|string} [o.acceptNewKey]  a new or changed key is fine: this one, or any if true
  * @param {string} [o.pin]                   device password (unattended access)
  * @param {(reason:string)=>Promise<string|null>} [o.askPin]
  * @param {(state:string)=>void} [o.onState]
@@ -176,7 +187,10 @@ export async function connectToDevice(o) {
   state('Connecting…');
   const s = await o.control.request({ t: 'connect', deviceId: o.deviceId, purpose: o.purpose || 'desktop' });
   const pinned = o.keyStore ? await o.keyStore.get(o.deviceId) : null;
-  if (pinned && pinned !== s.pubkey && !o.acceptNewKey) throw new HostKeyChangedError(o.deviceId, pinned, s.pubkey);
+  if (pinned !== s.pubkey && o.acceptNewKey !== true && o.acceptNewKey !== s.pubkey) {
+    if (pinned) throw new HostKeyChangedError(o.deviceId, pinned, s.pubkey);
+    if (o.checkNewKey) throw new HostKeyUnknownError(o.deviceId, s.pubkey);
+  }
 
   state('Opening an encrypted connection…');
   const ws = await openRelay(o.server, s.ticket, o.WS);

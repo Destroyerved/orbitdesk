@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { OrbitApi, CH } from '@orbitdesk/protocol';
 import { TunnelClient } from '@orbitdesk/protocol/node';
 import {
-  checkForUpdate, clean, connect, DEFAULT_SERVER, download, findDevice, findServer, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, sshArguments, UPDATE_COMMAND, upload, VERSION,
+  checkForUpdate, clean, connect, DEFAULT_SERVER, download, findDevice, findServer, formatBytes, loadConfig, parseTunnelTarget, saveConfig, serverAddress, startSsh, UPDATE_COMMAND, upload, VERSION,
 } from '../src/session.js';
 import { pad, RESET, shellOutput, styles, width } from '../src/terminal.js';
 
@@ -16,7 +16,7 @@ const st = styles(process.env.NO_COLOR || !process.stdout.isTTY ? 1 : process.st
 function parseCliArgs(argv) {
   const flags = {
     server: null,
-    pin: null,
+    pin: process.env.ORBIT_PIN || null,
     shell: null,
     stdio: false,
     acceptNewKey: false,
@@ -89,8 +89,14 @@ function ask(prompt, hidden = false, stream = process.stdout) {
 const { flags, positional } = parseCliArgs(process.argv.slice(2));
 const cmd = positional[0] || (flags.help ? 'help' : 'app');
 
+/** Compares a computer's key with the person at the keyboard. In a script, or behind ssh, there is nobody to ask. */
+const askKey = (device, stream = process.stdout) => (process.stdin.isTTY && !flags.stdio ? async (key) => {
+  stream.write(`First connection to ${clean(device.name)} from here. Its identity key is\n  ${st.bold(key)}\nCompare it with the one in OrbitDesk Host on that computer, under This PC.\n`);
+  return /^y(es)?$/i.test(await ask('Is it the same? (yes/no) ', false, stream));
+} : undefined);
+
 const openDeviceMux = ({ promptStream = process.stdout, ...o }) => connect({
-  ...o, pin: flags.pin || undefined, acceptNewKey: flags.acceptNewKey,
+  ...o, pin: flags.pin || undefined, acceptNewKey: flags.acceptNewKey, askKey: askKey(o.device, promptStream),
   askPin: (reason) => ask(`${reason || 'Access password for this computer:'} `, true, promptStream),
 });
 
@@ -119,10 +125,10 @@ const HELP = [
   ]],
   ['Options', [
     ['--server <address>', 'Use another server for this command'],
-    ['--pin <password>', "The computer's access password, instead of asking"],
+    ['--pin <password>', "The computer's access password. Safer: set ORBIT_PIN"],
     ['--shell <program>', 'The shell to open, such as cmd.exe or bash'],
     ['--stdio, -s', 'Tunnel through standard input and output, for ProxyCommand'],
-    ['--accept-new-key', 'Trust a computer whose identity key changed'],
+    ['--accept-new-key', 'Trust an identity key that is new or changed'],
     ['--permanent', 'With rm: delete without the recycle bin'],
     ['--json', 'Machine-readable output'],
     ['--version', 'Show the version'],
@@ -401,7 +407,8 @@ async function main() {
     const user = positional[2] || process.env.USERNAME || process.env.USER || 'administrator';
     if (!devArg) { console.error('Usage: orbit ssh <device> [user]'); process.exit(1); }
 
-    const ssh = spawn('ssh', sshArguments({ server: serverUrl, device: devArg, user, pin: flags.pin, acceptNewKey: flags.acceptNewKey }), { stdio: 'inherit' });
+    const device = await resolveDevice(api, devArg);
+    const ssh = await startSsh({ server: serverUrl, device, user, pin: flags.pin, acceptNewKey: flags.acceptNewKey, askKey: askKey(device) });
     ssh.on('error', (err) => {
       console.error(`The ssh program would not start: ${err.message}`);
       process.exit(1);
