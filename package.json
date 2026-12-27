@@ -28,7 +28,8 @@
     "build:android": "npm run sync && node scripts/build-android.mjs",
     "build:cli": "node scripts/pack-cli.mjs",
     "build:all": "npm run build:host && npm run build:client && npm run build:cli && npm run release-files",
-    "release-files": "node scripts/release-files.mjs"
+    "release-files": "node scripts/release-files.mjs",
+    "set-version": "node scripts/set-version.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
