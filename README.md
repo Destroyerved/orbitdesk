@@ -2,22 +2,21 @@
 
 # OrbitDesk
 
-Open your own computers from anywhere: their screen, a shell, their files. In a browser, on your phone or from a terminal. It's free, the code is open, and it runs on your own machines.
+Use your own PC from anywhere. Install OrbitDesk on it, then open its screen and files from your phone, another computer or any browser. It's free, the code is open, and it runs on your own machines.
 
 **[Try the demo](https://destroyerved.github.io/orbitdesk/app/)** · **[Download](https://github.com/Destroyerved/orbitdesk/releases/latest)** · [Website](https://destroyerved.github.io/orbitdesk/)
 
-[![A PC's screen opens in a browser tab. A line is added to a to-do list there, and a shell on the same PC then shows that line in the file.](docs/images/demo.webp)](https://destroyerved.github.io/orbitdesk/app/)
+[![A PC's screen opens in a browser tab. A line is added to a to-do list there, and a terminal on the same PC then shows that line in the file.](docs/images/demo.webp)](https://destroyerved.github.io/orbitdesk/app/)
 
 The demo needs no account and no install. Its computers are simulated inside your browser tab, but the app, the protocol and the encryption are the real ones.
 
 ## What you can do with it
 
-- **Use the screen.** All monitors, with the clipboard going both ways. The picture travels straight between the two devices when it can. From a Windows PC you can hear the sound too, once you allow it there.
-- **Open a shell.** PowerShell, Command Prompt, Bash or Zsh, in a tab.
-- **Move files.** Browse, upload, download, rename and delete.
-- **Bring a port to you.** Remote Desktop, a database or a local website, as if it ran on your own computer.
-- **Connect with SSH.** From outside too, so VS Code and SFTP programs work.
-- **Share.** Let someone else use one of your computers, to control it or only to watch, and see in the history who connected.
+- **Use the screen.** All monitors, with your mouse and keyboard or your fingers. Copy on one side and paste on the other. From a Windows PC you can hear the sound too, once you allow it there.
+- **Get your files.** Browse, download, upload, rename and delete.
+- **Type commands.** PowerShell, Command Prompt, Bash or Zsh, in a terminal.
+- **Let someone help you.** Share a PC with another person, to use it or only to watch. The history shows who connected.
+- **Use your own programs.** Remote Desktop, VS Code, SSH, a database or a local website, as if they ran on the computer in front of you.
 
 ## Download
 
@@ -35,11 +34,13 @@ Windows may say it "protected your PC", because the setup files aren't signed wi
 
 ## Set up a PC
 
-1. Install **OrbitDesk Host** on the computer you want to reach, and open it.
-2. Enter an email and a password, choose how you want to reach the PC, and press **Set up this PC**.
-3. Open the address it shows, on any device. There's a code to scan for your phone.
+1. Install **OrbitDesk Host** on the PC you want to reach, and open it.
+2. Choose a password for your account and one for the PC, and press **Set up this PC**.
+3. Open the address it shows, on any device, or scan the code with your phone. Then press **Screen**.
 
-![OrbitDesk Host asking for an email, a password and how to reach the PC](website/assets/host.webp)
+To add another computer, press **Add a computer** in OrbitDesk. It tells you what to enter there.
+
+![OrbitDesk Host asking for your account, a password for the PC and how to reach it](website/assets/host.webp)
 
 There are three ways to reach it. All are free, and none needs a change on your router.
 
@@ -55,14 +56,14 @@ On Windows, the second way installs Tailscale and the SSH server for you. On Lin
 
 ## On your phone
 
-<img src="docs/images/phone-shell.webp" width="225" align="right" hspace="8" alt="A shell in the Android app, with a row of extra keys above the phone's keyboard">
+<img src="docs/images/phone-shell.webp" width="225" align="right" hspace="8" alt="A terminal in the Android app, with a row of extra keys above the phone's keyboard">
 <img src="website/assets/phone.webp" width="225" align="right" hspace="8" alt="The list of computers in the Android app">
 
 The Android app and the page in a phone's browser work the same way:
 
 - Tap to click, hold to right-click, and scroll with two fingers.
 - **Keyboard** types on the PC with the phone's own keyboard, in any language it has.
-- The shell gets a row with the keys a phone doesn't have: Esc, Tab, Ctrl and the arrows.
+- The terminal gets a row with the keys a phone doesn't have: Esc, Tab, Ctrl and the arrows.
 - **Full screen** hides everything but the picture. Turn the phone sideways for it.
 
 The app also saves files to Downloads, copies to the clipboard without asking each time, and uses the Back button.
@@ -75,7 +76,7 @@ On an iPhone, open your address in Safari, tap Share, then **Add to Home Screen*
 
 ![The orbit command open in a terminal: its logo, a list of computers, and the commands it knows](website/assets/terminal.webp)
 
-`orbit` on its own fills the window: pick a computer with the arrow keys, then open a shell, browse its files or bring one of its ports to you. Type `/` to see everything it can do. For scripts, each of those is also a command:
+`orbit` on its own fills the window: pick a computer with the arrow keys, then open a shell, browse its files or connect another program to it. Type `/` to see everything it can do. For scripts, each of those is also a command:
 
 ```bash
 orbit login desk.example.com
@@ -85,7 +86,7 @@ orbit tunnel studio-pc 3389           # then connect Remote Desktop to 127.0.0.1
 orbit ssh home-server sam
 ```
 
-The first time, it asks for your server's address. On the PC itself, press Enter to use the one shown. Anywhere else, enter the address OrbitDesk Host shows on its **This PC** page. The first time you open a PC, compare the key it shows with the one on that same page.
+The first time, it asks for your server's address. On the PC itself, press Enter to use the one shown. Anywhere else, enter the address OrbitDesk Host shows on its **This PC** page. The first time you open a PC, it shows a security code. Compare it with the one on that same page.
 
 `orbit update` gets the newest version, and `orbit help` lists the rest. It needs [Node.js](https://nodejs.org) 22.13 or newer.
 
@@ -93,7 +94,7 @@ The first time, it asks for your server's address. On the PC itself, press Enter
 
 You, and the people you share a computer with. What you see, type and copy is encrypted on one device and decrypted on the other, so the server in between can't read it.
 
-The PC has the last word. It asks for its own password, or shows a box that someone sitting there has to accept. In that box you can also give a device full access, for a time you choose or always. While anyone is connected, a bar at the top of its screen says who, with a button to end it.
+The PC has the last word. It asks for its own password, or shows a box where someone sitting there has to press Allow. In that box you can also give a device full access, for a time you choose or always. While anyone is connected, a bar at the top of its screen says who, with a button to end it.
 
 Two things to know:
 
@@ -107,7 +108,7 @@ Two things to know:
 - Send the sound of a Linux PC. A Windows PC can.
 - Show the sign-in screen. After a restart, the screen is available once someone has signed in to that computer.
 - Click "Do you want to allow this app to make changes" on Windows, which keeps those boxes away from other programs.
-- Control a Linux desktop that runs on Wayland. Choose "on Xorg" when you sign in. Shell and files work on both.
+- Control a Linux desktop that runs on Wayland. Choose "on Xorg" when you sign in. The terminal and files work on both.
 - Control a Mac.
 
 ## How it works

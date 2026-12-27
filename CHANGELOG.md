@@ -4,8 +4,18 @@ What changed in each version, newest first. The files are on the [releases page]
 
 ## Next version
 
+This version adds sound and full access, and makes OrbitDesk easier to understand.
+
 - **New:** sound. Open the screen of a Windows PC and press **Sound** to hear what it plays, in any app or browser. It's off at first: tick **Hear the sound** on the PC, in OrbitDesk Host under **Who gets in**. Linux PCs can't send their sound yet.
-- **New:** full access. Tick it in the box with Allow, choose minutes, hours, days or always, and that device opens the screen, files, shell and tunnels without the box. OrbitDesk Host lists these devices under **This PC**, where you can end it at any time.
+- **New:** full access. Tick it in the box with Allow, choose minutes, hours, days or always, and that device opens the screen, files, terminal and other programs without the box. OrbitDesk Host lists these devices under **This PC**, where you can end it at any time.
+- **Changed:** plainer words everywhere. **Shell** is now **Terminal**, **Tunnels** is **Other programs**, and the identity key is the **security code**. The commands of `orbit` stay the same.
+- **Changed:** setting up a PC is in three short parts, says what each password is for, and can show what you typed.
+- **Changed:** OrbitDesk Host has a **Settings** page. Ports, addresses and the server are in there under **Advanced**, away from what you need every day.
+- **Changed:** when something is switched off on the PC, the message says where to turn it on.
+- **Changed:** in the app, **Screen** is the main button of each computer, and the list updates itself, so **Refresh** is gone. In the desktop app you pick **Remote Desktop** or **SSH** instead of typing a port.
+- **Changed:** on a phone, **Disconnect** is always in view, and the first time you open a screen it says how to click and scroll with your fingers.
+- **Fixed:** pressing Cancel no longer shows an error.
+- **Fixed:** after your device was asleep or offline, the list of computers could be out of date.
 - **Fixed:** when someone at the PC ends your connection, your device says so. It used to say that the connection was lost.
 - **Fixed:** a paused PC says that it is paused right away, instead of leaving you waiting for 20 seconds.
 - **Fixed:** a very long name can't push the buttons out of the box with Allow any more.

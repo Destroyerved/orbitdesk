@@ -39,9 +39,9 @@ Set `ORBIT_PUBLIC_URL=https://desk.example.com`, so the server shows the right l
 
 ## The first account
 
-Open `/app` and create an account. The first one runs the server: it can invite people and change settings under **Server**. After that, new people need an invite code from there, unless you decide otherwise.
+Open `/app` and create an account. The first one runs the server: it can invite people and change settings under **People**. After that, new people need an invite code from there, unless you decide otherwise.
 
-Then connect your computers. In the web app press **Add a computer**. On the computer, open OrbitDesk Host and choose **I already have an OrbitDesk server**.
+Then connect your computers. In the web app press **Add a computer**. It shows an address and a code. On the computer, open OrbitDesk Host, press **I already have an OrbitDesk account**, and enter them there.
 
 If you can't sign in any more, these run on the server itself:
 

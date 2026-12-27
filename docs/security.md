@@ -2,7 +2,7 @@
 
 ## What the server can and can't see
 
-The server knows who has an account, which computers belong to it, and who connected to which one, when, for how long and how much was sent. It passes the encrypted sessions on. It can't see the screen, the keys you press, the clipboard, shells, files or tunnels.
+The server knows who has an account, which computers belong to it, and who connected to which one, when, for how long and how much was sent. It passes the encrypted sessions on. It can't see the screen, the keys you press, what you copy, the terminal, the files or what other programs send.
 
 The same goes for whatever is in front of the server: Cloudflare, Tailscale or your own proxy.
 
@@ -14,7 +14,7 @@ There are two limits to that:
 ## A session, step by step
 
 1. **The PC has an identity.** On its first start, OrbitDesk Host makes a key pair (ECDSA P-256). The private half stays on the PC, protected by Windows' or the desktop's own key store where there is one.
-2. **Your device remembers it.** The first time you connect, the desktop app, the Android app and `orbit` show the PC's key and ask you to compare it with the one in OrbitDesk Host, under **This PC**. Your device then keeps it. If it is ever different, the connection stops and shows both. A browser keeps the key too, but doesn't ask the first time, because the page itself comes from the server.
+2. **Your device remembers it.** The first time you connect, the desktop app, the Android app and `orbit` show the PC's **security code**, a short form of its key, and ask you to compare it with the one in OrbitDesk Host, under **This PC**. Your device then keeps the key. If it is ever different, the connection stops and shows both codes. A browser keeps the key too, but doesn't ask the first time, because the page itself comes from the server.
 3. **Both sides make a fresh key** for this one session (ephemeral ECDH P-256). The PC signs the exchange with its identity, together with the session's number, so nobody in between can put in a key of their own.
 4. **Everything is encrypted** with AES-256-GCM, with a separate key for each direction (HKDF-SHA256). Messages are counted, so one that is missing, repeated or out of order ends the session.
 5. **Then the PC decides.** Only now, inside the encrypted session, does it ask for its access password, show the box with Allow and Refuse, or do both.
@@ -25,21 +25,21 @@ The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` 
 
 ## Letting people in
 
-- A connection is for one thing: the screen, a shell, files or a tunnel. The box with Allow says which, and the PC refuses everything else on that connection.
+- A connection is for one thing: the screen, the terminal, files or another program. The box with Allow says which, and the PC refuses everything else on that connection.
 - **Watch only** means the screen and nothing else: no sound, mouse, keyboard, clipboard, locking or restarting.
 - **Sound** is off until you tick it under **Who gets in**, because it carries everything the PC plays, calls included. The microphone is never recorded. The PC records only while someone has the **Sound** button on, and the box with Allow says that they may hear it.
 - The box opens once per person at a time, and closes when they give up.
 - The access password is stored as a scrypt hash. Eight wrong ones within ten minutes lock it until the ten minutes are over.
 - In OrbitDesk Host, **Who gets in** has the choice of what it takes:
   - **The access password.** Works when nobody is at the PC.
-  - **The access password, and then Allow.** Someone at the PC has to agree as well, and the box only opens for people who know the password.
-  - **Allow.** Someone at the PC has to agree each time, and no password is asked. The name in the box is the one the server gives.
+  - **Both.** Someone at the PC has to agree as well, and the box only opens for people who know the password.
+  - **Someone here presses Allow.** They have to agree each time, and no password is asked. The name in the box is the one the server gives.
 - **Full access**, a tick in the box with Allow, lets one device in without the box from then on: for minutes, hours, days, or always.
   - Each connection is still for one thing, what you switched off stays off, and the access password is still asked if you chose it.
   - The device gets a random secret inside the encrypted session, and the PC keeps only a hash of it. It counts for that device, that person's sign-in and that PC. The server doesn't see it.
   - When the time is over, everything the device has open there ends too. You can end it earlier under **This PC**. **Disconnect** also ends full access that was given for a time, but not "always".
   - The device keeps the secret where it keeps its sign-in, until you sign out there. In a browser, the page that comes from the server can read it, so give "always" to an app, or run the server yourself.
-- The PC's owner decides what sessions can do: sound, control, clipboard, shell, files, power, and which ports a tunnel may reach. Switching something off ends it at once for people who are connected.
+- The PC's owner decides what sessions can do: mouse and keyboard, sound, copy and paste, files, the terminal, locking and restarting, and other programs. Which ports those may reach is under **Settings**. Switching something off ends it at once for people who are connected.
 - While someone is connected, a bar on the PC's screen says who, with a button to end it. The history lists every connection, and every wrong access password.
 
 ## Accounts
@@ -57,7 +57,7 @@ The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` 
 | **Someone on the network in between** | HTTPS, and the encryption inside it that only your two devices can open. Changed, repeated, missing and swapped messages end the connection. | They can see that you use OrbitDesk, and can cut the connection. |
 | **Someone who controls the server** | The PC proves who it is with its own key. The server never sees the access password or what happens in a session. | They see who connects to what and when. They can change the web page, so use an app if you don't run the server yourself. And with Allow alone, they could put your name in the box. The access password prevents that. |
 | **Someone who guesses passwords** | The limits on signing in and on the access password, and two-step sign-in. | They can use up your attempts, so that you wait 15 minutes too. |
-| **Someone you share a PC with** | What you allow under **Who gets in**, the access password, and Allow. | Whoever may use the mouse or a shell can do what you can do on that PC. |
+| **Someone you share a PC with** | What you allow under **Who gets in**, the access password, and Allow. | Whoever may use the mouse or the terminal can do what you can do on that PC. |
 | **Someone with a device you're signed in on** | The access password, which is never saved. You can end the sign-in from **Account** on another device. | Without an access password, someone at the PC still has to press Allow, unless that device has full access. If you lose such a device, end its full access under **This PC** and its sign-in under **Account**. |
 | **A program running as you, on either side** | Nothing in OrbitDesk. It can already do what you can. | |
 
@@ -73,7 +73,7 @@ The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` 
 
 Your own server, and besides that only these:
 
-- **GitHub, once a day**, to see whether a newer version is out. GitHub sees your internet address and nothing about you or your computers. Nothing is downloaded or installed without you. You can turn it off in OrbitDesk Host under **Who gets in**, in the desktop and Android apps under **Account**, and for `orbit` by setting `ORBIT_NO_UPDATE_CHECK=1`.
+- **GitHub, once a day**, to see whether a newer version is out. GitHub sees your internet address and nothing about you or your computers. Nothing is downloaded or installed without you. You can turn it off in OrbitDesk Host under **Settings**, in the desktop and Android apps under **Account**, and for `orbit` by setting `ORBIT_NO_UPDATE_CHECK=1`.
 - **Google's and Cloudflare's STUN servers**, when you open a screen. They tell each device its own internet address, so that the two can find a direct way to each other. They don't see the picture.
 - **Cloudflare or Tailscale**, if you chose one of them to reach the PC. OrbitDesk Host also downloads their program from them if it isn't there yet, and checks who signed it.
 

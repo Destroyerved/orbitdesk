@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OrbitDesk: open your PC from anywhere</title>
-  <meta name="description" content="See and use your own computers from anywhere: screen, shell and files, in a browser, on your phone or from a terminal. Free and open source.">
+  <meta name="description" content="See and use your own computers from anywhere: screen, files and terminal, in a browser, on your phone or from a terminal. Free and open source.">
   <meta property="og:title" content="OrbitDesk: open your PC from anywhere">
-  <meta property="og:description" content="Screen, shell and files of your own computers, in a browser, on your phone or from a terminal. Free and open source.">
+  <meta property="og:description" content="The screen, files and terminal of your own computers, in a browser, on your phone or from a terminal. Free and open source.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://destroyerved.github.io/orbitdesk/assets/preview.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -25,7 +25,7 @@
     <section class="hero">
       <h1>Open your PC from anywhere.</h1>
       <div>
-        <p>Put OrbitDesk on a computer and it shows up by name in your browser, on your phone and in your terminal. Pick the name and you're using that computer, wherever you are.</p>
+        <p>Install OrbitDesk on your PC. Then open it from your phone, another computer or any browser: see the screen, use the mouse and keyboard, and get your files.</p>
         <p>It's free, the code is open, and it runs on your own machines.</p>
         <p class="hero-buttons"><a class="btn btn-primary" href="#download">Download</a><a class="btn" href="/app">Open OrbitDesk</a></p>
       </div>
@@ -35,24 +35,37 @@
       <img src="assets/screen.webp" width="1803" height="1127" alt="A PC's desktop open in a browser tab, with buttons for the clipboard, power and full screen above it.">
     </figure>
 
+    <section class="split" id="setup">
+      <h2>Ready in three steps</h2>
+      <ol>
+        <li><h3>Install OrbitDesk Host on your PC</h3><p>For Windows and Linux. It waits in the tray and starts when you sign in.</p></li>
+        <li><h3>Create your account and press “Set up this PC”</h3><p>You choose a password for your account and one for the PC. OrbitDesk does the rest, and nothing changes on your router.</p></li>
+        <li><h3>Open the address it shows</h3><p>On any device, in any browser. On your phone, scan the code. Then press Screen.</p></li>
+      </ol>
+    </section>
+
+    <figure class="shot">
+      <img src="assets/host.webp" width="1335" height="1368" loading="lazy" alt="OrbitDesk Host on the PC, asking for an email, a password and how to reach the PC.">
+    </figure>
+
     <section class="split" id="what">
       <h2>What you can do with it</h2>
       <dl>
         <dt>Use the screen</dt>
-        <dd>All of its monitors, with the clipboard going both ways. The picture travels straight between your two devices when it can, and through your server when it can't.</dd>
-        <dt>Open a shell</dt>
-        <dd>PowerShell, Command Prompt or Bash. It works on connections that are too slow for a picture.</dd>
-        <dt>Move files</dt>
-        <dd>Browse the disks, upload, and download the file you forgot to bring.</dd>
-        <dt>Bring a port to you</dt>
-        <dd>Remote Desktop, a database or a website that only that computer can see, as if it ran on yours.</dd>
-        <dt>Connect with SSH</dt>
-        <dd>One tick during setup turns it on, for your own Tailscale devices only. Then <code>ssh</code>, VS Code and SFTP programs work from outside too.</dd>
+        <dd>All of its monitors, with your mouse and keyboard or your fingers. Copy on one side and paste on the other. From a Windows PC you can hear the sound too, once you allow it there.</dd>
+        <dt>Get your files</dt>
+        <dd>Browse the disks, download the file you forgot to bring, or upload one.</dd>
+        <dt>Type commands</dt>
+        <dd>PowerShell, Command Prompt or Bash, in a terminal. It works on connections that are too slow for a picture.</dd>
+        <dt>Let someone help you</dt>
+        <dd>Share a PC with another person. They get in when you press Allow, to use it or only to watch.</dd>
+        <dt>Use your own programs</dt>
+        <dd>Remote Desktop, VS Code and SSH programs can go through OrbitDesk, or straight to the PC with SSH, which one tick during setup turns on.</dd>
       </dl>
     </section>
 
     <figure class="shot pair">
-      <img src="assets/computers.webp" width="1563" height="977" loading="lazy" alt="The list of computers. Each name is on a yellow label, with what the computer runs, how busy it is, and buttons for its screen, shell and files.">
+      <img src="assets/computers.webp" width="1563" height="977" loading="lazy" alt="The list of computers. Each name is on a yellow label, with what the computer runs, how busy it is, and buttons for its screen, terminal and files.">
       <img src="assets/phone.webp" width="720" height="1600" loading="lazy" alt="The same kind of list in the Android app.">
     </figure>
 
@@ -62,13 +75,13 @@
         <dt>Any browser</dt>
         <dd>Nothing to install. A borrowed laptop is enough.</dd>
         <dt>Android</dt>
-        <dd>A small app. Tap to click, hold to right-click, use two fingers to scroll, and type with the phone's own keyboard. In the shell it adds the keys a phone doesn't have, such as Ctrl and Tab.</dd>
+        <dd>A small app. Tap to click, hold to right-click, use two fingers to scroll, and type with the phone's own keyboard. In the terminal it adds the keys a phone doesn't have, such as Ctrl and Tab.</dd>
         <dt>iPhone and iPad</dt>
         <dd>Open your address in Safari, tap Share, then Add to Home Screen. It then opens like an app.</dd>
         <dt>Windows and Linux</dt>
-        <dd>An app of its own, which can also open tunnels.</dd>
+        <dd>An app of its own. It also connects Remote Desktop and other programs for you.</dd>
         <dt>A terminal</dt>
-        <dd>Type <code>orbit</code> and it fills the window: your computers, their shells and files, all from the keyboard. Every action is also a plain command, for scripts.</dd>
+        <dd>Type <code>orbit</code> and it fills the window: your computers and their files, all from the keyboard. Every action is also a plain command, for scripts.</dd>
       </dl>
     </section>
 
@@ -76,26 +89,13 @@
       <img src="assets/terminal.webp" width="1373" height="852" loading="lazy" alt="The orbit command open in a terminal: its logo, a list of computers, and the commands it knows.">
     </figure>
 
-    <section class="split" id="setup">
-      <h2>Setting up a PC</h2>
-      <ol>
-        <li><h3>Install OrbitDesk Host on it</h3><p>For Windows and Linux. It stays in the tray and starts when you sign in.</p></li>
-        <li><h3>Choose a password and how you want to reach it</h3><p>The three ways are below. Then press “Set up this PC”. Nothing changes on your router.</p></li>
-        <li><h3>Open the address it gives you</h3><p>On any device, in any browser. Scan the code to open it on your phone.</p></li>
-      </ol>
-    </section>
-
-    <figure class="shot">
-      <img src="assets/host.webp" width="1335" height="1284" loading="lazy" alt="OrbitDesk Host on the PC, asking for an email, a password and how to reach the PC.">
-    </figure>
-
     <section class="split" id="ways">
       <h2>Three ways to reach it, all free</h2>
       <dl>
         <dt>Just try it</dt>
-        <dd>A web address in under a minute, through Cloudflare, without an account. The address changes each time OrbitDesk starts, so it suits trying things out and helping someone once.</dd>
+        <dd>A web address in under a minute, without another account. It changes each time OrbitDesk starts, so it's good for a first look, or to get help once. Goes through Cloudflare.</dd>
         <dt>Set it up to stay</dt>
-        <dd>An address that never changes, through a free Tailscale account. On Windows, OrbitDesk installs and connects Tailscale for you. Pick this for a PC you'll come back to.</dd>
+        <dd>A web address that never changes. Pick this for a PC you'll come back to. You sign in to Tailscale once, which is free, and on Windows OrbitDesk installs it for you.</dd>
         <dt>Your own server</dt>
         <dd>Run the server on any Linux machine, with Docker if you like, under your own domain. Neither of the two services is involved then.</dd>
       </dl>
@@ -105,7 +105,7 @@
       <h2>Who can see your screen</h2>
       <div>
         <p>You, and the people you share a computer with. What you see, type and copy is encrypted on one device and decrypted on the other. The server in between passes it on and can't read it. Neither can Cloudflare or Tailscale.</p>
-        <p>The PC has the last word. It asks for its own password, or shows a box that someone sitting there has to accept. Eight wrong passwords lock it for ten minutes. While anyone is connected, a bar at the top of its screen says who, with a button to end it.</p>
+        <p>The PC has the last word. It asks for its own password, or shows a box where someone sitting there has to press Allow. In that box you can also give one of your own devices full access, for a time you choose or always. Eight wrong passwords lock the PC for ten minutes. While anyone is connected, a bar at the top of its screen says who, with a button to end it.</p>
         <p>One thing to know: in a browser, the page itself comes from the server, so use a server you trust. That's why OrbitDesk is made for you to run. If you “just try it”, the page and your sign-in also pass through Cloudflare, so you trust Cloudflare with those. The Windows, Linux and Android apps carry their own copy of the page.</p>
       </div>
     </section>
@@ -116,7 +116,7 @@
         <li>Send the sound of a Linux PC. A Windows PC can.</li>
         <li>Show the sign-in screen. After a restart, the screen is available once someone has signed in to that computer. SSH works before that.</li>
         <li>Click “Do you want to allow this app to make changes” on Windows. Windows keeps those boxes away from other programs.</li>
-        <li>Control a Linux desktop that runs on Wayland. Choose “on Xorg” when you sign in. Shell and files work on both.</li>
+        <li>Control a Linux desktop that runs on Wayland. Choose “on Xorg” when you sign in. The terminal and files work on both.</li>
         <li>Control a Mac. You can connect <em>from</em> one.</li>
       </ul>
     </section>
