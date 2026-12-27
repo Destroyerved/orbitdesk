@@ -4,18 +4,24 @@ body { user-select: none; }
 code, input, .events, .log, dd { user-select: text; }
 
 /* First run */
-.setup { width: min(640px, 100% - 48px); margin: 0 auto; padding: 36px 0 48px; }
-.setup h1 { margin: 16px 0 6px; font-size: 32px; }
-.setup form > .quiet { margin-bottom: 20px; }
+.setup { width: min(640px, 100% - 48px); margin: 0 auto; padding: 28px 0 0; }
+.setup h1 { display: inline-block; margin: 0 0 0 14px; font-size: 32px; vertical-align: middle; }
+.setup > img { vertical-align: middle; }
+.setup form > .quiet { margin: 6px 0 20px; }
+#setupForm { margin-top: 20px; }
 /* The ways to reach a PC */
 .ways { margin: 6px 0 0; padding: 0; border: 0; }
-.ways legend { margin-bottom: 4px; padding: 0; font-weight: 650; }
+.ways legend, .part legend { margin-bottom: 4px; padding: 0; font-weight: 650; }
+.part { margin: 0 0 18px; padding: 0; border: 0; }
+.part .quiet { margin-bottom: 10px; }
+.part legend, .ways legend { font-size: 17px; }
+.panel .ways { margin: 0; }
 .ways .sub { margin-left: 26px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 0 20px; }
 .setup details { margin: 4px 0 14px; }
 .setup summary, details.panel > summary { cursor: pointer; }
 .setup details[open] summary { margin-bottom: 12px; }
-.setup-actions { display: flex; align-items: center; gap: 20px; margin-top: 18px; }
+.setup-actions { position: sticky; bottom: 0; display: flex; align-items: center; gap: 20px; margin-top: 10px; padding: 12px 0 16px; background: var(--ground); } /* in view without scrolling */
 .setup-actions .btn { min-height: 42px; padding-inline: 20px; font-size: 15px; }
 
 /* Everyday */
@@ -71,8 +77,13 @@ section > h1 { margin-bottom: 4px; }
 
 .inline-form { display: flex; align-items: flex-end; gap: 8px; margin: 12px 0; }
 .inline-form .field { flex: 1; margin: 0; }
-#tunnelForm { align-items: center; }
+#tunnelForm .inline-form { align-items: center; }
 #tunnelForm .btn { margin-top: 2px; }
+.section-head { margin-top: 12px; }
+.server-line { display: flex; align-items: center; gap: 14px; margin: 12px 0; }
+details.panel:not([open]) { padding-block: 14px; }
+#permissionsGrid { margin-top: 8px; }
+#pinForm .inline-form, #exposeForm .inline-form, #tunnelForm .inline-form { margin-bottom: 0; }
 .narrow { max-width: 200px; margin: 10px 0 0; }
 #fullAccessHint { margin-top: 12px; }
 

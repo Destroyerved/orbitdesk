@@ -114,9 +114,9 @@ function askApproval(info) {
       if (!win.isDestroyed()) win.close();
       resolve(answer);
     };
-    const timer = setTimeout(() => done({ accept: false, reason: 'No one answered at the host.' }), timeout * 1000);
+    const timer = setTimeout(() => done({ accept: false, reason: 'No one answered at that computer.' }), timeout * 1000);
     pendingApprovals.set(id, { done, win, sid: info.sid, email: info.email });
-    win.on('closed', () => done({ accept: false, reason: 'The request was dismissed at the host.' }));
+    win.on('closed', () => done({ accept: false, reason: 'Someone at that computer closed the question without answering.' }));
   });
 }
 
@@ -159,11 +159,13 @@ const stateView = () => ({
   ...state,
   fullAccess: fullAccess?.list() || [],
   problem: process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland'
-    ? 'This desktop uses Wayland, which keeps other programs from controlling the screen. To see and control it from elsewhere, sign in with an Xorg (X11) session. Shell, files and tunnels work either way.'
+    ? 'This desktop uses Wayland, which keeps other programs from controlling the screen. To see and control it from elsewhere, sign in with an Xorg (X11) session. The terminal, files and other programs work either way.'
     : input.problem,
 });
 
 // ------------------------------------------------------------------ tray
+const OPENED = { desktop: 'screen', shell: 'terminal', files: 'files', tunnel: 'way in for another program' };
+
 function setControl(s, err = null) {
   state.control = s;
   state.controlError = err;
@@ -177,7 +179,7 @@ function refreshTray() {
   const status = cfg.get('paused') ? 'Paused, nobody can connect' : (labels[state.control] || state.control);
   tray.setToolTip(`OrbitDesk Host: ${status}`);
   const sessionItems = state.sessions.map((s) => ({
-    label: `Disconnect ${s.email} (${s.purpose})`, click: () => kick(s.sid),
+    label: `Disconnect ${s.email} (${OPENED[s.purpose] || s.purpose})`, click: () => kick(s.sid),
   }));
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: cfg.get('deviceName') || os.hostname(), enabled: false },
@@ -226,7 +228,7 @@ ipcMain.on('engine:state', (e, s) => {
     if (!state.sessions.some((x) => x.control)) input.releaseAll();
     for (const x of s.sessions) {
       if (!before.has(x.sid) && cfg.get('notifyOnSession')) {
-        new Notification({ title: `${x.email} is connected`, body: `${{ desktop: 'Screen', shell: 'Shell', files: 'Files', tunnel: 'Tunnel' }[x.purpose] || x.purpose}, from ${x.ip || 'an unknown address'}`, icon: ICON }).show();
+        new Notification({ title: `${x.email} is connected`, body: `They opened the ${OPENED[x.purpose] || x.purpose}, from ${x.ip || 'an unknown address'}.`, icon: ICON }).show();
       }
     }
     refreshTray();
@@ -280,7 +282,7 @@ ipcMain.on('engine:revoked', (e) => {
   cfg.setSecrets({ token: null, identity: null });
   cfg.set({ deviceId: null, ownerEmail: null });
   fullAccess.endAll();
-  new Notification({ title: 'OrbitDesk', body: 'This PC was removed from your account. Open OrbitDesk Host to link it again.', icon: ICON }).show();
+  new Notification({ title: 'OrbitDesk', body: 'This PC was removed from your account, so nobody can connect to it. Open OrbitDesk Host to set it up again.', icon: ICON }).show();
   createEngine();
   toUi('config', cfg.publicView());
 });
@@ -362,7 +364,7 @@ async function enroll({ serverUrl, code, email, password, totp, deviceName }) {
   } catch { throw new Error(`Cannot reach ${serverUrl}. Check the address and your internet connection.`); }
   const data = await res.json().catch(() => ({}));
   if (data.needTotp) return { needTotp: true };
-  if (!res.ok) throw new Error(data.error || `Server said ${res.status}`);
+  if (!res.ok) throw new Error(data.error || `The server answered with error ${res.status}. Try again.`);
   cfg.set({ serverUrl, deviceId: data.deviceId, deviceName: data.name, ownerEmail: data.owner.email, setupDone: true });
   cfg.setSecrets({ token: data.token, identity: { publicKey, privateJwk } });
   createEngine();

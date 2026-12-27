@@ -56,7 +56,7 @@ async function fingerprint(publicKey) {
 
 // ------------------------------------------------------------------ pages
 function showPage(name) {
-  for (const p of ['pc', 'access', 'server', 'history']) $(`page-${p}`).hidden = p !== name;
+  for (const p of ['pc', 'access', 'history', 'settings']) $(`page-${p}`).hidden = p !== name;
   document.querySelectorAll('.nav-link').forEach((b) => { if (b.dataset.page === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if (name === 'history') renderHistory();
   if (name === 'pc') refreshReach();
@@ -72,15 +72,15 @@ function renderStatus() {
   $('pcName').classList.toggle('off', !online);
   $('btnPause').textContent = config.paused ? 'Resume' : 'Pause';
   $('hostStatusText').textContent = config.paused ? 'Paused. Nobody can connect until you resume.'
-    : live.control === 'online' ? `Online. ${{ password: 'It asks for the access password.', both: 'It asks for the access password, and someone here has to press Allow.', allow: 'Someone here has to press Allow for each connection.' }[entryWay()]}`
-      : live.controlError ? `Offline. ${live.controlError}` : 'Connecting to the server…';
+    : live.control === 'online' ? `Ready. ${{ password: 'Whoever connects needs the access password.', both: 'Whoever connects needs the access password, and someone here has to press Allow.', allow: 'Someone here has to press Allow when you connect.' }[entryWay()]}`
+      : live.controlError ? `Not reachable. ${live.controlError}` : 'Connecting to the server…';
 }
 
 function renderSessions() {
   const sessions = live.sessions || [];
   $('sessionsPanel').hidden = !sessions.length;
   $('activeSessionsList').replaceChildren(...sessions.map((s) => h('div', {},
-    h('span', {}, s.email || 'Someone', h('small', {}, [PURPOSE[s.purpose] || s.purpose, s.control ? '' : 'can only watch', s.ip, `since ${new Date(s.started).toLocaleTimeString([], { timeStyle: 'short' })}`].filter(Boolean).join(' · '))),
+    h('span', {}, s.email || 'Someone', h('small', {}, [PURPOSE[s.purpose] || s.purpose, s.control || s.purpose !== 'desktop' ? '' : 'only watching', s.ip, `since ${new Date(s.started).toLocaleTimeString([], { timeStyle: 'short' })}`].filter(Boolean).join(' · '))),
     h('button', { class: 'btn btn-small btn-danger', onclick: () => host.kick(s.sid) }, 'Disconnect'))));
 
   const full = live.fullAccess || [];
@@ -90,7 +90,7 @@ function renderSessions() {
     h('button', { class: 'btn btn-small', onclick: () => host.endFullAccess(f.id) }, 'End'))));
 }
 const untilWhen = (until) => (until ? `until ${new Date(until).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'always');
-const PURPOSE = { desktop: 'Screen', shell: 'Shell', files: 'Files', tunnel: 'Tunnel' };
+const PURPOSE = { desktop: 'Screen', shell: 'Terminal', files: 'Files', tunnel: 'Other program' };
 
 /** The built-in server is on, so a web address for it makes sense. Otherwise only SSH does. */
 const hasWeb = () => !!config.embeddedServer?.enabled;
@@ -106,8 +106,8 @@ async function renderReach() {
   $('reachOffered').hidden = busy || on;
 
   $('reachPitch').textContent = hasWeb()
-    ? 'Gives this PC a web address that opens in any browser, wherever you are. It is free either way, and nothing changes on your router.'
-    : `The server at ${config.serverUrl} already makes this PC's screen, shell and files reachable in a browser. This adds plain SSH from outside, over Tailscale.`;
+    ? 'Gives this PC a web address you can open in any browser, wherever you are. Both ways are free, and nothing changes on your router.'
+    : `The server at ${config.serverUrl} already lets you reach this PC in a browser. This adds SSH from outside, through Tailscale.`;
   $('reachWays').hidden = !hasWeb();
 
   $('reachWeb').hidden = !web;
@@ -145,7 +145,7 @@ async function refreshReach() {
   renderReach();
 }
 
-const STEPS = { program: 'Get the tunnel program', install: 'Install Tailscale', signin: 'Sign in to Tailscale', web: 'Get a web address', ssh: 'Turn on SSH' };
+const STEPS = { program: 'Get the program from Cloudflare', install: 'Install Tailscale', signin: 'Sign in to Tailscale', web: 'Get a web address', ssh: 'Turn on SSH' };
 function step({ step: name, status, text }) {
   const li = $('reachSteps').querySelector(`[data-step=${name}]`);
   if (!li) return;
@@ -230,7 +230,7 @@ const entryWay = () => (!config.unattended ? 'allow' : config.allowToo ? 'both' 
 $('entryWays').addEventListener('change', attempt(async (e) => {
   const way = e.target.value;
   applyConfig(await host.set({ unattended: way !== 'allow', allowToo: way === 'both' }));
-  if (way !== 'allow' && !config.hasPin) { $('inputPin').focus(); toast('Choose an access password first.', 'error'); }
+  if (way !== 'allow' && !config.hasPin) { $('inputPin').focus(); toast('Choose an access password for that, and press Save.', 'error'); }
 }));
 $('inputApprovalTimeout').addEventListener('change', attempt(async (e) => applyConfig(await host.set({ approvalTimeout: Number(e.target.value) || 30 }))));
 const permissionBoxes = [...document.querySelectorAll('[data-perm]')];
@@ -248,10 +248,10 @@ $('tunnelForm').addEventListener('submit', attempt(async (e) => {
 
 // ------------------------------------------------------------------ server
 function renderServer() {
-  $('serverState').textContent = server.running ? 'This PC runs its own server' : 'No server runs on this PC';
+  $('serverState').textContent = server.running ? 'Running' : 'Not running';
   $('btnToggleServer').textContent = server.running ? 'Stop' : 'Start';
   $('inputServerPort').disabled = !!server.running;
-  $('exposeNote').textContent = `If you have a domain and a reverse proxy that passes it on to port ${config.embeddedServer?.port || 7443}, enter its address so OrbitDesk shows the right links.${/^(funnel|cloudflare)$/.test(exposure()) ? ' It replaces the address on the This PC page.' : ''}`;
+  $('exposeNote').textContent = `For people with their own domain. Point it at port ${config.embeddedServer?.port || 7443} of this PC with a reverse proxy, then enter the address here.${/^(funnel|cloudflare)$/.test(exposure()) ? ' It replaces the address on the This PC page.' : ''}`;
   $('btnCustomOff').hidden = exposure() !== 'custom';
 }
 $('btnToggleServer').addEventListener('click', attempt(async () => {
@@ -298,10 +298,12 @@ async function renderHistory() {
 function showLinkForm(on) {
   $('setupForm').hidden = on;
   $('linkForm').hidden = !on;
-  document.querySelector('.setup h1').textContent = on ? 'Use an existing server' : 'Set up this PC';
+  document.querySelector('.setup h1').textContent = on ? 'Add this PC to your account' : 'Set up this PC';
 }
 $('btnShowLink').addEventListener('click', () => showLinkForm(true));
 $('btnShowSetup').addEventListener('click', () => showLinkForm(false));
+
+$('aioShow').addEventListener('change', (e) => { for (const id of ['aioPassword', 'aioPin']) $(id).type = e.target.checked ? 'text' : 'password'; });
 
 $('setupForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -313,11 +315,12 @@ $('setupForm').addEventListener('submit', async (e) => {
       name: email.split('@')[0], email, password: $('aioPassword').value,
       deviceName: $('aioDevice').value.trim(), accessPassword: $('aioPin').value,
     });
-    if (r.needTotp) throw new Error('This server already has an account with two-step sign-in. Choose “I already have an OrbitDesk server” and sign in there.');
+    if (r.needTotp) throw new Error('This server already has an account with two-step sign-in. Choose “I already have an OrbitDesk account” and sign in there.');
     const way = chosen('way');
     await load();
     if (way !== 'none') setUpReach(way, $('aioSsh').checked);
     for (const id of ['aioPassword', 'aioPin']) $(id).value = '';
+    if ($('aioShow').checked) $('aioShow').click();
   } catch (err) {
     showError('setupError', plain(err));
   } finally {
@@ -332,7 +335,7 @@ $('linkForm').addEventListener('submit', async (e) => {
   try {
     const code = $('inputLinkCode').value.trim();
     const withPassword = $('linkWithPassword').open && $('inputLinkEmail').value;
-    if (!code && !withPassword) throw new Error('Enter the code, or sign in with your account below.');
+    if (!code && !withPassword) throw new Error('Enter the code, or sign in with your email and password below.');
     const r = await host.link({
       serverUrl: $('inputServerUrl').value, deviceName: $('linkDevice').value.trim(),
       ...(withPassword ? { email: $('inputLinkEmail').value.trim(), password: $('inputLinkPassword').value, totp: $('inputLinkTotp').value.trim() } : { code }),
@@ -376,7 +379,7 @@ async function applyConfig(next) {
   $('ownerDetail').textContent = config.ownerEmail || '';
   $('serverDetail').textContent = config.serverUrl || '';
   $('pinStatus').textContent = !config.hasPin ? 'Not set, so someone has to be at this PC to let you in.'
-    : config.unattended ? 'Set. It is asked for every time someone connects.' : 'Set, but not asked for with the choice below.';
+    : config.unattended ? 'Set. You need it every time you connect.' : 'Set, but not asked for with the choice above.';
   $('btnClearPin').hidden = !config.hasPin;
   for (const way of document.querySelectorAll('[name=entry]')) way.checked = way.value === entryWay();
   $('approvalTimeoutField').hidden = $('fullAccessHint').hidden = entryWay() === 'password'; // nobody has to press Allow

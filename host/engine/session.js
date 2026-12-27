@@ -36,14 +36,15 @@ const PURPOSES = {
 const isLocal = (url) => /^\w+:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:|\/|$)/i.test(url);
 
 const TURNED_OFF = {
-  view: 'Seeing the screen is turned off on that computer.',
-  clipboard: 'The clipboard is turned off on that computer.',
-  power: 'Locking and restarting is turned off on that computer.',
-  audio: 'Sound is turned off on that computer. OrbitDesk Host there has a tick for it, under Who gets in.',
-  terminal: 'Shell access is turned off on that computer.',
-  files: 'File access is turned off on that computer.',
-  tunnels: 'Tunnels are turned off on that computer.',
+  view: 'Seeing the screen is',
+  clipboard: 'Copy and paste is',
+  power: 'Locking and restarting is',
+  audio: 'Sound is',
+  terminal: 'The terminal is',
+  files: 'Files are',
+  tunnels: 'Connecting with other programs is',
 };
+for (const [k, what] of Object.entries(TURNED_OFF)) TURNED_OFF[k] = `${what} turned off on that computer. Turn it on there in OrbitDesk Host, under Who gets in.`;
 
 const sameBytes = (a, b) => !!b && a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -163,7 +164,7 @@ export class HostSession {
     for (const [sid, transfer] of this.activeTransfers) {
       try { transfer.close?.(); transfer.destroy?.(); } catch {}
       if (this.mux && !this.closed) {
-        this.mux.sendJson(CH.FILES, { t: 'download:error', sid, error: 'File access was turned off on that computer.' });
+        this.mux.sendJson(CH.FILES, { t: 'download:error', sid, error: 'Files were turned off on that computer.' });
       }
     }
     this.activeTransfers.clear();
@@ -243,7 +244,7 @@ export class HostSession {
         try {
           if (this.ctx.config.paused) {
             this._note('rejected', { reason: 'Paused' });
-            return this.mux.replyError(CH.CTRL, req, 'OrbitDesk is paused on that computer. Someone there has to resume it.');
+            return this.mux.replyError(CH.CTRL, req, 'OrbitDesk is paused on that computer. Press Resume there to connect again.');
           }
 
           let authorized = false;
@@ -262,10 +263,10 @@ export class HostSession {
               this.control = authorized;
             } else if (pinResult === 'locked') {
               this._note('rejected', { reason: 'Too many wrong passwords' });
-              return this.mux.replyError(CH.CTRL, req, 'Too many wrong passwords. That computer lets nobody in for ten minutes.');
+              return this.mux.replyError(CH.CTRL, req, 'Too many wrong passwords. That computer lets nobody in for ten minutes. Try again after that.');
             } else {
               this._note('wrong_password');
-              return this.mux.reply(CH.CTRL, req, { status: 'need-pin', reason: 'That password is not right. Try again.' });
+              return this.mux.reply(CH.CTRL, req, { status: 'need-pin', reason: 'Wrong access password. Try again.' });
             }
           }
 

@@ -14,38 +14,46 @@
     <h1>Set up this PC</h1>
 
     <form id="setupForm">
-      <p class="quiet">Create the account you'll sign in with from your other devices.</p>
-      <div class="pair">
-        <div class="field"><label for="aioEmail">Email</label><input type="email" id="aioEmail" required autocomplete="off"></div>
-        <div class="field"><label for="aioPassword">Password</label><input type="password" id="aioPassword" required minlength="10" autocomplete="new-password"><small>At least 10 characters, mixing capitals, small letters and digits.</small></div>
-      </div>
-      <div class="pair">
-        <div class="field"><label for="aioDevice">Name for this PC</label><input type="text" id="aioDevice" maxlength="60" required></div>
-        <div class="field"><label for="aioPin">Access password for this PC</label><input type="password" id="aioPin" minlength="8" autocomplete="new-password"><small>Asked when you connect. Leave it empty and someone here has to press Allow each time.</small></div>
-      </div>
+      <fieldset class="part">
+        <legend>Your account</legend>
+        <p class="quiet">You sign in with it on your phone or another computer.</p>
+        <div class="pair">
+          <div class="field"><label for="aioEmail">Email</label><input type="email" id="aioEmail" required autocomplete="off"></div>
+          <div class="field"><label for="aioPassword">Password</label><input type="password" id="aioPassword" required minlength="10" autocomplete="new-password"><small>At least 10 characters, with capitals, small letters and digits.</small></div>
+        </div>
+      </fieldset>
+      <fieldset class="part">
+        <legend>This PC</legend>
+        <p class="quiet">Its access password is a second lock. The PC asks for it when you connect, so your account alone isn't enough to get in.</p>
+        <div class="pair">
+          <div class="field"><label for="aioDevice">Name</label><input type="text" id="aioDevice" maxlength="60" required></div>
+          <div class="field"><label for="aioPin">Access password</label><input type="password" id="aioPin" minlength="8" autocomplete="new-password"><small>At least 8 characters. Without one, you can only connect while someone here presses Allow.</small></div>
+        </div>
+        <label class="check"><input type="checkbox" id="aioShow">Show both passwords</label>
+      </fieldset>
       <fieldset class="ways">
         <legend>How do you want to reach it?</legend>
-        <label class="check"><input type="radio" name="way" value="quick" checked><span>Just try it<small>Gives this PC a web address in under a minute, through Cloudflare. No account needed. The address changes every time OrbitDesk starts.</small></span></label>
-        <label class="check"><input type="radio" name="way" value="tailscale"><span>Set it up to stay<small>Gives this PC an address that never changes, through Tailscale. You need a free Tailscale account<span data-linux=" and Tailscale installed.">, and Windows asks for permission once.</span></small></span></label>
-        <label class="check sub" id="aioSshOption" hidden><input type="checkbox" id="aioSsh" checked><span>Turn on SSH too<small>Only devices signed in to your Tailscale account can use it.</small></span></label>
-        <label class="check"><input type="radio" name="way" value="none"><span>Only on this PC<small>Nothing is reachable from outside. You can change this later.</small></span></label>
+        <label class="check"><input type="radio" name="way" value="quick" checked><span>Just try it<small>A web address in under a minute, without another account. It changes every time OrbitDesk starts. Goes through Cloudflare.</small></span></label>
+        <label class="check"><input type="radio" name="way" value="tailscale"><span>Set it up to stay<small>A web address that never changes. You sign in to Tailscale once, which is free<span data-linux=" and has to be installed.">, and press Yes when Windows asks.</span></small></span></label>
+        <label class="check sub" id="aioSshOption" hidden><input type="checkbox" id="aioSsh" checked><span>Turn on SSH too<small>For VS Code and similar programs. Only your own Tailscale devices can use it.</small></span></label>
+        <label class="check"><input type="radio" name="way" value="none"><span>Not from outside yet<small>You can turn it on later.</small></span></label>
       </fieldset>
       <p id="setupError" class="bad" role="alert" hidden></p>
       <div class="setup-actions">
         <button class="btn btn-primary" id="btnSetup">Set up this PC</button>
-        <button type="button" class="link" id="btnShowLink">I already have an OrbitDesk server</button>
+        <button type="button" class="link" id="btnShowLink">I already have an OrbitDesk account</button>
       </div>
     </form>
 
     <form id="linkForm" hidden>
-      <p class="quiet">In OrbitDesk on your other device, press Add a computer. It shows the address and the code.</p>
-      <div class="field"><label for="inputServerUrl">Server address</label><input type="text" id="inputServerUrl" class="mono" required spellcheck="false" placeholder="https://"></div>
+      <p class="quiet">Open OrbitDesk on the device you already use and press <strong>Add a computer</strong>. It shows the address and the code to enter here.</p>
+      <div class="field"><label for="inputServerUrl">Address</label><input type="text" id="inputServerUrl" class="mono" required spellcheck="false" placeholder="https://"></div>
       <div class="pair">
         <div class="field"><label for="inputLinkCode">Code</label><input type="text" id="inputLinkCode" class="mono" autocomplete="off" spellcheck="false" placeholder="ABCD-EFGH"></div>
         <div class="field"><label for="linkDevice">Name for this PC</label><input type="text" id="linkDevice" maxlength="60" required></div>
       </div>
       <details id="linkWithPassword">
-        <summary>No code? Sign in with your account</summary>
+        <summary>No code? Sign in instead</summary>
         <div class="pair">
           <div class="field"><label for="inputLinkEmail">Email</label><input type="email" id="inputLinkEmail" autocomplete="off"></div>
           <div class="field"><label for="inputLinkPassword">Password</label><input type="password" id="inputLinkPassword" autocomplete="off"></div>
@@ -65,8 +73,8 @@
     <nav aria-label="Main">
       <button class="nav-link" data-page="pc">This PC</button>
       <button class="nav-link" data-page="access">Who gets in</button>
-      <button class="nav-link" data-page="server">Server</button>
       <button class="nav-link" data-page="history">History</button>
+      <button class="nav-link" data-page="settings">Settings</button>
       <span id="versionText" class="quiet"></span>
     </nav>
 
@@ -108,7 +116,7 @@
               <div>
                 <h3>In a browser</h3>
                 <div class="copyline"><code id="webUrl"></code><button class="btn" id="btnCopyWeb">Copy</button><button class="btn" id="btnOpenWeb">Open</button></div>
-                <p class="hint">Open this on any device and sign in as <span id="ownerText"></span>. The whole internet can see the sign-in page, so turn on two-step sign-in there, under Account.</p>
+                <p class="hint">Open it on any device, or scan the code with your phone, and sign in as <span id="ownerText"></span>. Anyone can find the sign-in page, so turn on two-step sign-in there, under Account.</p>
               </div>
               <img id="qrImage" alt="QR code of the address" width="132" height="132">
             </div>
@@ -119,7 +127,7 @@
                 <p class="hint">Works from devices that have Tailscale and are signed in to the same Tailscale account. The password is <span data-linux="your account's password on this computer.">your Windows account's password; a PIN doesn't work.</span></p>
               </div>
             </div>
-            <p id="reachQuick" class="hint" hidden>This address lasts until OrbitDesk or this PC restarts. Then you get a new one, shown here. The page and your sign-in pass through Cloudflare. What you do on the PC stays encrypted, so Cloudflare can't see that.</p>
+            <p id="reachQuick" class="hint" hidden>This address changes when OrbitDesk or this PC restarts. The new one is shown here. The page and your sign-in pass through Cloudflare. What you do on the PC is encrypted, so Cloudflare can't see it.</p>
             <p id="reachWarning" class="bad" hidden></p>
             <p id="reachExpiry" class="hint" hidden><span></span> <button class="link" id="btnMachines">Open Tailscale's machine list</button></p>
             <div class="reach-foot"><button class="btn" id="btnRepair" hidden>Fix it</button><button class="btn" id="btnStay" hidden>Get an address that stays</button><button class="btn" id="btnAddSsh" hidden>Turn on SSH</button><button class="link" id="btnReachOff">Turn off</button></div>
@@ -128,9 +136,9 @@
           <div id="reachOffered">
             <p id="reachPitch"></p>
             <div class="ways" id="reachWays">
-              <label class="check"><input type="radio" name="reachWay" value="quick"><span>Just try it<small>A web address through Cloudflare. No account needed. It changes every time OrbitDesk starts.</small></span></label>
-              <label class="check"><input type="radio" name="reachWay" value="tailscale" checked><span>Set it up to stay<small>An address that never changes, through a free Tailscale account.</small></span></label>
-              <label class="check sub" id="reachSshOption"><input type="checkbox" id="reachWithSsh" checked><span>Turn on SSH too<small>Only devices signed in to your Tailscale account can use it.</small></span></label>
+              <label class="check"><input type="radio" name="reachWay" value="quick"><span>Just try it<small>A web address without another account. It changes every time OrbitDesk starts. Goes through Cloudflare.</small></span></label>
+              <label class="check"><input type="radio" name="reachWay" value="tailscale" checked><span>Set it up to stay<small>A web address that never changes. You sign in to Tailscale once, which is free.</small></span></label>
+              <label class="check sub" id="reachSshOption"><input type="checkbox" id="reachWithSsh" checked><span>Turn on SSH too<small>For VS Code and similar programs. Only your own Tailscale devices can use it.</small></span></label>
             </div>
             <button class="btn btn-primary" id="btnReach">Set it up</button>
           </div>
@@ -142,12 +150,17 @@
           <p id="reachError" class="bad" role="alert" hidden></p>
         </div>
 
+        <div class="panel" id="codePanel">
+          <h2>Security code</h2>
+          <div class="copyline"><code id="inputFingerprint"></code></div>
+          <p class="hint">A device that connects for the first time may show a code. If it's the same as this one, it has reached the right PC and nobody sits in between.</p>
+        </div>
+
         <details class="panel">
-          <summary>Details</summary>
+          <summary>Account</summary>
           <dl class="facts">
-            <dt>Account</dt><dd id="ownerDetail"></dd>
-            <dt>Server</dt><dd id="serverDetail" class="mono"></dd>
-            <dt>Identity key</dt><dd id="inputFingerprint" class="mono"></dd>
+            <dt>Belongs to</dt><dd id="ownerDetail"></dd>
+            <dt>Signs in at</dt><dd id="serverDetail" class="mono"></dd>
           </dl>
           <button class="btn btn-danger" id="btnUnlinkAccount">Remove this PC from the account</button>
         </details>
@@ -156,70 +169,86 @@
       <section id="page-access" hidden>
         <h1>Who gets in</h1>
         <div class="panel">
+          <fieldset class="ways" id="entryWays">
+            <legend>What does it take to connect?</legend>
+            <label class="check"><input type="radio" name="entry" value="password"><span>The access password<small>Works while nobody is at this PC. Best for reaching your own PC.</small></span></label>
+            <label class="check"><input type="radio" name="entry" value="allow"><span>Someone here presses Allow<small>No password. Best when you let other people help you.</small></span></label>
+            <label class="check"><input type="radio" name="entry" value="both"><span>Both<small>The password first, then Allow. The strictest.</small></span></label>
+          </fieldset>
+          <p class="hint" id="fullAccessHint">Want to connect while nobody is here? Connect once from your own device, and tick <strong>Full access</strong> in the box where you press Allow. That device is then let in without the box, for as long as you choose.</p>
+        </div>
+        <form class="panel" id="pinForm">
           <h2>Access password</h2>
           <p class="quiet" id="pinStatus"></p>
-          <form id="pinForm" class="inline-form">
+          <div class="inline-form">
             <div class="field"><label for="inputPin">New access password</label><input type="password" id="inputPin" minlength="8" autocomplete="new-password"></div>
-            <button class="btn btn-primary">Save</button>
+            <button class="btn">Save</button>
             <button type="button" class="btn" id="btnClearPin">Remove</button>
-          </form>
-          <fieldset class="ways" id="entryWays">
-            <legend>What does it take to get in?</legend>
-            <label class="check"><input type="radio" name="entry" value="password"><span>The access password<small>Works when nobody is at this PC.</small></span></label>
-            <label class="check"><input type="radio" name="entry" value="both"><span>The access password, and then someone here presses Allow<small>The strictest. While you're away, only a device with full access gets in, and it needs the password too.</small></span></label>
-            <label class="check"><input type="radio" name="entry" value="allow"><span>Someone here presses Allow<small>No password is asked. While you're away, only a device with full access gets in.</small></span></label>
-          </fieldset>
-          <div class="field narrow" id="approvalTimeoutField"><label for="inputApprovalTimeout">Seconds to wait for Allow</label><input type="number" id="inputApprovalTimeout" min="10" max="90"></div>
-          <p class="quiet" id="fullAccessHint">To use this PC from a device of yours while nobody is here, connect with it once, tick <strong>Full access</strong> in the box with Allow, and choose for how long, or always.</p>
-        </div>
+          </div>
+        </form>
         <div class="panel">
-          <h2>What they can do</h2>
+          <h2>What can people do here?</h2>
+          <p class="quiet">This counts for everyone who connects, you too.</p>
           <div id="permissionsGrid">
             <label class="check"><input type="checkbox" data-perm="view">See the screen</label>
-            <label class="check" id="soundCheck"><input type="checkbox" data-perm="audio">Hear the sound, calls and music included</label>
             <label class="check"><input type="checkbox" data-perm="control">Use the mouse and keyboard</label>
-            <label class="check"><input type="checkbox" data-perm="clipboard">Read and change the clipboard</label>
-            <label class="check"><input type="checkbox" data-perm="terminal">Open a shell</label>
-            <label class="check"><input type="checkbox" data-perm="files">Browse, copy and delete files</label>
-            <label class="check"><input type="checkbox" data-perm="tunnels">Open tunnels to ports</label>
+            <label class="check" id="soundCheck"><input type="checkbox" data-perm="audio"><span>Hear the sound<small>Everything this PC plays, calls included. Not the microphone.</small></span></label>
+            <label class="check"><input type="checkbox" data-perm="clipboard">Copy and paste between this PC and their device</label>
+            <label class="check"><input type="checkbox" data-perm="files">Open, copy and delete files</label>
+            <label class="check"><input type="checkbox" data-perm="terminal"><span>Use the terminal<small>Type commands, with the same rights as you.</small></span></label>
+            <label class="check"><input type="checkbox" data-perm="tunnels"><span>Connect with other programs<small>Such as Remote Desktop or SSH.</small></span></label>
             <label class="check"><input type="checkbox" data-perm="power">Lock, restart and shut down</label>
           </div>
-          <form id="tunnelForm" class="inline-form">
-            <div class="field"><label for="inputTunnelTargets">Ports a tunnel may reach</label><input type="text" id="inputTunnelTargets" class="mono" spellcheck="false"><small>Separate them with commas. A star allows everything.</small></div>
-            <button class="btn">Save</button>
-          </form>
-        </div>
-        <div class="panel">
-          <h2>On this PC</h2>
-          <label class="check"><input type="checkbox" data-set="showBorder">Show a bar at the top of the screen while someone is connected</label>
-          <label class="check"><input type="checkbox" data-set="notifyOnSession">Send a notification when someone connects</label>
-          <label class="check"><input type="checkbox" data-set="autoStart"><span data-linux="Start when I sign in">Start with Windows</span></label>
-          <label class="check"><input type="checkbox" data-set="checkUpdates"><span>Tell me when a new version is out<small>Asks GitHub once a day. Nothing is downloaded or installed without you.</small></span></label>
         </div>
       </section>
 
-      <section id="page-server" hidden>
-        <h1>Server</h1>
+      <section id="page-settings" hidden>
+        <h1>Settings</h1>
         <div class="panel">
-          <div class="panel-head"><h2 id="serverState"></h2><button class="btn" id="btnToggleServer"></button></div>
-          <p class="quiet">Handles sign-in and passes sessions along without being able to read them. Your other computers can use it too.</p>
-          <div class="field narrow"><label for="inputServerPort">Port on this PC</label><input type="number" id="inputServerPort" min="1024" max="65535"></div>
+          <label class="check"><input type="checkbox" data-set="autoStart"><span data-linux="Start when I sign in">Start with Windows</span></label>
+          <label class="check"><input type="checkbox" data-set="showBorder">Show a bar at the top of the screen while someone is connected</label>
+          <label class="check"><input type="checkbox" data-set="notifyOnSession">Tell me when someone connects</label>
+          <label class="check"><input type="checkbox" data-set="checkUpdates"><span>Tell me when a new version is out<small>Asks GitHub once a day. Nothing is downloaded or installed without you.</small></span></label>
+          <div class="field narrow" id="approvalTimeoutField"><label for="inputApprovalTimeout">Seconds to wait for Allow</label><input type="number" id="inputApprovalTimeout" min="10" max="90"></div>
         </div>
-        <form class="panel" id="exposeForm">
-          <h2>Your own web address</h2>
-          <p class="quiet" id="exposeNote"></p>
-          <div class="inline-form">
-            <div class="field"><label for="inputCustomUrl">Address</label><input type="text" id="inputCustomUrl" class="mono" spellcheck="false" placeholder="https://remote.example.com"></div>
-            <button class="btn">Use it</button>
-            <button type="button" class="btn" id="btnCustomOff" hidden>Stop using it</button>
-          </div>
-        </form>
-        <div class="panel" id="sshOnlyPanel">
-          <h2>SSH without Tailscale</h2>
+
+        <div class="section-head">
+          <h2>Advanced</h2>
+          <p class="quiet">Everything works without touching these.</p>
+        </div>
+        <details class="panel" id="serverPanel">
+          <summary>Server on this PC</summary>
+          <p class="quiet">It handles sign-in and passes connections on, without being able to read them. Your other computers can use it too.</p>
+          <div class="server-line"><strong id="serverState"></strong><button class="btn" id="btnToggleServer"></button></div>
+          <div class="field narrow"><label for="inputServerPort">Port</label><input type="number" id="inputServerPort" min="1024" max="65535"></div>
+        </details>
+        <details class="panel">
+          <summary>Your own web address</summary>
+          <form id="exposeForm">
+            <p class="quiet" id="exposeNote"></p>
+            <div class="inline-form">
+              <div class="field"><label for="inputCustomUrl">Address</label><input type="text" id="inputCustomUrl" class="mono" spellcheck="false" placeholder="https://remote.example.com"></div>
+              <button class="btn">Use it</button>
+              <button type="button" class="btn" id="btnCustomOff" hidden>Stop using it</button>
+            </div>
+          </form>
+        </details>
+        <details class="panel">
+          <summary>What other programs may reach</summary>
+          <form id="tunnelForm">
+            <p class="quiet">Remote Desktop uses port 3389, and SSH uses port 22. Anything not in this list is refused.</p>
+            <div class="inline-form">
+              <div class="field"><label for="inputTunnelTargets">Addresses and ports</label><input type="text" id="inputTunnelTargets" class="mono" spellcheck="false"><small>Separate them with commas. A star allows everything.</small></div>
+              <button class="btn">Save</button>
+            </div>
+          </form>
+        </details>
+        <details class="panel" id="sshOnlyPanel">
+          <summary>SSH without Tailscale</summary>
           <p class="quiet">Turns on Windows' SSH server for this PC only. The <code>orbit ssh</code> command reaches it through OrbitDesk.</p>
-          <button class="btn" id="btnSshOnly">Turn on</button>
-        </div>
-        <details class="panel"><summary>Log</summary><div id="serverLogs" class="log"></div></details>
+          <button style="margin-top: 12px" class="btn" id="btnSshOnly">Turn on</button>
+        </details>
+        <details class="panel"><summary>Server log</summary><div id="serverLogs" class="log"></div></details>
       </section>
 
       <section id="page-history" hidden>

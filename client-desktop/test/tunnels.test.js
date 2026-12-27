@@ -42,7 +42,7 @@ test('a tunnel to a computer with an access password asks for it, then works', a
   await assert.rejects(tunnels.start({ ...wanted, knownKey: 'another-key' }), { code: 'HOST_KEY_CHANGED' });
   wanted.knownKey = pc.pubkey; // compared in the window
   await assert.rejects(tunnels.start(wanted), { code: 'NEED_PIN' });
-  await assert.rejects(tunnels.start({ ...wanted, pin: 'wrong' }), { code: 'NEED_PIN', message: 'That password is not right. Try again.' });
+  await assert.rejects(tunnels.start({ ...wanted, pin: 'wrong' }), { code: 'NEED_PIN', message: 'Wrong access password. Try again.' });
   const open = await tunnels.start({ ...wanted, pin: 'open-sesame' });
   assert.deepEqual(tunnels.list().map((x) => x.localPort), [open.localPort]);
 
