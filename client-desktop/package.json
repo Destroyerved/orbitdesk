@@ -1,7 +1,7 @@
 {
   "name": "@orbitdesk/client-desktop",
   "productName": "OrbitDesk",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "description": "Use your own computers from this one: their screens, shells, files and ports.",
   "author": "Ved Sharma",
@@ -14,7 +14,7 @@
     "dist": "electron-builder --x64 --publish never"
   },
   "dependencies": {
-    "@orbitdesk/protocol": "1.5.0"
+    "@orbitdesk/protocol": "1.6.0"
   },
   "devDependencies": {
     "electron": "44.4.5",

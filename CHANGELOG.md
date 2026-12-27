@@ -2,11 +2,11 @@
 
 What changed in each version, newest first. The files are on the [releases page](https://github.com/Destroyerved/orbitdesk/releases).
 
-## Next version
+## 1.6.0, 27 December 2026
 
 This version adds sound and full access, and makes OrbitDesk easier to understand.
 
-- **New:** sound. Open the screen of a Windows PC and press **Sound** to hear what it plays, in any app or browser. It's off at first: tick **Hear the sound** on the PC, in OrbitDesk Host under **Who gets in**. Linux PCs can't send their sound yet.
+- **New:** sound. Open the screen of a Windows PC and press **Sound** to hear what it plays, in the apps or in a browser. It's off at first: tick **Hear the sound** on the PC, in OrbitDesk Host under **Who gets in**. Linux PCs can't send their sound yet.
 - **New:** full access. Tick it in the box with Allow, choose minutes, hours, days or always, and that device opens the screen, files, terminal and other programs without the box. OrbitDesk Host lists these devices under **This PC**, where you can end it at any time.
 - **Changed:** plainer words everywhere. **Shell** is now **Terminal**, **Tunnels** is **Other programs**, and the identity key is the **security code**. The commands of `orbit` stay the same.
 - **Changed:** setting up a PC is in three short parts, says what each password is for, and can show what you typed.
