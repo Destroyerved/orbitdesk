@@ -148,7 +148,7 @@ button.tape:not(:disabled):hover { text-decoration: underline; text-decoration-t
 .vk-bar { display: flex; gap: 6px; padding: 8px 12px; background: var(--surface); overflow-x: auto; }
 .vk-key { flex: none; min-width: 36px; padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--ink); font: 500 13px/1.4 var(--sans); cursor: pointer; }
 .vk-key:hover { background: var(--hover); border-color: var(--line-strong); }
-#btnRemoteKeyboard.active, .vk-key[aria-pressed=true] { background: var(--ink); color: var(--surface); }
+#btnRemoteKeyboard.active, #btnSound[aria-pressed=true], .vk-key[aria-pressed=true] { background: var(--ink); color: var(--surface); }
 #shellKeys, #btnShowBars { display: none; }
 .touch #shellKeys { display: flex; scrollbar-width: none; }
 .vk-key { touch-action: manipulation; }

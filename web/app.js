@@ -6,6 +6,7 @@ import { Terminal } from './vendor/xterm.mjs';
 import { FitAddon } from './vendor/addon-fit.mjs';
 import { createTouchInput, textEdits } from './remote-input.js';
 import { showPicture } from './remote-picture.js';
+import { createSound } from './remote-sound.js';
 import * as here from './device.js';
 
 // Pages that come from a server belong to that server. The apps ask which one to use.
@@ -103,6 +104,7 @@ const el = {
   sessionViewOnlyBadge: document.getElementById('sessionViewOnlyBadge'),
   sessionStateText: document.getElementById('sessionStateText'),
   selectDisplaySource: document.getElementById('selectDisplaySource'),
+  btnSound: document.getElementById('btnSound'),
   btnGetClipboard: document.getElementById('btnGetClipboard'),
   btnSyncClipboard: document.getElementById('btnSyncClipboard'),
   selectPowerAction: document.getElementById('selectPowerAction'),
@@ -693,6 +695,7 @@ async function startDesktopSession(device) {
   el.remoteDesktopView.classList.remove('view-only');
   el.selectDisplaySource.hidden = true;
   el.selectPowerAction.hidden = true;
+  el.btnSound.hidden = true;
   el.sessionStateText.textContent = 'Connecting…';
   resetScreen();
 
@@ -719,6 +722,7 @@ async function startDesktopSession(device) {
       el.remoteDesktopView.classList.toggle('view-only', !p?.control);
       el.selectPowerAction.hidden = !p?.power;
       el.btnGetClipboard.hidden = el.btnSyncClipboard.hidden = !p?.clipboard;
+      el.btnSound.hidden = !(mux.host?.sound && p?.control); // also there while it's turned off, to say where to turn it on
     };
     updatePermsUi(perms);
 
@@ -755,8 +759,10 @@ async function startDesktopSession(device) {
       };
     }
 
-    const picture = showPicture({ mux, video: el.remoteVideo, canvas: el.remoteCanvas, channels: CH });
-    setupWebRtcViewer(mux, picture);
+    const sound = createSound({ mux, channels: CH, here: /^\w+:\/\/(localhost|127\.|\[::1\])/.test(state.serverUrl), onChange: (on) => el.btnSound.setAttribute('aria-pressed', on) });
+    state.activeSession.sound = sound;
+    const picture = showPicture({ mux, video: el.remoteVideo, canvas: el.remoteCanvas, channels: CH, onVideo: sound.direct });
+    setupWebRtcViewer(mux, picture, sound);
     setupInputHandlers(mux);
   } catch (err) {
     if (el.remoteDesktopView.classList.contains('active')) showToast(err.message, 'error');
@@ -764,7 +770,7 @@ async function startDesktopSession(device) {
   }
 }
 
-async function setupWebRtcViewer(mux, picture) {
+async function setupWebRtcViewer(mux, picture, sound) {
   try {
     const iceRes = await state.api.get('/api/ice').catch(() => ({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }));
     const pc = new RTCPeerConnection({ iceServers: iceRes.iceServers || [] });
@@ -779,7 +785,10 @@ async function setupWebRtcViewer(mux, picture) {
     };
 
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') picture.videoLost(); };
-    pc.ontrack = (e) => picture.videoArrives(e.streams[0] || new MediaStream([e.track]));
+    pc.ontrack = (e) => {
+      if (e.track.kind === 'audio') sound.arrives(e.track);
+      else picture.videoArrives(e.streams[0] || new MediaStream([e.track]));
+    };
 
     const early = []; // candidates that arrive before the answer
     const addCandidate = (c) => pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
@@ -794,7 +803,10 @@ async function setupWebRtcViewer(mux, picture) {
     });
 
     pc.addTransceiver('video', { direction: 'recvonly' });
-    const offer = await pc.createOffer();
+    if (mux.host?.sound) pc.addTransceiver('audio', { direction: 'recvonly' });
+    const { type, sdp } = await pc.createOffer();
+    // Browsers ask for one channel at a voice's quality, unless told otherwise.
+    const offer = { type, sdp: sdp.replace(/useinbandfec=1(?!.*stereo)/g, 'useinbandfec=1;stereo=1;maxaveragebitrate=128000') };
     await pc.setLocalDescription(offer);
     mux.sendJson(CH.CTRL, { t: 'webrtc:offer', sdp: offer });
   } catch (e) {
@@ -980,6 +992,7 @@ function closeDesktopSession() {
   state.activeSession = null;
   state.connecting = null;
   s?.cleanupInput?.();
+  s?.sound?.close();
   if (s?.mux) s.mux.close();
   if (s?.pc) s.pc.close();
   resetScreen();
@@ -1004,6 +1017,20 @@ function leaveFullScreen() {
 }
 document.getElementById('btnShowBars').addEventListener('click', leaveFullScreen);
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) leaveFullScreen(); });
+
+el.btnSound.addEventListener('click', async () => {
+  const sound = state.activeSession?.sound;
+  if (!sound) return;
+  if (sound.on) return sound.stop();
+  el.btnSound.disabled = true;
+  try {
+    await sound.start();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    el.btnSound.disabled = false;
+  }
+});
 
 el.btnSyncClipboard.addEventListener('click', async () => {
   if (!state.activeSession?.mux) return;
