@@ -2,11 +2,11 @@
 
 What changed in each version, newest first. The files are on the [releases page](https://github.com/Destroyerved/orbitdesk/releases).
 
-## Next version
+## 1.5.0, 27 December 2026
 
 This version closes security holes that a check of 1.4.0 found. Please update, starting with OrbitDesk Host.
 
-- **Fixed:** someone you let in with "Watch only" could also open a shell, change files, read the clipboard and lock the PC, if they changed their app. Now they get the screen and nothing else.
+- **Fixed:** someone you let in with "Watch only" could also lock or restart the PC, and with a changed app open a shell, change files and read the clipboard. Now they get the screen and nothing else.
 - **Fixed:** a connection you allowed for one thing, such as files, could be used for everything. The PC now holds it to what the box said.
 - **Fixed:** many attempts sent at the same moment got past the limits on passwords and sign-in codes. One invite could also make several accounts, and one code could sign in several times.
 - **Fixed:** a sign-in that had run out could still open connections in an app that had stayed open.

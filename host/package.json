@@ -1,7 +1,7 @@
 {
   "name": "@orbitdesk/host",
   "productName": "OrbitDesk Host",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Lets you reach this computer from your other devices: its screen, shell, files and ports.",
   "author": "Ved Sharma",

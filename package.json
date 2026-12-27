@@ -1,7 +1,7 @@
 {
   "name": "orbitdesk",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Use your own computers from anywhere: screen, shell, files, SSH and tunnels, through a server you run yourself.",
   "license": "MIT",
   "author": "Ved Sharma",
