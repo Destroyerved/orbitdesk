@@ -200,11 +200,6 @@ export class HostSession {
   }
 
   async run() {
-    if (this.ctx.config.paused) {
-      this._note('rejected', { reason: 'Paused' });
-      throw new Error('OrbitDesk is paused on that computer.');
-    }
-
     const WS = this.ctx.WebSocket || globalThis.WebSocket;
     const ws = await openRelay(this.ctx.config.serverUrl, this.ticket, WS);
     this.pipe = new SecurePipe(ws, { role: 'host', sid: this.sid });

@@ -274,7 +274,8 @@ class Hub {
         s.buffers[side].push([data, isBinary]);
       }
     });
-    ws.on('close', () => this._endSession(s.sid, 'The connection was lost.'));
+    // Whoever ended it on purpose may say why: "Someone at that computer ended the connection."
+    ws.on('close', (code, why) => this._endSession(s.sid, (code === 1000 && String(why)) || 'The connection was lost.'));
 
     if (s.sides[other]) {
       s.paired = true;

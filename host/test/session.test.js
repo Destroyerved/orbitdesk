@@ -546,6 +546,17 @@ test('one connection opens one box, and leaving takes it back', async () => {
   ctl.close();
 });
 
+test('the visitor reads why the PC ended the connection', async () => {
+  approvalBehavior = () => ({ accept: true, viewOnly: false });
+  const ctl = new ControlSocket(base, userToken);
+  await ctl.ready();
+  const mux = await connectToDevice({ server: base, control: ctl, deviceId, purpose: 'files' });
+  const ended = new Promise((r) => mux.on('close', r));
+  lastSession.close('Someone at that computer ended the connection.');
+  assert.equal(await ended, 'Someone at that computer ended the connection.');
+  ctl.close();
+});
+
 test('wrong access passwords are written down', async () => {
   pinStore = makePinStore('MyStrongPin99');
   hostCtxConfig.unattended = true;
