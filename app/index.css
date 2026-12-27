@@ -181,8 +181,9 @@ button.tape:not(:disabled):hover { text-decoration: underline; text-decoration-t
 .file-list.drag-over { outline: 3px dashed var(--ink); outline-offset: -8px; }
 
 /* ------------------------------------------------------------------- phones */
-.app-hint { display: flex; justify-content: space-between; gap: 6px 16px; margin: 0 0 16px; color: var(--ink-2); }
+.app-hint { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 24px; max-width: none; margin: 0 0 16px; color: var(--ink-2); }
 .app-hint[hidden] { display: none; }
+.app-hint-actions { display: flex; flex: none; align-items: baseline; gap: 16px; }
 
 /* On a home screen the page reaches under the camera and the line at the bottom. */
 body, .signin { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
@@ -199,6 +200,7 @@ body, .signin { padding-left: env(safe-area-inset-left); padding-right: env(safe
   .invite-form { grid-template-columns: 1fr 1fr; }
   .invite-form .field:first-child { grid-column: 1 / -1; }
   .pc { grid-template-columns: minmax(0, 1fr); padding: 16px; gap: 14px; }
+  .app-hint.news { flex-wrap: wrap; }
   .pc-actions .btn { flex: 1; }
   .pc-actions .more { flex: 1; }
   .more-gap { display: none; }

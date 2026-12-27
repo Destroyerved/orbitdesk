@@ -149,6 +149,11 @@
           <h2>Activity</h2>
           <div id="myAuditList" class="events">Loading…</div>
         </div>
+        <div class="panel wide" id="appPanel" hidden>
+          <h2>This app</h2>
+          <p class="quiet" id="appVersion"></p>
+          <label class="check"><input type="checkbox" id="checkUpdates"><span>Tell me when a new version is out<small>Asks GitHub once a day. Nothing is downloaded or installed without you.</small></span></label>
+        </div>
       </div>
     </section>
   </main>
@@ -228,6 +233,17 @@
       <dl class="fingerprints"><dt>Last time</dt><dd id="hkPinnedFp"></dd><dt>Now</dt><dd id="hkPresentedFp"></dd></dl>
       <p class="quiet">The host app shows its key under "This PC", so you can compare them.</p>
       <div class="modal-actions"><button class="btn btn-danger" id="btnTrustNewHostKey">Trust the new key</button><button class="btn btn-primary" id="btnAbortHostKey">Don't connect</button></div>
+    </div>
+  </div>
+
+  <!-- First connection from this device -->
+  <div class="modal-overlay" id="newKeyModal">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="newKeyTitle">
+      <h2 id="newKeyTitle">Is this the right computer?</h2>
+      <p>This device connects to it for the first time. On that computer, open OrbitDesk Host and look under "This PC". Its identity key has to be the same as this one:</p>
+      <p class="mono" id="newKeyFp"></p>
+      <p class="quiet">If it's different, someone may be posing as that computer. You're only asked once, because this device remembers the key.</p>
+      <div class="modal-actions"><button class="btn" id="btnAbortNewKey">Don't connect</button><button class="btn btn-primary" id="btnTrustFirstKey">It's the same</button></div>
     </div>
   </div>
 

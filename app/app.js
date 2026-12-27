@@ -1,5 +1,6 @@
 import {
-  OrbitApi, ControlSocket, connectToDevice, HostKeyChangedError, serverAddress, fingerprint, CH, CHUNK_SIZE,
+  OrbitApi, ControlSocket, connectToDevice, HostKeyChangedError, HostKeyUnknownError, serverAddress, fingerprint, CH, CHUNK_SIZE,
+  NEWEST, downloadLink, newerVersion,
 } from './lib/protocol/index.js';
 import { Terminal } from './vendor/xterm.mjs';
 import { FitAddon } from './vendor/addon-fit.mjs';
@@ -70,6 +71,10 @@ const el = {
   btnDialogOk: document.getElementById('btnDialogOk'),
 
   hostKeyModal: document.getElementById('hostKeyModal'),
+  newKeyModal: document.getElementById('newKeyModal'),
+  newKeyFp: document.getElementById('newKeyFp'),
+  btnTrustFirstKey: document.getElementById('btnTrustFirstKey'),
+  btnAbortNewKey: document.getElementById('btnAbortNewKey'),
   hkPinnedFp: document.getElementById('hkPinnedFp'),
   hkPresentedFp: document.getElementById('hkPresentedFp'),
   btnAbortHostKey: document.getElementById('btnAbortHostKey'),
@@ -280,6 +285,18 @@ function promptTrustNewKey(pinned, presented) {
   });
 }
 
+/** The first connection from this device: the person compares the key with the one the PC shows. */
+async function promptFirstKey(presented) {
+  el.newKeyFp.textContent = await fingerprint(presented);
+  el.newKeyModal.classList.add('active');
+  const same = await new Promise((resolve) => {
+    el.btnAbortNewKey.onclick = () => resolve(false);
+    el.btnTrustFirstKey.onclick = () => resolve(true);
+  });
+  el.newKeyModal.classList.remove('active');
+  return same;
+}
+
 /**
  * Connects, unless the person closes the session screen first. In that case the
  * finished connection is dropped instead of staying open out of sight.
@@ -297,24 +314,25 @@ async function connectForView(opts) {
 }
 
 async function connectDeviceWithTofu(opts) {
-  try {
-    return await connectToDevice({
-      ...opts,
-      keyStore: browserKeyStore,
-      client: here.client,
-    });
-  } catch (err) {
-    if (err instanceof HostKeyChangedError) {
-      const trust = await promptTrustNewKey(err.pinned, err.presented);
-      if (!trust) throw new Error('Not connected, because the identity key had changed.');
-      return connectToDevice({
+  let acceptNewKey;
+  for (;;) {
+    try {
+      return await connectToDevice({
         ...opts,
         keyStore: browserKeyStore,
-        acceptNewKey: true,
         client: here.client,
+        // In a browser this page itself comes from the server, so a question on it couldn't catch that server cheating.
+        checkNewKey: here.inApp,
+        acceptNewKey,
       });
+    } catch (err) {
+      if (err instanceof HostKeyUnknownError) {
+        if (!await promptFirstKey(err.presented)) throw new Error('Not connected.');
+      } else if (err instanceof HostKeyChangedError) {
+        if (!await promptTrustNewKey(err.pinned, err.presented)) throw new Error('Not connected, because the identity key had changed.');
+      } else throw err;
+      acceptNewKey = err.presented; // this one, not whatever the server sends next
     }
-    throw err;
   }
 }
 
@@ -696,6 +714,7 @@ async function startDesktopSession(device) {
       el.sessionViewOnlyBadge.hidden = !!p?.control;
       el.remoteDesktopView.classList.toggle('view-only', !p?.control);
       el.selectPowerAction.hidden = !p?.power;
+      el.btnGetClipboard.hidden = el.btnSyncClipboard.hidden = !p?.clipboard;
     };
     updatePermsUi(perms);
 
@@ -1469,18 +1488,23 @@ el.btnStartDesktopTunnel?.addEventListener('click', async () => {
 /** Asks for the access password, or about a changed key, and tries again. Null when the person gives up. */
 async function startDesktopTunnel(dev, opts) {
   const askPin = pinAsker(dev);
+  opts = { ...opts, knownKey: browserKeyStore.get(dev.id) };
   for (;;) {
     const res = await window.desktop.startTunnel(opts);
     if (res.code === 'NEED_PIN') {
       const pin = await askPin(opts.pin ? res.error : '');
       if (pin === null) return null;
       opts = { ...opts, pin };
-    } else if (res.code === 'HOST_KEY_CHANGED' && !opts.acceptNewKey) {
+    } else if (res.code === 'HOST_KEY_NEW') {
+      if (!await promptFirstKey(res.presented)) return null;
+      opts = { ...opts, acceptNewKey: res.presented };
+    } else if (res.code === 'HOST_KEY_CHANGED') {
       if (!await promptTrustNewKey(res.pinned, res.presented)) return null;
-      opts = { ...opts, acceptNewKey: true };
+      opts = { ...opts, acceptNewKey: res.presented };
     } else if (res.error) {
       throw new Error(res.error);
     } else {
+      if (opts.acceptNewKey) browserKeyStore.set(dev.id, opts.acceptNewKey);
       return res;
     }
   }
@@ -1588,7 +1612,7 @@ const AUDIT_TEXT = {
   login: 'signed in', 'login.failed': 'failed to sign in', 'account.created': 'created an account',
   'device.enrolled': 'added', 'device.online': 'came online', 'device.removed': 'removed', 'device.unlinked': 'was unlinked from its own side',
   'device.shared': 'shared', 'device.unshared': 'stopped sharing',
-  'session.requested': 'asked to open', 'session.connected': 'connected to', 'session.rejected': 'was refused by',
+  'session.requested': 'asked to open', 'session.connected': 'connected to', 'session.rejected': 'was refused by', 'session.wrong_password': 'gave a wrong access password to',
   'session.closed': 'disconnected from', 'session.ended': 'disconnected from',
 };
 
@@ -1823,6 +1847,7 @@ window.goBack = () => {
   if (closeDialog) closeDialog(null);
   else if (open('pinModal')) el.btnCancelPin.click();
   else if (open('hostKeyModal')) el.btnAbortHostKey.click();
+  else if (open('newKeyModal')) el.btnAbortNewKey.click();
   else if (open('linkDeviceModal')) el.btnCloseLinkModalBtn.click();
   else if (open('shareDeviceModal')) el.btnCancelShare.click();
   else if (open('remoteFilesView')) {
@@ -1854,6 +1879,41 @@ function showAppHint() {
   el.appHint.hidden = false;
 }
 showAppHint();
+
+/** In the desktop and Android apps: says when a newer one is out. */
+async function lookForUpdate() {
+  const about = await here.aboutApp();
+  if (!about) return;
+  const [box, panel] = [document.getElementById('checkUpdates'), document.getElementById('appPanel')];
+  document.getElementById('appVersion').textContent = `Version ${about.version}`;
+  box.checked = localStorage.getItem('orbit_updates') !== 'off';
+  box.onchange = () => { localStorage.setItem('orbit_updates', box.checked ? 'on' : 'off'); look(); };
+  panel.hidden = false;
+
+  async function look() {
+    const version = box.checked ? await newerVersion(about.version, {
+      load: () => JSON.parse(localStorage.getItem('orbit_last_check')),
+      save: (last) => localStorage.setItem('orbit_last_check', JSON.stringify(last)),
+    }) : null;
+    const show = box.checked && version && localStorage.getItem('orbit_hidden_update') !== version;
+    el.appHint.hidden = !show;
+    if (!show) return;
+    el.appHint.classList.add('news');
+    el.appHint.replaceChildren(
+      h('span', {}, h('strong', {}, `OrbitDesk ${version} is out. `), about.file.endsWith('.deb')
+        ? 'Install the downloaded file like any other package, then open OrbitDesk again.'
+        : about.file.endsWith('.AppImage')
+          ? 'Close OrbitDesk, then open the downloaded file in place of the old one.'
+          : 'Open the downloaded file to update. You stay signed in.'),
+      h('span', { class: 'app-hint-actions' },
+        h('a', { href: downloadLink(about.file), target: '_blank', rel: 'noopener' }, 'Download'),
+        h('a', { href: NEWEST, target: '_blank', rel: 'noopener' }, "What's new"),
+        h('button', { class: 'link', onclick: () => { localStorage.setItem('orbit_hidden_update', version); el.appHint.hidden = true; } }, 'Hide')));
+  }
+  await look();
+  setInterval(look, 3 * 3600e3); // apps stay open for days; GitHub is still asked once a day at most
+}
+lookForUpdate().catch((err) => console.warn('Looking for a newer version:', err.message));
 
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', init);
 else init();

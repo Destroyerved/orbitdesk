@@ -13,6 +13,7 @@ export function serveDemoSession(machine, { pipe, purpose, device, onPower }) {
   const shells = new Map();
   const uploads = new Map();
   const permissions = { ...machine.permissions, control: !machine.viewOnly };
+  if (machine.viewOnly) permissions.clipboard = permissions.power = false;
   let ready = false;
   let desktop = null;
   let frames = null;
@@ -57,6 +58,7 @@ export function serveDemoSession(machine, { pipe, purpose, device, onPower }) {
     if (!ready) return mux.replyError(CH.CTRL, m, 'Not authenticated.');
     if (m.t === 'screen:switch') { stream(Number(String(m.sourceId).split(':')[1]) || 0); mux.reply(CH.CTRL, m, { ok: true }); }
     else if (m.t === 'screen:sources') mux.reply(CH.CTRL, m, { sources: sources() });
+    else if (/^clipboard:/.test(m.t) && !permissions.clipboard) mux.replyError(CH.CTRL, m, 'You can only watch on this connection.');
     else if (m.t === 'clipboard:read') mux.reply(CH.CTRL, m, { text: (desktop ?? machine.desktops()[0]).clipboard });
     else if (m.t === 'clipboard:write') { for (const d of machine.desktops()) d.clipboard = String(m.text); mux.reply(CH.CTRL, m, { ok: true }); }
     else if (m.t === 'sysinfo') mux.reply(CH.CTRL, m, { info: device.info });
