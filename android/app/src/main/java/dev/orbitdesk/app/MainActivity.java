@@ -1,11 +1,14 @@
 package dev.orbitdesk.app;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
@@ -13,6 +16,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -33,6 +37,7 @@ import org.json.JSONObject;
  */
 public class MainActivity extends Activity {
     private static final int PICK_FILES = 1;
+    private static final int USE_CAMERA = 2;
 
     private FrameLayout root;
     private WebView web;
@@ -40,6 +45,7 @@ public class MainActivity extends Activity {
     private boolean inSession;
     private WebChromeClient.CustomViewCallback leaveWholeScreen;
     private ValueCallback<Uri[]> filesPicked;
+    private PermissionRequest cameraAsked; // waits for the person's answer to Android's question
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -47,7 +53,8 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this);
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             keepClear(insets);
-            return insets;
+            // Without this the page would keep clear of the same bars again.
+            return wholeScreen != null ? insets : Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : insets.consumeSystemWindowInsets();
         });
         setContentView(root);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
@@ -109,6 +116,23 @@ public class MainActivity extends Activity {
         } else {
             getWindow().getDecorView().setSystemUiVisibility(darkIcons
                     ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+        }
+        fitBars();
+    }
+
+    /** The phone's own bars make room for a picture in full screen, and for a session on a phone held sideways. */
+    @SuppressWarnings("deprecation")
+    private void fitBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            boolean sideways = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+            WindowInsetsController bars = getWindow().getInsetsController();
+            if (bars != null) {
+                bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if (wholeScreen != null || (inSession && sideways)) bars.hide(WindowInsets.Type.systemBars());
+                else bars.show(WindowInsets.Type.systemBars());
+            }
+        } else if (wholeScreen != null) {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         }
         root.requestApplyInsets();
     }
@@ -181,6 +205,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request != USE_CAMERA || cameraAsked == null) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) cameraAsked.grant(cameraAsked.getResources());
+        else cameraAsked.deny();
+        cameraAsked = null;
+    }
+
+    @Override
     protected void onDestroy() {
         root.removeAllViews();
         if (web != null) web.destroy();
@@ -216,6 +249,11 @@ public class MainActivity extends Activity {
     }
 
     private class Chrome extends WebChromeClient {
+        /** Nothing. Android's own is a big play symbol, shown until a video or the camera starts. */
+        @Override public Bitmap getDefaultVideoPoster() {
+            return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+        }
+
         @Override
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> picked, FileChooserParams params) {
             if (filesPicked != null) filesPicked.onReceiveValue(null);
@@ -231,13 +269,33 @@ public class MainActivity extends Activity {
             return true;
         }
 
+        /** The page wants the camera, to scan the QR code of a PC. It gets nothing else, such as the microphone. */
+        @Override
+        public void onPermissionRequest(PermissionRequest request) {
+            String[] wanted = request.getResources();
+            boolean onlyCamera = wanted.length == 1 && PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(wanted[0]);
+            if (!AppPages.isOurs(request.getOrigin()) || !onlyCamera) {
+                request.deny();
+            } else if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                request.grant(wanted);
+            } else {
+                cameraAsked = request;
+                requestPermissions(new String[] {Manifest.permission.CAMERA}, USE_CAMERA);
+            }
+        }
+
+        @Override
+        public void onPermissionRequestCanceled(PermissionRequest request) {
+            if (request == cameraAsked) cameraAsked = null;
+        }
+
         @Override
         public void onShowCustomView(View view, CustomViewCallback callback) {
             wholeScreen = view;
             leaveWholeScreen = callback;
             root.addView(view, new FrameLayout.LayoutParams(-1, -1));
             web.setVisibility(View.INVISIBLE);
-            showBars(false);
+            fitBars();
         }
 
         @Override
@@ -246,23 +304,7 @@ public class MainActivity extends Activity {
             wholeScreen = null;
             leaveWholeScreen = null;
             web.setVisibility(View.VISIBLE);
-            showBars(true);
-        }
-
-        @SuppressWarnings("deprecation")
-        private void showBars(boolean show) {
-            if (Build.VERSION.SDK_INT >= 30) {
-                WindowInsetsController bars = getWindow().getInsetsController();
-                if (bars != null) {
-                    bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                    if (show) bars.show(WindowInsets.Type.systemBars());
-                    else bars.hide(WindowInsets.Type.systemBars());
-                }
-            } else {
-                getWindow().getDecorView().setSystemUiVisibility(show ? View.SYSTEM_UI_FLAG_VISIBLE
-                        : View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-            }
-            root.requestApplyInsets();
+            colorBars(inSession);
         }
     }
 }

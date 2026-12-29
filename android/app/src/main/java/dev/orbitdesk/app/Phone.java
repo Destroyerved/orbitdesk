@@ -4,11 +4,15 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.HapticFeedbackConstants;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
@@ -44,8 +48,30 @@ class Phone {
         activity.runOnUiThread(() -> {
             if (on) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            if (!on) activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             activity.colorBars(on);
         });
+    }
+
+    /** Since Android 16, apps can't choose how a tablet shows them. */
+    @JavascriptInterface
+    public boolean canRotate() {
+        return Build.VERSION.SDK_INT < 36 || activity.getResources().getConfiguration().smallestScreenWidthDp < 600;
+    }
+
+    /** Upright to sideways, or back, also on a phone that is locked to upright. It ends with the session. */
+    @JavascriptInterface
+    public void rotate() {
+        activity.runOnUiThread(() -> {
+            boolean upright = activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+            activity.setRequestedOrientation(upright ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        });
+    }
+
+    /** A short buzz: a finger was held long enough, or the QR code was read. */
+    @JavascriptInterface
+    public void buzz() {
+        activity.runOnUiThread(() -> activity.getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS));
     }
 
     @JavascriptInterface
