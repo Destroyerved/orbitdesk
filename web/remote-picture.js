@@ -6,8 +6,10 @@
  * which of the two is in use and sends stills whenever the video isn't.
  *
  * While it waits, the video plays behind the stills (class "waiting").
+ *
+ * onSize hears how large the picture is that people see, in pixels, whenever a new one appears.
  */
-export function showPicture({ mux, video, canvas, channels: CH, onVideo = () => {} }) {
+export function showPicture({ mux, video, canvas, channels: CH, onVideo = () => {}, onSize = () => {} }) {
   const ctx = canvas.getContext('2d');
   let showingVideo = false;
   let frames = 0;       // video frames that have appeared
@@ -20,16 +22,20 @@ export function showPicture({ mux, video, canvas, channels: CH, onVideo = () => 
     if (on) {
       video.classList.remove('waiting');
       canvas.style.display = 'none';
+      onSize(video.videoWidth, video.videoHeight);
     } // otherwise the next still takes over, so the screen never goes blank
     mux.sendJson(CH.CTRL, { t: 'screen:video', on });
     onVideo(on);
   };
 
+  const resized = () => { if (showingVideo && !mux.closed) onSize(video.videoWidth, video.videoHeight); };
+  video.addEventListener?.('resize', resized);
+
   const countFrame = () => { frames++; if (!mux.closed) video.requestVideoFrameCallback(countFrame); };
   if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(countFrame);
 
   const look = setInterval(() => {
-    if (mux.closed) { clearInterval(look); return; }
+    if (mux.closed) { clearInterval(look); video.removeEventListener?.('resize', resized); return; }
     if (document.hidden || !video.srcObject) return; // hidden pages get no frames
     if (video.paused) video.play().catch(() => {});  // phones pause it when the screen locks
     if (!video.requestVideoFrameCallback) frames = video.getVideoPlaybackQuality?.().totalVideoFrames || 0;
@@ -56,6 +62,7 @@ export function showPicture({ mux, video, canvas, channels: CH, onVideo = () => 
       ctx.drawImage(img, 0, 0);
       canvas.style.display = 'block';
       video.classList.add('waiting');
+      onSize(img.width, img.height);
     };
     img.onerror = () => URL.revokeObjectURL(url);
     img.src = url;
