@@ -1,11 +1,11 @@
-// OrbitDesk Host — main process.
-//  * tray app + settings GUI + first-run wizard
-//  * hidden "engine" renderer that runs sessions (WebRTC capture, terminal, files, tunnels)
+// OrbitDesk: main process.
+//  * one window (lib/window.js): your other computers (connect/), and everything about this PC (ui/)
+//  * hidden "engine" renderer that runs the sessions of whoever opens this PC (screen, terminal, files, tunnels)
 //  * input injection, approval prompts, on-screen "being controlled" indicator
 //  * optional embedded OrbitDesk server, reachable from anywhere with one button
 const {
   app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, screen, clipboard,
-  Notification, shell, nativeImage, nativeTheme,
+  Notification, shell, nativeImage,
 } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
@@ -17,12 +17,14 @@ const { Anywhere } = require('./lib/anywhere');
 const { QuickTunnel } = require('./lib/quick-tunnel');
 const { Updates } = require('./lib/updates');
 const { FullAccess } = require('./lib/full-access');
+const { AppWindow, ground, safeOpen } = require('./lib/window');
+const { Others } = require('./connect/others');
 const system = require('./lib/system');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.setAppUserModelId('dev.orbitdesk.host');
 
-let cfg, fullAccess, tray, engineWin, settingsWin, indicatorWin, updates;
+let cfg, fullAccess, tray, engineWin, indicatorWin, updates;
 let update = null; // the newer version there is, see Updates.view()
 const input = new InputInjector({ onProblem: () => toUi('state', stateView()) });
 const server = new EmbeddedServer();
@@ -57,33 +59,41 @@ function toEngine(ch, ...args) {
   if (engineWin && !engineWin.isDestroyed()) engineWin.webContents.send(ch, ...args);
 }
 
-function openSettings(page) {
-  if (settingsWin && !settingsWin.isDestroyed()) {
-    settingsWin.show(); settingsWin.focus();
-    if (page) settingsWin.webContents.send('navigate', page);
-    return;
-  }
-  settingsWin = new BrowserWindow({
-    width: 900, height: 760, minWidth: 720, minHeight: 560, show: false,
-    title: 'OrbitDesk Host', icon: ICON, backgroundColor: ground(), autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
+const win = new AppWindow();
+const others = new Others({
+  window: win,
+  knownHostsFile: path.join(app.getPath('userData'), 'known-hosts.json'),
+  known: () => ({ server: cfg.get('serverUrl') || '', email: cfg.get('ownerEmail') || '', thisPc: cfg.linked ? cfg.get('deviceId') : null }),
+});
+
+/** Other people's computers can depend on this one: they can open it, or it runs the server they sign in to. */
+const isNeeded = () => cfg.linked || cfg.get('embeddedServer').enabled;
+
+function openWindow(place) {
+  win.alone = !cfg.get('setupDone') && !cfg.linked;
+  win.open(win.alone ? 'pc' : place || (win.isOpen ? undefined : cfg.get('lastPlace') || (cfg.linked ? 'pc' : 'computers')));
+  tellSidebar();
+}
+win.on('moved', (place) => { cfg.set({ lastPlace: place }); tellSidebar(); });
+
+const toUi = (ch, data) => win.send('pc', ch, data);
+
+const STATUS = { online: 'Ready', offline: 'Connecting…', unlinked: 'Not set up', error: 'Not reachable' };
+
+function tellSidebar() {
+  const on = state.sessions.length;
+  win.send('shell', 'state', {
+    where: win.where, account: { signedIn: others.account.signedIn, admin: others.account.admin },
+    pc: {
+      name: cfg.get('deviceName') || os.hostname(), linked: cfg.linked, ready: cfg.linked && state.control === 'online' && !cfg.get('paused'),
+      status: !cfg.linked ? STATUS.unlinked : cfg.get('paused') ? 'Paused' : on ? `${on} connected now` : STATUS[state.control] || state.control,
+    },
+    update: update?.version || null, version: app.getVersion(),
   });
-  settingsWin.webContents.setWindowOpenHandler(({ url }) => { safeOpen(url); return { action: 'deny' }; });
-  settingsWin.webContents.on('will-navigate', (e) => e.preventDefault());
-  settingsWin.loadFile(path.join(__dirname, 'ui', 'settings.html'), { query: page ? { page } : {} });
-  settingsWin.once('ready-to-show', () => settingsWin.show());
 }
-
-function toUi(ch, data) {
-  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send(ch, data);
-}
-
-/** Window colour before the page has loaded; the same as --ground in base.css. */
-const ground = () => (nativeTheme.shouldUseDarkColors ? '#17191b' : '#e9ebed');
-
-function safeOpen(url) {
-  if (/^https?:\/\//i.test(String(url))) shell.openExternal(url);
-}
+others.on('change', () => { refreshTray(); tellSidebar(); });
+ipcMain.on('shell:ready', (e) => { if (win.isFrom(e, 'shell')) tellSidebar(); });
+ipcMain.on('shell:go', (e, place) => { if (win.isFrom(e, 'shell')) win.go(String(place)); });
 
 /** Frameless always-on-top prompt: "alice@x wants to control this PC". */
 function askApproval(info) {
@@ -174,10 +184,20 @@ function setControl(s, err = null) {
 }
 
 function refreshTray() {
-  if (!tray) return;
-  const labels = { online: 'Online', offline: 'Connecting…', unlinked: 'Not set up', error: 'Error' };
-  const status = cfg.get('paused') ? 'Paused, nobody can connect' : (labels[state.control] || state.control);
-  tray.setToolTip(`OrbitDesk Host: ${status}`);
+  tellSidebar();
+  const open = others.list();
+  if (!isNeeded() && !open.length) { // nothing goes on without the window, so there is no need for an icon
+    tray?.destroy();
+    tray = null;
+    return;
+  }
+  if (!tray) {
+    const img = nativeImage.createFromPath(TRAY);
+    tray = new Tray(img.isEmpty() ? nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }) : img);
+    tray.on('click', () => openWindow());
+  }
+  const status = cfg.linked && cfg.get('paused') ? 'Paused, nobody can connect' : STATUS[state.control] || state.control;
+  tray.setToolTip(`OrbitDesk: ${status}`);
   const sessionItems = state.sessions.map((s) => ({
     label: `Disconnect ${s.email} (${OPENED[s.purpose] || s.purpose})`, click: () => kick(s.sid),
   }));
@@ -185,17 +205,17 @@ function refreshTray() {
     { label: cfg.get('deviceName') || os.hostname(), enabled: false },
     { label: status, enabled: false },
     { type: 'separator' },
-    { label: 'Open OrbitDesk Host', click: () => openSettings() },
-    ...(update ? [{ label: `Version ${update.version} is out…`, click: () => openSettings('pc') }] : []),
+    { label: 'Open OrbitDesk', click: () => openWindow() },
+    ...(update ? [{ label: `Version ${update.version} is out…`, click: () => openWindow('pc') }] : []),
+    ...(open.length ? [{ type: 'separator' }, ...open.map((t) => ({ label: `Close the way to ${t.deviceName} (${t.target})`, click: () => others.stop(t.id) }))] : []),
     ...(sessionItems.length ? [{ type: 'separator' }, ...sessionItems,
       { label: 'Disconnect everyone', click: () => kick('*') }] : []),
-    { type: 'separator' },
-    {
+    ...(cfg.linked ? [{ type: 'separator' }, {
       label: 'Pause (nobody can connect)', type: 'checkbox', checked: !!cfg.get('paused'),
       click: (i) => { cfg.set({ paused: i.checked }); toEngine('config', engineConfig()); refreshTray(); toUi('config', cfg.publicView()); },
-    },
+    }] : []),
     { type: 'separator' },
-    { label: 'Quit OrbitDesk Host', click: () => { app.isQuitting = true; app.quit(); } },
+    { label: 'Quit OrbitDesk', click: () => { app.isQuitting = true; app.quit(); } },
   ]));
 }
 
@@ -282,14 +302,15 @@ ipcMain.on('engine:revoked', (e) => {
   cfg.setSecrets({ token: null, identity: null });
   cfg.set({ deviceId: null, ownerEmail: null });
   fullAccess.endAll();
-  new Notification({ title: 'OrbitDesk', body: 'This PC was removed from your account, so nobody can connect to it. Open OrbitDesk Host to set it up again.', icon: ICON }).show();
+  applyAutoStart();
+  new Notification({ title: 'OrbitDesk', body: 'This PC was removed from your account, so nobody can connect to it. Open OrbitDesk to set it up again.', icon: ICON }).show();
   createEngine();
   toUi('config', cfg.publicView());
 });
 ipcMain.on('engine:renamed', (e, name) => { if (fromEngine(e)) { cfg.set({ deviceName: name }); toUi('config', cfg.publicView()); refreshTray(); } });
 
 // ------------------------------------------------------------------ settings UI IPC
-const fromUi = (e) => settingsWin && !settingsWin.isDestroyed() && e.sender === settingsWin.webContents;
+const fromUi = (e) => win.isFrom(e, 'pc');
 const uiHandle = (name, fn) => ipcMain.handle(name, async (e, ...a) => {
   if (!fromUi(e)) throw new Error('denied');
   return fn(...a);
@@ -311,7 +332,12 @@ const serverView = () => ({
 uiHandle('ui:get', async () => ({
   config: cfg.publicView(), state: stateView(), version: app.getVersion(), platform: process.platform,
   server: serverView(), hostname: os.hostname(), user: os.userInfo().username, update,
+  account: accountView(),
 }));
+
+/** The account the person uses on the other side of the window. They can add this PC to it with one button. */
+const accountView = () => (others.server ? { url: others.server.url, email: others.server.email } : null);
+others.on('change', () => toUi('account', accountView()));
 
 const EDITABLE = {
   deviceName: (v) => String(v).trim().slice(0, 60) || os.hostname(),
@@ -340,7 +366,7 @@ uiHandle('ui:set', async (patch) => {
 });
 
 uiHandle('ui:setPin', async (pin) => {
-  if (pin && (typeof pin !== 'string' || pin.length < 8)) throw new Error('Use at least 8 characters for the access password.');
+  checkAccessPassword(pin);
   cfg.setPin(pin || null);
   if (pin) cfg.set({ unattended: true });
   toEngine('config', engineConfig());
@@ -358,7 +384,7 @@ async function enroll({ serverUrl, code, email, password, totp, deviceName }) {
   let res;
   try {
     res = await fetch(serverUrl + '/api/devices/enroll', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Orbit-Client': 'OrbitDesk Host' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Orbit-Client': `OrbitDesk on ${os.hostname()}` },
       body: JSON.stringify({ code, email, password, totp, name, platform: process.platform, pubkey: publicKey }),
     });
   } catch { throw new Error(`Cannot reach ${serverUrl}. Check the address and your internet connection.`); }
@@ -367,12 +393,41 @@ async function enroll({ serverUrl, code, email, password, totp, deviceName }) {
   if (!res.ok) throw new Error(data.error || `The server answered with error ${res.status}. Try again.`);
   cfg.set({ serverUrl, deviceId: data.deviceId, deviceName: data.name, ownerEmail: data.owner.email, setupDone: true });
   cfg.setSecrets({ token: data.token, identity: { publicKey, privateJwk } });
+  win.setAlone(false);
+  applyAutoStart();
   createEngine();
   refreshTray();
+  if (email && password) others.signInWith({ server: serverUrl, email, password });
   return { ok: true, config: cfg.publicView() };
 }
 
 uiHandle('ui:link', enroll);
+
+/** Adds this PC to the account they are signed in to in this window already. Only this PC's own page can ask for it. */
+uiHandle('ui:link-account', async ({ deviceName, accessPassword }) => {
+  checkAccessPassword(accessPassword);
+  const { server: s } = others;
+  if (!s) throw new Error('You were signed out in the meantime. Sign in again under Computers.');
+  let res;
+  try {
+    res = await fetch(`${s.url}/api/devices/enroll-code`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${s.token}` }, body: '{}' });
+  } catch { throw new Error(`Cannot reach ${s.url}. Check your internet connection.`); }
+  const { code, error } = await res.json().catch(() => ({}));
+  if (!code) throw new Error(error || `The server answered with error ${res.status}. Try again.`);
+  return withAccessPassword(await enroll({ serverUrl: s.url, code, deviceName }), accessPassword);
+});
+
+function checkAccessPassword(pin) {
+  if (pin && (typeof pin !== 'string' || pin.length < 8)) throw new Error('Use at least 8 characters for the access password.');
+}
+
+function withAccessPassword(linked, pin) {
+  if (!linked.ok || !pin) return linked;
+  cfg.setPin(pin);
+  cfg.set({ unattended: true });
+  toEngine('config', engineConfig());
+  return { ...linked, config: cfg.publicView() };
+}
 
 uiHandle('ui:unlink', async () => {
   const { token } = cfg.secrets();
@@ -382,6 +437,7 @@ uiHandle('ui:unlink', async () => {
   cfg.setSecrets({ token: null, identity: null });
   cfg.set({ deviceId: null, ownerEmail: null });
   fullAccess.endAll();
+  applyAutoStart();
   createEngine();
   refreshTray();
   return cfg.publicView();
@@ -443,7 +499,7 @@ tunnel.on('address', (url) => {
   toUi('server', serverView());
   if (!url) return;
   const note = new Notification({ title: 'OrbitDesk has a new web address', body: `${url}/app`, icon: ICON });
-  note.on('click', () => openSettings('pc'));
+  note.on('click', () => openWindow('pc'));
   note.show();
 });
 
@@ -490,12 +546,14 @@ uiHandle('ui:server', async (action, opts = {}) => {
     cfg.set({ embeddedServer: es });
     server.setPublicUrl(es.publicUrl);
   }
+  applyAutoStart();
+  refreshTray();
   return { config: cfg.publicView(), server: serverView() };
 });
 
 /** First-run setup: start the server, create the account, link this PC. */
 uiHandle('ui:setup-allinone', async ({ name, email, password, deviceName, port, accessPassword }) => {
-  if (accessPassword && accessPassword.length < 8) throw new Error('Use at least 8 characters for the access password.');
+  checkAccessPassword(accessPassword);
   port = Number(port) || 7443;
   cfg.set({ embeddedServer: { ...cfg.get('embeddedServer'), enabled: true, port } });
   const localUrl = await server.start({ port, publicUrl: cfg.get('embeddedServer').publicUrl });
@@ -508,28 +566,28 @@ uiHandle('ui:setup-allinone', async ({ name, email, password, deviceName, port, 
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Could not create the account.');
   }
-  const linked = await enroll({ serverUrl: localUrl, email, password, deviceName });
-  if (linked.ok && accessPassword) {
-    cfg.setPin(accessPassword);
-    cfg.set({ unattended: true });
-    toEngine('config', engineConfig());
-    linked.config = cfg.publicView();
-  }
-  return linked;
+  return withAccessPassword(await enroll({ serverUrl: localUrl, email, password, deviceName }), accessPassword);
 });
 
-uiHandle('ui:finish-setup', () => { cfg.set({ setupDone: true }); return cfg.publicView(); });
+/** First run: they only want to open other computers. This PC stays out of reach, and can be set up later. */
+uiHandle('ui:only-connect', () => {
+  cfg.set({ setupDone: true });
+  win.setAlone(false);
+  win.go('computers');
+});
 
+/** With Windows, or when they sign in on Linux. There is no point in it while nobody can reach this PC. */
 function applyAutoStart() {
   if (!app.isPackaged) return;
-  if (process.platform === 'linux') { system.startWithDesktop(!!cfg.get('autoStart'), process.env.APPIMAGE || process.execPath); return; }
-  app.setLoginItemSettings({ openAtLogin: !!cfg.get('autoStart'), args: ['--hidden'] });
+  const on = !!cfg.get('autoStart') && isNeeded();
+  if (process.platform === 'linux') { system.startWithDesktop(on, process.env.APPIMAGE || process.execPath); return; }
+  app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
 }
 
 // ------------------------------------------------------------------ lifecycle
-app.on('second-instance', () => openSettings());
-app.on('window-all-closed', (e) => e.preventDefault?.()); // stay in the tray
-app.on('before-quit', () => { app.isQuitting = true; anywhere.cancel(); tunnel.stop(); input.stop(); server.stop(); updates?.stop(); });
+app.on('second-instance', () => openWindow());
+app.on('window-all-closed', () => { if (!isNeeded() && !others.list().length) app.quit(); }); // otherwise it stays in the tray
+app.on('before-quit', () => { app.isQuitting = true; others.destroy(); anywhere.cancel(); tunnel.stop(); input.stop(); server.stop(); updates?.stop(); });
 
 app.whenReady().then(async () => {
   cfg = new Config();
@@ -539,9 +597,6 @@ app.whenReady().then(async () => {
     ended: (ids) => toEngine('full-access-ended', ids),
     changed: () => toUi('state', stateView()),
   });
-  const img = nativeImage.createFromPath(TRAY);
-  tray = new Tray(img.isEmpty() ? nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }) : img);
-  tray.on('click', () => openSettings());
   refreshTray();
   applyAutoStart();
   input.start();
@@ -560,11 +615,11 @@ app.whenReady().then(async () => {
   updates.on('change', async () => { update = await updates.view(); refreshTray(); toUi('update', update); });
   updates.on('new', (version) => {
     const note = new Notification({ title: `OrbitDesk ${version} is out`, body: 'Click to see how to get it.', icon: ICON });
-    note.on('click', () => openSettings('pc'));
+    note.on('click', () => openWindow('pc'));
     note.show();
   });
   updates.start();
 
   createEngine();
-  if (!cfg.get('setupDone') || !cfg.linked || !process.argv.includes('--hidden')) openSettings();
+  if (!isNeeded() || !process.argv.includes('--hidden')) openWindow();
 });

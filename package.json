@@ -11,7 +11,6 @@
     "packages/protocol",
     "server",
     "host",
-    "client-desktop",
     "cli"
   ],
   "scripts": {
@@ -19,15 +18,13 @@
     "postinstall": "node scripts/sync-web.mjs",
     "server": "npm run start -w server",
     "host": "npm run start -w host",
-    "client": "npm run start -w client-desktop",
-    "test": "node --test \"packages/protocol/test/*.test.js\" \"server/test/*.test.js\" \"host/test/*.test.js\" \"cli/test/*.test.js\" \"client-desktop/test/*.test.js\" \"test/*.test.js\"",
+    "test": "node --test \"packages/protocol/test/*.test.js\" \"server/test/*.test.js\" \"host/test/*.test.js\" \"cli/test/*.test.js\" \"test/*.test.js\"",
     "icons": "node scripts/make-icons.mjs",
     "build:demo": "npm run sync && node scripts/build-demo.mjs",
     "build:host": "npm run sync && npm run dist -w host",
-    "build:client": "npm run sync && npm run dist -w client-desktop",
     "build:android": "npm run sync && node scripts/build-android.mjs",
     "build:cli": "node scripts/pack-cli.mjs",
-    "build:all": "npm run build:host && npm run build:client && npm run build:cli && npm run release-files",
+    "build:all": "npm run build:host && npm run build:cli && npm run release-files",
     "release-files": "node scripts/release-files.mjs",
     "set-version": "node scripts/set-version.mjs"
   },
@@ -35,7 +32,8 @@
     "@fontsource-variable/archivo": "^5.3.1",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/headless": "^6.0.0",
-    "@xterm/xterm": "^6.0.0"
+    "@xterm/xterm": "^6.0.0",
+    "jsqr": "1.4.0"
   },
   "engines": {
     "node": ">=22.13"

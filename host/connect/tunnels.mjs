@@ -11,8 +11,7 @@ export class TunnelManager {
     this.tunnels = new Map(); // id -> { id, deviceId, deviceName, target, localPort, server, mux, tunnelClient }
   }
 
-  configure({ serverUrl, token, knownHostsFile } = {}) {
-    if (knownHostsFile) this.knownHostsFile = knownHostsFile;
+  configure({ serverUrl, token } = {}) {
     const cleanUrl = serverUrl ? String(serverUrl).replace(/\/$/, '') : null;
 
     if (!cleanUrl || !token) {

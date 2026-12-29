@@ -43,7 +43,7 @@ function startWithDesktop(on, program, dir = path.join(process.env.XDG_CONFIG_HO
   if (!on) { fs.rmSync(file, { force: true }); return file; }
   const quoted = `"${program.replace(/["`$\\]/g, '\\$&').replace(/\\/g, '\\\\').replace(/%/g, '%%')}"`;
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=OrbitDesk Host\nComment=Lets you reach this computer from your other devices\nExec=${quoted} --hidden\nTerminal=false\n`);
+  fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=OrbitDesk\nComment=Lets you reach this computer from your other devices\nExec=${quoted} --hidden\nTerminal=false\n`);
   return file;
 }
 

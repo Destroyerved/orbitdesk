@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'">
+  <title>OrbitDesk</title>
+  <link rel="stylesheet" href="vendor/base.css">
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body>
+  <nav aria-label="Main">
+    <div class="brand"><img src="vendor/icon.svg" alt="" width="26" height="26">OrbitDesk</div>
+    <div class="group" role="group" aria-label="Your computers">
+      <button data-go="computers"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg>Computers</button>
+      <button data-go="programs" data-signed-in><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>Other programs</button>
+      <button data-go="people" data-admin><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.5-6 6-6s6 2.5 6 6M16 5a3.5 3.5 0 0 1 0 6.5M17.5 14.5c2.2.8 3.5 2.9 3.5 5.5"/></svg>People</button>
+      <button data-go="account" data-signed-in><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.5-4 3.5-6.5 7.5-6.5s7 2.5 7.5 6.5"/></svg>Account</button>
+    </div>
+    <div class="group pc" role="group" aria-label="This PC">
+      <p><span id="pcName" class="tape off"></span><span id="pcStatus" class="quiet" role="status"></span></p>
+      <button data-go="pc"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h12v18H6zM9.5 7h5M9.5 10.5h5"/><circle cx="12" cy="16.5" r="1"/></svg>This PC</button>
+      <button data-go="access" data-linked><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 20 3M16 7l3 3"/></svg>Who gets in</button>
+      <button data-go="history" data-linked><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg>History</button>
+      <button data-go="settings"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h10M19 7h2M3 17h2M11 17h10"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>Settings</button>
+    </div>
+    <button id="update" class="update" hidden></button>
+    <span id="version" class="quiet"></span>
+  </nav>
+  <script src="shell.js"></script>
+</body>
+</html>

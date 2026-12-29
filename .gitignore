@@ -17,7 +17,7 @@ web/vendor/
 website/vendor/
 host/ui/vendor/
 host/engine/protocol/
-client-desktop/app/
+host/app/
 android/app/src/main/assets/www/
 
 .DS_Store

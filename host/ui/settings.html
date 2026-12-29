@@ -3,17 +3,46 @@
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
-  <title>OrbitDesk Host</title>
+  <title>OrbitDesk: this PC</title>
   <link rel="stylesheet" href="vendor/base.css">
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
-  <!-- First run -->
-  <main id="setupScreen" class="setup" hidden>
-    <img src="vendor/icon.svg" alt="" width="48" height="48">
-    <h1>Set up this PC</h1>
+  <aside id="updateNote" class="update" aria-label="New version" hidden>
+    <div>
+      <strong id="updateTitle"></strong>
+      <p id="updateHow" class="quiet"></p>
+    </div>
+    <div class="update-actions"><button class="btn btn-primary" id="btnGetUpdate">Download</button><button class="link" id="btnUpdateNotes">What's new</button><button class="link" id="btnHideUpdate">Hide</button></div>
+  </aside>
 
-    <form id="setupForm">
+  <!-- Nobody can reach this PC yet -->
+  <main id="setupScreen" class="setup" hidden>
+    <img src="vendor/icon.svg" alt="" width="48" height="48" id="setupIcon">
+    <h1 id="setupTitle"></h1>
+    <p id="setupIntro" class="quiet" hidden>Nobody can connect to this PC right now. Set it up to use it from your phone, another computer or any browser.</p>
+
+    <!-- The first time OrbitDesk opens -->
+    <div id="welcome" class="choices" hidden>
+      <button id="btnChooseReach"><strong>Reach this PC from my other devices</strong><span>From your phone, another computer or any browser. Setting it up takes a few minutes. You can open other computers from here too.</span></button>
+      <button id="btnChooseConnect"><strong>Only open other computers from here</strong><span>Nobody can connect to this PC. You can change that later, under This PC.</span></button>
+    </div>
+
+    <!-- They are signed in under Computers -->
+    <form id="accountForm" hidden>
+      <p class="quiet">It's added to the account you use here: <strong id="accountEmail"></strong>.</p>
+      <div class="pair">
+        <div class="field"><label for="accountDevice">Name of this PC</label><input type="text" id="accountDevice" maxlength="60" required></div>
+        <div class="field"><label for="accountPin">Access password</label><input type="password" id="accountPin" minlength="8" autocomplete="new-password"><small>At least 8 characters. This PC asks for it when you connect. Without one, someone here has to press Allow.</small></div>
+      </div>
+      <p id="accountError" class="bad" role="alert" hidden></p>
+      <div class="setup-actions">
+        <button class="btn btn-primary" id="btnAddToAccount">Add this PC</button>
+        <button type="button" class="link" id="btnOtherAccount">Use another account</button>
+      </div>
+    </form>
+
+    <form id="setupForm" hidden>
       <fieldset class="part">
         <legend>Your account</legend>
         <p class="quiet">You sign in with it on your phone or another computer.</p>
@@ -42,6 +71,7 @@
       <div class="setup-actions">
         <button class="btn btn-primary" id="btnSetup">Set up this PC</button>
         <button type="button" class="link" id="btnShowLink">I already have an OrbitDesk account</button>
+        <button type="button" class="link" id="btnBackToStart" hidden>Back</button>
       </div>
     </form>
 
@@ -70,22 +100,6 @@
 
   <!-- Everyday -->
   <div id="mainScreen" hidden>
-    <nav aria-label="Main">
-      <button class="nav-link" data-page="pc">This PC</button>
-      <button class="nav-link" data-page="access">Who gets in</button>
-      <button class="nav-link" data-page="history">History</button>
-      <button class="nav-link" data-page="settings">Settings</button>
-      <span id="versionText" class="quiet"></span>
-    </nav>
-
-    <aside id="updateNote" class="update" aria-label="New version" hidden>
-      <div>
-        <strong id="updateTitle"></strong>
-        <p id="updateHow" class="quiet"></p>
-      </div>
-      <div class="update-actions"><button class="btn btn-primary" id="btnGetUpdate">Download</button><button class="link" id="btnUpdateNotes">What's new</button><button class="link" id="btnHideUpdate">Hide</button></div>
-    </aside>
-
     <main>
       <section id="page-pc">
         <div class="pc-head">
@@ -205,13 +219,14 @@
       <section id="page-settings" hidden>
         <h1>Settings</h1>
         <div class="panel">
-          <label class="check"><input type="checkbox" data-set="autoStart"><span data-linux="Start when I sign in">Start with Windows</span></label>
-          <label class="check"><input type="checkbox" data-set="showBorder">Show a bar at the top of the screen while someone is connected</label>
-          <label class="check"><input type="checkbox" data-set="notifyOnSession">Tell me when someone connects</label>
+          <label class="check" data-linked><input type="checkbox" data-set="autoStart"><span data-linux="Start when I sign in">Start with Windows</span></label>
+          <label class="check" data-linked><input type="checkbox" data-set="showBorder">Show a bar at the top of the screen while someone is connected</label>
+          <label class="check" data-linked><input type="checkbox" data-set="notifyOnSession">Tell me when someone connects</label>
           <label class="check"><input type="checkbox" data-set="checkUpdates"><span>Tell me when a new version is out<small>Asks GitHub once a day. Nothing is downloaded or installed without you.</small></span></label>
           <div class="field narrow" id="approvalTimeoutField"><label for="inputApprovalTimeout">Seconds to wait for Allow</label><input type="number" id="inputApprovalTimeout" min="10" max="90"></div>
         </div>
 
+        <div id="advanced">
         <div class="section-head">
           <h2>Advanced</h2>
           <p class="quiet">Everything works without touching these.</p>
@@ -249,6 +264,7 @@
           <button style="margin-top: 12px" class="btn" id="btnSshOnly">Turn on</button>
         </details>
         <details class="panel"><summary>Server log</summary><div id="serverLogs" class="log"></div></details>
+        </div>
       </section>
 
       <section id="page-history" hidden>

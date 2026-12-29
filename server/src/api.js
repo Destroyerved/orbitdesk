@@ -150,8 +150,8 @@ api.get('/downloads', (req, res) => {
     .map((f) => {
       const st = fs.statSync(path.join(config.downloadsDir, f.name));
       const n = f.name.toLowerCase();
-      const kind = n.includes('host') ? 'host' : n.endsWith('.apk') ? 'android'
-        : n.includes('cli') ? 'cli' : n.includes('client') || n.includes('access') ? 'client' : 'other';
+      // 'host' is the app for a PC. The one with "client" in its name only opened other computers, until 1.6.0.
+      const kind = n.endsWith('.apk') ? 'android' : n.endsWith('.tgz') ? 'cli' : /\.(exe|deb|appimage)$/.test(n) && !n.includes('client') ? 'host' : 'other';
       return { name: f.name, size: st.size, updated: st.mtimeMs, kind, url: '/downloads/' + encodeURIComponent(f.name) };
     })
     .sort((a, b) => b.updated - a.updated);

@@ -7,7 +7,7 @@ const path = require('node:path');
 
 test('full access that comes with a tunnel goes to the window, and back', async (t) => {
   const { startRig, EMAIL, PASSWORD } = await import('../../cli/test/rig.js');
-  const { TunnelManager } = await import('../tunnels.mjs');
+  const { TunnelManager } = await import('../connect/tunnels.mjs');
   const asked = [];
   const rig = await startRig([{ name: 'Studio PC' }], '', async ({ pass }) => { asked.push(pass); return { accept: true, viewOnly: false, ...(pass ? {} : { full: { pass: 'a-secret', until: null } }) }; });
   const tunnels = new TunnelManager({ onEvent: () => {} });
@@ -25,7 +25,7 @@ test('full access that comes with a tunnel goes to the window, and back', async 
 
 test('a tunnel to a computer with an access password asks for it, then works', async (t) => {
   const { startRig, EMAIL, PASSWORD } = await import('../../cli/test/rig.js');
-  const { TunnelManager } = await import('../tunnels.mjs');
+  const { TunnelManager } = await import('../connect/tunnels.mjs');
   const rig = await startRig([{ name: 'Studio PC' }], 'open-sesame');
   const events = [];
   const knownHostsFile = path.join(rig.folder('desktop'), 'known-hosts.json');

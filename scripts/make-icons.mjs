@@ -33,15 +33,14 @@ def save(img, *rel):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     img.save(path)
 
-for app in ('host', 'client-desktop'):
-    save(mark(512), app, 'assets', 'icon.png')
-    save(mark(32), app, 'assets', 'tray.png')
-    sizes = [16, 24, 32, 48, 64, 128, 256]
-    big = mark(256)
-    big.save(os.path.join(root, app, 'assets', 'icon.ico'), format='ICO',
-             sizes=[(n, n) for n in sizes], append_images=[mark(n) for n in sizes[:-1]])
-    for n in (16, 24, 32, 48, 64, 128, 256, 512):  # Linux wants one file per size
-        save(mark(n), app, 'assets', 'icons', f'{n}x{n}.png')
+save(mark(512), 'host', 'assets', 'icon.png')
+save(mark(32), 'host', 'assets', 'tray.png')
+sizes = [16, 24, 32, 48, 64, 128, 256]
+big = mark(256)
+big.save(os.path.join(root, 'host', 'assets', 'icon.ico'), format='ICO',
+         sizes=[(n, n) for n in sizes], append_images=[mark(n) for n in sizes[:-1]])
+for n in (16, 24, 32, 48, 64, 128, 256, 512):  # Linux wants one file per size
+    save(mark(n), 'host', 'assets', 'icons', f'{n}x{n}.png')
 save(mark(512), 'web', 'assets', 'icon.png')
 save(mark(192), 'web', 'assets', 'icon-192.png')
 save(mark(512), 'web', 'assets', 'icon-512.png')

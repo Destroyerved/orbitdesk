@@ -31,6 +31,7 @@ const DEFAULTS = {
   embeddedServer: { enabled: false, port: 7443, publicUrl: '', exposure: 'none' }, // publicPort: the one Tailscale Funnel uses
   sshCommand: '', // set once SSH works from outside
   setupDone: false,
+  lastPlace: null, // where the window was, see PLACES in window.js
 };
 
 class Config {

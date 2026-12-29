@@ -1,4 +1,4 @@
-// The host window: first-run setup, and everything about this PC afterwards.
+// This PC: setting it up, and everything about it afterwards. The sidebar next to it is shell.js.
 // `host` is what preload.js offers this page.
 const $ = (id) => document.getElementById(id);
 
@@ -55,13 +55,25 @@ async function fingerprint(publicKey) {
 }
 
 // ------------------------------------------------------------------ pages
+let page = 'pc';
 function showPage(name) {
+  page = name;
   for (const p of ['pc', 'access', 'history', 'settings']) $(`page-${p}`).hidden = p !== name;
-  document.querySelectorAll('.nav-link').forEach((b) => { if (b.dataset.page === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  showScreen();
+  scrollTo(0, 0);
   if (name === 'history') renderHistory();
   if (name === 'pc') refreshReach();
 }
-document.querySelectorAll('.nav-link').forEach((b) => b.addEventListener('click', () => showPage(b.dataset.page)));
+
+/** Until this PC is set up there is only that to do, and the settings that count without it. */
+function showScreen() {
+  if (config.linked === undefined) return; // not known yet
+  const on = config.linked;
+  $('mainScreen').hidden = !on && page !== 'settings';
+  $('setupScreen').hidden = on || page === 'settings';
+  for (const el of document.querySelectorAll('[data-linked]')) el.hidden = !on;
+  $('advanced').hidden = !on && !config.embeddedServer?.enabled;
+}
 
 // ------------------------------------------------------------------ this PC
 function renderStatus() {
@@ -294,14 +306,46 @@ async function renderHistory() {
   ]) : [h('span', {}, 'Nobody has connected yet.')]));
 }
 
-// ------------------------------------------------------------------ first run
-function showLinkForm(on) {
-  $('setupForm').hidden = on;
-  $('linkForm').hidden = !on;
-  document.querySelector('.setup h1').textContent = on ? 'Add this PC to your account' : 'Set up this PC';
+// ------------------------------------------------------------------ setting it up
+const FORMS = {
+  welcome: ['What do you want to use OrbitDesk for?', 'welcome'], account: ['Set up this PC', 'accountForm'],
+  new: ['Set up this PC', 'setupForm'], code: ['Add this PC to your account', 'linkForm'],
+};
+let account = null; // the one they use under Computers
+let form = null; // chosen by hand; otherwise it depends on what is known
+function showForm(name = form) {
+  form = name;
+  const first = !config.setupDone;
+  const shown = name || (first ? 'welcome' : account ? 'account' : 'new');
+  for (const [key, [title, id]] of Object.entries(FORMS)) {
+    $(id).hidden = key !== shown;
+    if (key === shown) $('setupTitle').textContent = title;
+  }
+  $('setupIntro').hidden = first || shown === 'code';
+  $('btnBackToStart').hidden = !first;
+  $('accountEmail').textContent = account?.email || '';
 }
-$('btnShowLink').addEventListener('click', () => showLinkForm(true));
-$('btnShowSetup').addEventListener('click', () => showLinkForm(false));
+$('btnChooseReach').addEventListener('click', () => { showForm('new'); $('aioEmail').focus(); });
+$('btnChooseConnect').addEventListener('click', attempt(async () => { await host.onlyConnect(); config.setupDone = true; showForm(null); }));
+$('btnOtherAccount').addEventListener('click', () => showForm('new'));
+$('btnShowLink').addEventListener('click', () => showForm('code'));
+$('btnShowSetup').addEventListener('click', () => showForm(config.setupDone && account ? null : 'new'));
+$('btnBackToStart').addEventListener('click', () => showForm(null));
+
+$('accountForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  showError('accountError', '');
+  $('btnAddToAccount').disabled = true;
+  try {
+    await host.linkAccount({ deviceName: $('accountDevice').value.trim(), accessPassword: $('accountPin').value });
+    $('accountPin').value = '';
+    await load();
+  } catch (err) {
+    showError('accountError', plain(err));
+  } finally {
+    $('btnAddToAccount').disabled = false;
+  }
+});
 
 $('aioShow').addEventListener('change', (e) => { for (const id of ['aioPassword', 'aioPin']) $(id).type = e.target.checked ? 'text' : 'password'; });
 
@@ -371,8 +415,9 @@ $('btnHideUpdate').onclick = attempt(() => host.hideUpdate());
 async function applyConfig(next) {
   if (!next) return;
   config = next;
-  $('setupScreen').hidden = config.linked;
-  $('mainScreen').hidden = !config.linked;
+  if (config.linked) form = null;
+  showForm();
+  showScreen();
   renderStatus();
   renderReach();
   renderServer();
@@ -382,7 +427,7 @@ async function applyConfig(next) {
     : config.unattended ? 'Set. You need it every time you connect.' : 'Set, but not asked for with the choice above.';
   $('btnClearPin').hidden = !config.hasPin;
   for (const way of document.querySelectorAll('[name=entry]')) way.checked = way.value === entryWay();
-  $('approvalTimeoutField').hidden = $('fullAccessHint').hidden = entryWay() === 'password'; // nobody has to press Allow
+  $('approvalTimeoutField').hidden = $('fullAccessHint').hidden = !config.linked || entryWay() === 'password'; // nobody has to press Allow
   $('inputApprovalTimeout').value = config.approvalTimeout || 30;
   for (const box of permissionBoxes) box.checked = config.permissions?.[box.dataset.perm] !== false;
   for (const box of document.querySelectorAll('[data-set]')) box.checked = !!config[box.dataset.set];
@@ -399,9 +444,9 @@ async function load() {
   if (!onWindows) for (const el of document.querySelectorAll('[data-linux]')) el.textContent = el.dataset.linux;
   live = data.state;
   server = data.server;
-  $('versionText').textContent = data.version;
+  account = data.account;
   showUpdate(data.update);
-  for (const id of ['aioDevice', 'linkDevice']) if (!$(id).value) $(id).value = data.config.deviceName || data.hostname;
+  for (const id of ['aioDevice', 'linkDevice', 'accountDevice']) if (!$(id).value) $(id).value = data.config.deviceName || data.hostname;
   await applyConfig(data.config);
   renderSessions();
   refreshReach();
@@ -413,7 +458,7 @@ host.on('server', (s) => { server = s; renderServer(); renderReach(); });
 host.on('server-log-line', (line) => addLog([line]));
 host.on('navigate', showPage);
 host.on('update', showUpdate);
+host.on('account', (a) => { account = a; showForm(); });
 
-showPage(new URLSearchParams(location.search).get('page') || 'pc');
 load();
 host.serverLog().then((lines) => { if (lines.length) addLog(lines); }).catch(() => {});
