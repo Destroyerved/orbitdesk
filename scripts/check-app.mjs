@@ -1,5 +1,5 @@
-// Opens an installed OrbitDesk, and checks that both sides of its window work and are the right
-// version, and that its built-in server starts.
+// Opens an installed OrbitDesk, and checks that it is the right version, that both sides of its
+// window work, and that its built-in server starts.
 //   node scripts/check-app.mjs <program> [its arguments]
 // It uses a data folder of its own.
 //
@@ -16,9 +16,10 @@ const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 
 const DEBUG_PORT = 19222;
 const SERVER_PORT = 17443;
 const PAGES = {
-  'the sidebar': { page: '/ui/shell.html', version: "document.getElementById('version').textContent.replace('Version ', '')" },
-  'This PC': { page: '/ui/settings.html', version: 'host.get().then((s) => s.version)' },
-  'Computers': { page: '/app/index.html', version: 'desktop.hello().then((s) => s.version)' },
+  'The sidebar': { page: '/ui/shell.html', ask: "document.getElementById('version').textContent.replace('Version ', '')", answer: version },
+  'This PC': { page: '/ui/settings.html', ask: 'host.get().then((s) => s.version)', answer: version },
+  // The form to sign in is up, and the part that connects other programs to a computer loads.
+  'Computers': { page: '/app/index.html', ask: "desktop.configureTunnels({}).then(() => document.getElementById('authModal').classList.contains('active'))", answer: true },
 };
 if (!process.env.CI) { console.error('This check is only for GitHub\'s machines. See the top of scripts/check-app.mjs.'); process.exit(1); }
 if (!program) { console.error('Use: node scripts/check-app.mjs <program> [its arguments]'); process.exit(1); }
@@ -72,10 +73,10 @@ try {
   for (const name of Object.keys(PAGES)) {
     const page = await find(name);
     await until(`${name} does not work`, async () => {
-      const shown = await inWindow(page, PAGES[name].version);
-      if (shown !== version) throw new Error(`it says it is version ${shown || '(nothing)'}, not ${version}`);
+      const answer = await inWindow(page, PAGES[name].ask);
+      if (answer !== PAGES[name].answer) throw new Error(`it answers "${answer}" instead of "${PAGES[name].answer}"`);
     });
-    console.log(`${name} works, and says it is version ${version}.`);
+    console.log(`${name} works${PAGES[name].answer === version ? `, and is version ${version}` : ''}.`);
   }
 
   const thisPc = await find('This PC');
