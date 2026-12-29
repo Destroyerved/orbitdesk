@@ -20,27 +20,29 @@ The demo needs no account and no install. Its computers are simulated inside you
 
 ## Download
 
-| | For the PC you want to reach | To connect from |
-| :--- | :--- | :--- |
-| **Windows** 10, 11 | [OrbitDesk Host](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Host-Windows.exe) | any browser, or [the app](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Client-Windows.exe) |
-| **Ubuntu, Debian** | [OrbitDesk Host (.deb)](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Host-Linux.deb) | any browser, or [the app (.deb)](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Client-Linux.deb) |
-| **Other Linux** | [OrbitDesk Host (AppImage)](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Host-Linux.AppImage) | any browser, or [the app (AppImage)](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Client-Linux.AppImage) |
-| **Android** 10 and newer | not possible | any browser, or [the app (.apk)](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Android.apk) |
-| **iPhone, iPad** | not possible | Safari: Share, then **Add to Home Screen** |
-| **Mac** | not yet | any browser |
-| **Terminal** | | `npm install -g https://github.com/Destroyerved/orbitdesk/releases/latest/download/orbitdesk-cli.tgz` |
+| | |
+| :--- | :--- |
+| **Windows** 10, 11 | [Setup file](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Windows.exe) |
+| **Ubuntu, Debian** | [.deb](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Linux.deb) |
+| **Other Linux** | [AppImage](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Linux.AppImage) |
+| **Android** 10 and newer | [.apk](https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Android.apk), to connect from |
+| **iPhone, iPad** | Safari: Share, then **Add to Home Screen**. To connect from |
+| **Mac** | any browser, to connect from |
+| **Terminal** | `npm install -g https://github.com/Destroyerved/orbitdesk/releases/latest/download/orbitdesk-cli.tgz` |
+
+On Windows and Linux it's one app for both: it lets you reach that PC, and opens your other ones. If you only want to connect, choose that when it asks, and nobody can reach the PC it's on. You can also connect from any browser, without installing anything.
 
 Windows may say it "protected your PC", because the setup files aren't signed with a paid certificate. Choose **More info**, then **Run anyway**. Every release lists a checksum for each file, and [the changelog](CHANGELOG.md) says what is new.
 
 ## Set up a PC
 
-1. Install **OrbitDesk Host** on the PC you want to reach, and open it.
+1. Install OrbitDesk on the PC you want to reach, open it, and choose **Reach this PC from my other devices**.
 2. Choose a password for your account and one for the PC, and press **Set up this PC**.
 3. Open the address it shows, on any device, or scan the code with your phone. Then press **Screen**.
 
-To add another computer, press **Add a computer** in OrbitDesk. It tells you what to enter there.
+To add another computer, press **Add a computer** under **Computers**. It tells you what to enter there. If you're already signed in to OrbitDesk on that computer, open **This PC** there: all it still needs is a name and an access password.
 
-![OrbitDesk Host asking for your account, a password for the PC and how to reach it](website/assets/host.webp)
+![OrbitDesk asking for your account, a password for the PC and how to reach it](website/assets/host.webp)
 
 There are three ways to reach it. All are free, and none needs a change on your router.
 
@@ -62,9 +64,13 @@ On Windows, the second way installs Tailscale and the SSH server for you. On Lin
 The Android app and the page in a phone's browser work the same way:
 
 - Tap to click, hold to right-click, and scroll with two fingers.
+- Spread two fingers to zoom in, then move the picture with one. **Zoom in** does the same with a tap.
+- **Rotate** in the Android app turns the picture sideways, even if the phone itself is set to stay upright.
 - **Keyboard** types on the PC with the phone's own keyboard, in any language it has.
 - The terminal gets a row with the keys a phone doesn't have: Esc, Tab, Ctrl and the arrows.
-- **Full screen** hides everything but the picture. Turn the phone sideways for it.
+- **Full screen** hides everything but the picture.
+
+To sign in on the app, press **Scan the QR code** and point the phone at the code on your PC, under **This PC**. That fills in the address for you.
 
 The app also saves files to Downloads, copies to the clipboard without asking each time, and uses the Back button.
 
@@ -86,7 +92,7 @@ orbit tunnel studio-pc 3389           # then connect Remote Desktop to 127.0.0.1
 orbit ssh home-server sam
 ```
 
-The first time, it asks for your server's address. On the PC itself, press Enter to use the one shown. Anywhere else, enter the address OrbitDesk Host shows on its **This PC** page. The first time you open a PC, it shows a security code. Compare it with the one on that same page.
+The first time, it asks for your server's address. On the PC itself, press Enter to use the one shown. Anywhere else, enter the address OrbitDesk shows on its **This PC** page. The first time you open a PC, it shows a security code. Compare it with the one on that same page.
 
 `orbit update` gets the newest version, and `orbit help` lists the rest. It needs [Node.js](https://nodejs.org) 22.13 or newer.
 
@@ -117,12 +123,12 @@ Two things to know:
 flowchart LR
   you["Your device<br/>browser, phone, app or terminal"]
   server["Server<br/>accounts, and passing sessions on"]
-  pc["The PC<br/>OrbitDesk Host"]
+  pc["The PC<br/>OrbitDesk"]
   you -- "encrypted for the PC" --> server -- "still encrypted" --> pc
   you <-. "picture, directly when possible (WebRTC)" .-> pc
 ```
 
-OrbitDesk Host opens a connection to the server and waits. When you pick the PC, both sides agree on a key that the server never sees, and everything after that is encrypted with it. The server can be the PC itself: the app has one built in, and that's what the first two ways use.
+OrbitDesk on the PC opens a connection to the server and waits. When you pick the PC, both sides agree on a key that the server never sees, and everything after that is encrypted with it. The server can be the PC itself: the app has one built in, and that's what the first two ways use.
 
 It's written in JavaScript, with Electron for the desktop app and a little Java for the Android app. The web app uses no framework and no build step.
 
@@ -140,8 +146,6 @@ scripts/          icons, the demo and the release files
 ```
 
 ## Build it yourself
-
-The code here is ahead of the newest release. In it, OrbitDesk Host and the separate desktop app are one app already. [The changelog](CHANGELOG.md) has the rest, under **Next version**.
 
 You need [Node.js](https://nodejs.org) 22.13 or newer.
 
