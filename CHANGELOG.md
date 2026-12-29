@@ -2,6 +2,20 @@
 
 What changed in each version, newest first. The files are on the [releases page](https://github.com/Destroyerved/orbitdesk/releases).
 
+## Next version
+
+One app instead of two, and a phone app that is easier to use.
+
+- **New:** OrbitDesk Host and the separate desktop app are now one app, called OrbitDesk. **Computers** opens your other PCs, and **This PC** has what OrbitDesk Host had. When you first open it, you choose whether this PC can be reached, or only opens others. In that case nobody can connect to it.
+- **New:** if you only used the app to open other PCs, you can now make that PC reachable too, under **This PC**, with the account you're signed in with.
+- **New:** zoom, on a phone. Spread two fingers on a PC's screen, or press **Zoom in**, then move the picture with one finger.
+- **New:** in the Android app, **Rotate** turns the picture sideways, even if your phone is set to stay upright.
+- **New:** in the Android app, scan the QR code on your PC to sign in, instead of typing the address.
+- **Changed:** the phone app fits small screens. The pages are at the bottom, within reach of your thumb, the buttons for a PC's screen are in one bar, and the picture gets the whole width.
+- **Changed:** on a phone, hold and then drag to move a window or select text. Two taps in the same place are now a real double click.
+
+To update, install the new version over the one you have. It replaces OrbitDesk Host and keeps your account, address, access password and settings. The separate desktop app is removed, if you have it, and you may have to sign in once more under **Computers**. On other Linux systems, delete the old AppImage files yourself.
+
 ## 1.6.0, 27 December 2026
 
 This version adds sound and full access, and makes OrbitDesk easier to understand.

@@ -44,7 +44,7 @@ const TURNED_OFF = {
   files: 'Files are',
   tunnels: 'Connecting with other programs is',
 };
-for (const [k, what] of Object.entries(TURNED_OFF)) TURNED_OFF[k] = `${what} turned off on that computer. Turn it on there in OrbitDesk Host, under Who gets in.`;
+for (const [k, what] of Object.entries(TURNED_OFF)) TURNED_OFF[k] = `${what} turned off on that computer. Turn it on there in OrbitDesk, under Who gets in.`;
 
 const sameBytes = (a, b) => !!b && a.length === b.length && a.every((x, i) => x === b[i]);
 

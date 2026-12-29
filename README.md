@@ -122,15 +122,14 @@ flowchart LR
   you <-. "picture, directly when possible (WebRTC)" .-> pc
 ```
 
-OrbitDesk Host opens a connection to the server and waits. When you pick the PC, both sides agree on a key that the server never sees, and everything after that is encrypted with it. The server can be the PC itself: the host app has one built in, and that's what the first two ways use.
+OrbitDesk Host opens a connection to the server and waits. When you pick the PC, both sides agree on a key that the server never sees, and everything after that is encrypted with it. The server can be the PC itself: the app has one built in, and that's what the first two ways use.
 
-It's written in JavaScript, with Electron for the desktop apps and a little Java for the Android app. The web app uses no framework and no build step.
+It's written in JavaScript, with Electron for the desktop app and a little Java for the Android app. The web app uses no framework and no build step.
 
 ```text
-host/             the app for the PC you want to reach (Electron)
+host/             the desktop app (Electron): what makes this PC reachable, and in connect/ what opens others
 web/              the web app, also inside the desktop and Android apps
 android/          the Android app
-client-desktop/   the desktop app to connect with (Electron)
 cli/              the orbit command
 server/           accounts, sign-in and the relay (Express, WebSocket, SQLite)
 packages/         the encrypted protocol, and the look the apps share
@@ -141,6 +140,8 @@ scripts/          icons, the demo and the release files
 ```
 
 ## Build it yourself
+
+The code here is ahead of the newest release. In it, OrbitDesk Host and the separate desktop app are one app already. [The changelog](CHANGELOG.md) has the rest, under **Next version**.
 
 You need [Node.js](https://nodejs.org) 22.13 or newer.
 
@@ -153,10 +154,9 @@ npm test
 
 | Command | What it does |
 | :--- | :--- |
-| `npm run host` | starts OrbitDesk Host |
-| `npm run client` | starts the desktop app |
+| `npm run host` | starts the desktop app |
 | `npm run server` | starts only the server, at `http://127.0.0.1:7443` |
-| `npm run build:host`, `npm run build:client` | build the setup files, for the system you run them on |
+| `npm run build:host` | builds the setup files, for the system you run it on |
 | `npm run build:android` | builds the APK. Needs the Android SDK and Java 17 or newer |
 | `npm run build:cli` | packs the `orbit` command |
 | `npm run build:demo` | builds the demo as a static site, in `demo/dist` |
@@ -178,7 +178,7 @@ npm test
    git push origin main v1.4.0
    ```
 
-GitHub then runs the tests, builds every file, checks that the desktop apps start, and publishes the release with the notes from the changelog. If anything fails, nothing is published.
+GitHub then runs the tests, builds every file, checks that the desktop app starts, and publishes the release with the notes from the changelog. If anything fails, nothing is published.
 
 To try it without publishing, open **Actions**, then **Release**, and press **Run workflow**. The files are at the bottom of that run's page for a week.
 

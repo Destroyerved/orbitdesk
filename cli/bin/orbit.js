@@ -91,7 +91,7 @@ const cmd = positional[0] || (flags.help ? 'help' : 'app');
 
 /** Compares a computer's key with the person at the keyboard. In a script, or behind ssh, there is nobody to ask. */
 const askKey = (device, stream = process.stdout) => (process.stdin.isTTY && !flags.stdio ? async (key) => {
-  stream.write(`First connection to ${clean(device.name)} from here. Its security code is\n  ${st.bold(key)}\nCompare it with the one in OrbitDesk Host on that computer, under This PC.\n`);
+  stream.write(`First connection to ${clean(device.name)} from here. Its security code is\n  ${st.bold(key)}\nCompare it with the one in OrbitDesk on that computer, under This PC.\n`);
   return /^y(es)?$/i.test(await ask('Is it the same? (yes/no) ', false, stream));
 } : undefined);
 
@@ -221,7 +221,7 @@ async function main() {
       return;
     }
     if (!devices.length) {
-      console.log('No computers yet. Install OrbitDesk Host on the one you want to reach.');
+      console.log('No computers yet. Install OrbitDesk on the one you want to reach.');
       return;
     }
     const size = Math.max(...devices.map((d) => width(clean(d.name))));

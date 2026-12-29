@@ -65,7 +65,7 @@ function header(s, st, cols, rows) {
 function computers(s, st, cols, room) {
   const list = visibleDevices(s);
   if (!s.devices.length) {
-    return s.loaded ? ['  No computers yet.', ...wrapText('Install OrbitDesk Host on the computer you want to reach. In the web app, press Add a computer for the code it asks for.', cols - 4).map((l) => `  ${st.dim(l)}`)] : [st.dim('  Looking for your computers…')];
+    return s.loaded ? ['  No computers yet.', ...wrapText('Install OrbitDesk on the computer you want to reach. In the web app, press Add a computer for the code it asks for.', cols - 4).map((l) => `  ${st.dim(l)}`)] : [st.dim('  Looking for your computers…')];
   }
   if (!list.length) return [st.dim(cut(`  No computer has "${s.input.trim()}" in its name.`, cols - 1))];
   const nameWidth = Math.min(28, cols - 20, Math.max(...list.map((d) => width(clean(d.name)))));

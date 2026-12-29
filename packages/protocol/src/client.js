@@ -150,7 +150,7 @@ export class ControlSocket extends Emitter {
 
 export class HostKeyChangedError extends Error {
   constructor(deviceId, pinned, presented) {
-    super("This computer's security code is different from last time. That's normal if OrbitDesk Host was reinstalled there. " +
+    super("This computer's security code is different from last time. That's normal if OrbitDesk was reinstalled there. " +
       "If it wasn't, someone may be posing as it.");
     this.code = 'HOST_KEY_CHANGED';
     this.deviceId = deviceId; this.pinned = pinned; this.presented = presented;

@@ -13,8 +13,8 @@ There are two limits to that:
 
 ## A session, step by step
 
-1. **The PC has an identity.** On its first start, OrbitDesk Host makes a key pair (ECDSA P-256). The private half stays on the PC, protected by Windows' or the desktop's own key store where there is one.
-2. **Your device remembers it.** The first time you connect, the desktop app, the Android app and `orbit` show the PC's **security code**, a short form of its key, and ask you to compare it with the one in OrbitDesk Host, under **This PC**. Your device then keeps the key. If it is ever different, the connection stops and shows both codes. A browser keeps the key too, but doesn't ask the first time, because the page itself comes from the server.
+1. **The PC has an identity.** On its first start, OrbitDesk makes a key pair (ECDSA P-256). The private half stays on the PC, protected by Windows' or the desktop's own key store where there is one.
+2. **Your device remembers it.** The first time you connect, the desktop app, the Android app and `orbit` show the PC's **security code**, a short form of its key, and ask you to compare it with the one in OrbitDesk, under **This PC**. Your device then keeps the key. If it is ever different, the connection stops and shows both codes. A browser keeps the key too, but doesn't ask the first time, because the page itself comes from the server.
 3. **Both sides make a fresh key** for this one session (ephemeral ECDH P-256). The PC signs the exchange with its identity, together with the session's number, so nobody in between can put in a key of their own.
 4. **Everything is encrypted** with AES-256-GCM, with a separate key for each direction (HKDF-SHA256). Messages are counted, so one that is missing, repeated or out of order ends the session.
 5. **Then the PC decides.** Only now, inside the encrypted session, does it ask for its access password, show the box with Allow and Refuse, or do both.
@@ -30,7 +30,7 @@ The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` 
 - **Sound** is off until you tick it under **Who gets in**, because it carries everything the PC plays, calls included. The microphone is never recorded. The PC records only while someone has the **Sound** button on, and the box with Allow says that they may hear it.
 - The box opens once per person at a time, and closes when they give up.
 - The access password is stored as a scrypt hash. Eight wrong ones within ten minutes lock it until the ten minutes are over.
-- In OrbitDesk Host, **Who gets in** has the choice of what it takes:
+- In OrbitDesk, **Who gets in** has the choice of what it takes:
   - **The access password.** Works when nobody is at the PC.
   - **Both.** Someone at the PC has to agree as well, and the box only opens for people who know the password.
   - **Someone here presses Allow.** They have to agree each time, and no password is asked. The name in the box is the one the server gives.
@@ -40,6 +40,7 @@ The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` 
   - When the time is over, everything the device has open there ends too. You can end it earlier under **This PC**. **Disconnect** also ends full access that was given for a time, but not "always".
   - The device keeps the secret where it keeps its sign-in, until you sign out there. In a browser, the page that comes from the server can read it, so give "always" to an app, or run the server yourself.
 - The PC's owner decides what sessions can do: mouse and keyboard, sound, copy and paste, files, the terminal, locking and restarting, and other programs. Which ports those may reach is under **Settings**. Switching something off ends it at once for people who are connected.
+- The desktop app opens other computers and looks after this one, in two pages that are kept apart. The page that opens other computers can't read or change who gets into yours, and neither page can open the other's storage.
 - While someone is connected, a bar on the PC's screen says who, with a button to end it. The history lists every connection, and every wrong access password.
 
 ## Accounts
@@ -64,7 +65,7 @@ The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` 
 ## Known limits
 
 - Nobody from outside has audited OrbitDesk yet.
-- The desktop app and `orbit` keep your sign-in, and the secrets for full access, in a file in your user folder, not in the system's key store. The Android app keeps it in its own private storage.
+- The part of the desktop app that opens other computers and `orbit` keep your sign-in, and the secrets for full access, in a file in your user folder, not in the system's key store. The Android app keeps it in its own private storage.
 - The secrets for two-step sign-in are readable in the server's database, so keep that file and its backups to yourself.
 - The keys of a session are made when it starts and stay the same until it ends.
 - There are no passkeys yet.
@@ -73,9 +74,11 @@ The code is in [`packages/protocol/src`](../packages/protocol/src): `crypto.js` 
 
 Your own server, and besides that only these:
 
-- **GitHub, once a day**, to see whether a newer version is out. GitHub sees your internet address and nothing about you or your computers. Nothing is downloaded or installed without you. You can turn it off in OrbitDesk Host under **Settings**, in the desktop and Android apps under **Account**, and for `orbit` by setting `ORBIT_NO_UPDATE_CHECK=1`.
+- **GitHub, once a day**, to see whether a newer version is out. GitHub sees your internet address and nothing about you or your computers. Nothing is downloaded or installed without you. You can turn it off in the desktop app under **Settings**, in the Android app under **Account**, and for `orbit` by setting `ORBIT_NO_UPDATE_CHECK=1`.
 - **Google's and Cloudflare's STUN servers**, when you open a screen. They tell each device its own internet address, so that the two can find a direct way to each other. They don't see the picture.
-- **Cloudflare or Tailscale**, if you chose one of them to reach the PC. OrbitDesk Host also downloads their program from them if it isn't there yet, and checks who signed it.
+- **Cloudflare or Tailscale**, if you chose one of them to reach the PC. OrbitDesk also downloads their program from them if it isn't there yet, and checks who signed it.
+
+The Android app uses the camera only while the page for scanning the QR code is open. The picture is read on the phone and isn't kept or sent.
 
 There are no statistics, and nothing is reported to the people who make OrbitDesk.
 

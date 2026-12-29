@@ -80,6 +80,6 @@ ipcRenderer.on('full-access-ended', (_e, ids) => {
 });
 
 window.addEventListener('beforeunload', () => {
-  for (const s of sessions.values()) s.close('OrbitDesk Host was closed there.');
+  for (const s of sessions.values()) s.close('OrbitDesk was closed there.');
   control.close();
 });

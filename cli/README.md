@@ -10,12 +10,12 @@ orbit
 ```
 
 It needs [Node.js](https://nodejs.org) 22.13 or newer, and works on Windows, Linux, macOS and
-Termux on Android. The computers you want to reach need OrbitDesk Host.
+Termux on Android. The computers you want to reach need OrbitDesk.
 
 The first time, it asks for the address of your server and for your OrbitDesk email and password:
 
-- On the PC that runs OrbitDesk Host, press Enter to use the address shown.
-- Anywhere else, enter the address OrbitDesk Host shows on its **This PC** page.
+- On the PC that runs OrbitDesk, press Enter to use the address shown.
+- Anywhere else, enter the address OrbitDesk shows on its **This PC** page.
 
 The first time you open a computer, `orbit` shows its security code. Compare it with the one on
 that same page. A script can't be asked, so run a command by hand once, or add `--accept-new-key`. The

@@ -104,7 +104,7 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
   async function signIn() {
     const lines = s.signingIn = [st.bold('Sign in'), ''];
     try {
-      const typed = await ask('Address of your OrbitDesk server', { placeholder: s.server, hint: 'It is on the This PC page of OrbitDesk Host · Enter alone uses the one shown' });
+      const typed = await ask('Address of your OrbitDesk server', { placeholder: s.server, hint: 'It is on the This PC page of OrbitDesk · Enter alone uses the one shown' });
       const server = await busy('Looking for the server', () => findServer(serverAddress(typed) || s.server));
       lines.push(st.dim('Server  ') + server);
       const email = (await ask('Email')).trim();
@@ -304,7 +304,7 @@ export async function runApp({ server: serverFlag, pin, acceptNewKey, stdin = pr
     if (selected() && /^[\d:.]+$/.test(words[0])) return { device: selected(), rest: words }; // "/tunnel 3389"
     throw new Error(`No computer is called "${words.join(' ')}".`);
   }
-  const must = (d) => { if (!d.online) throw new Error(`${clean(d.name)} is offline. OrbitDesk Host has to be running there.`); return d; };
+  const must = (d) => { if (!d.online) throw new Error(`${clean(d.name)} is offline. OrbitDesk has to be running there.`); return d; };
 
   const run = {
     shell: (w) => shell(must(whichDevice(w).device)),

@@ -61,7 +61,7 @@ export async function findServer(address) {
   }
   if (answered) throw new Error(`${address} answers, but it is not an OrbitDesk server.`);
   throw new Error(local
-    ? `No OrbitDesk server is running on this computer at ${address}. Is OrbitDesk Host open?`
+    ? `No OrbitDesk server is running on this computer at ${address}. Is OrbitDesk open?`
     : `Nothing answers at ${address}. Check the address, and that the PC there is on.`);
 }
 
@@ -73,7 +73,7 @@ async function compareKey(device, key, askKey) {
   const shown = await fingerprint(key);
   if (!askKey) {
     throw new Error(`This is the first connection to ${clean(device.name)} from here. Its security code is\n  ${shown}\n`
-      + 'Compare it with the one in OrbitDesk Host on that computer, under This PC. If it is the same, run the command again with --accept-new-key.');
+      + 'Compare it with the one in OrbitDesk on that computer, under This PC. If it is the same, run the command again with --accept-new-key.');
   }
   if (!await askKey(shown)) throw new Error('Not connected.');
 }
