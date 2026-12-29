@@ -1,25 +1,27 @@
-// Opens an installed OrbitDesk app, and checks that its window works and shows the right version.
-//   node scripts/check-app.mjs host|client <program> [its arguments]
-// It uses a data folder of its own. The host app also has to start its built-in server.
+// Opens an installed OrbitDesk, and checks that both sides of its window work and are the right
+// version, and that its built-in server starts.
+//   node scripts/check-app.mjs <program> [its arguments]
+// It uses a data folder of its own.
 //
-// Only for GitHub's machines: OrbitDesk Host changes what starts with the computer when it opens,
+// Only for GitHub's machines: OrbitDesk changes what starts with the computer when it opens,
 // which would get in the way of a copy that is installed on yours.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const [kind, program, ...args] = process.argv.slice(2);
+const [program, ...args] = process.argv.slice(2);
 const root = path.resolve(import.meta.dirname, '..');
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const DEBUG_PORT = 19222;
 const SERVER_PORT = 17443;
-const APPS = {
-  host: { page: '/ui/settings.html', version: 'host.get().then((s) => s.version)' },
-  client: { page: '/app/index.html', version: 'desktop.about().then((s) => s.version)' },
+const PAGES = {
+  'the sidebar': { page: '/ui/shell.html', version: "document.getElementById('version').textContent.replace('Version ', '')" },
+  'This PC': { page: '/ui/settings.html', version: 'host.get().then((s) => s.version)' },
+  'Computers': { page: '/app/index.html', version: 'desktop.hello().then((s) => s.version)' },
 };
 if (!process.env.CI) { console.error('This check is only for GitHub\'s machines. See the top of scripts/check-app.mjs.'); process.exit(1); }
-if (!APPS[kind] || !program) { console.error('Use: node scripts/check-app.mjs host|client <program> [its arguments]'); process.exit(1); }
+if (!program) { console.error('Use: node scripts/check-app.mjs <program> [its arguments]'); process.exit(1); }
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'orbitdesk-check-'));
 const app = spawn(program, [...args, `--user-data-dir=${data}`, `--remote-debugging-port=${DEBUG_PORT}`], { stdio: 'inherit' });
@@ -57,25 +59,31 @@ function inWindow(address, expression) {
   });
 }
 
+/** The address to talk to one of the pages in the window. */
+const find = (name) => until(`${name} did not open`, async () => {
+  const pages = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
+  const page = pages.find((p) => p.webSocketDebuggerUrl && new URL(p.url).pathname.endsWith(PAGES[name].page));
+  if (!page) throw new Error('its page is not there');
+  return page.webSocketDebuggerUrl;
+});
+
 let failed = null;
 try {
-  const window = await until('The window did not open', async () => {
-    const pages = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
-    const page = pages.find((p) => p.type === 'page' && new URL(p.url).pathname.endsWith(APPS[kind].page));
-    if (!page) throw new Error('its page is not there');
-    return page.webSocketDebuggerUrl;
-  });
-  const shown = await until('The window does not work', () => inWindow(window, APPS[kind].version));
-  if (shown !== version) throw new Error(`The app says it is version ${shown}, not ${version}.`);
-  console.log(`The window works, and says it is version ${shown}.`);
-
-  if (kind === 'host') {
-    await inWindow(window, `host.server('start', { port: ${SERVER_PORT} }).then(() => true)`);
-    const res = await fetch(`http://127.0.0.1:${SERVER_PORT}/app/`);
-    if (!res.ok || !(await res.text()).includes('OrbitDesk')) throw new Error(`The built-in server answered ${res.status} for the web app.`);
-    console.log('The built-in server works, and has the web app.');
-    await inWindow(window, `host.server('stop').then(() => true)`);
+  for (const name of Object.keys(PAGES)) {
+    const page = await find(name);
+    await until(`${name} does not work`, async () => {
+      const shown = await inWindow(page, PAGES[name].version);
+      if (shown !== version) throw new Error(`it says it is version ${shown || '(nothing)'}, not ${version}`);
+    });
+    console.log(`${name} works, and says it is version ${version}.`);
   }
+
+  const thisPc = await find('This PC');
+  await inWindow(thisPc, `host.server('start', { port: ${SERVER_PORT} }).then(() => true)`);
+  const res = await fetch(`http://127.0.0.1:${SERVER_PORT}/app/`);
+  if (!res.ok || !(await res.text()).includes('OrbitDesk')) throw new Error(`The built-in server answered ${res.status} for the web app.`);
+  console.log('The built-in server works, and has the web app.');
+  await inWindow(thisPc, `host.server('stop').then(() => true)`);
 } catch (err) { failed = err; }
 
 if (failed) console.error(failed.message);

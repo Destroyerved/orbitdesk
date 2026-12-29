@@ -63,27 +63,33 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npm run build:host
-      - run: npm run build:client
-      - name: Install both, and see if they start
+      # Until 1.6.0 there were two apps. Whoever has one of them, or both, gets this one in their place.
+      - name: Install it over the two apps of 1.6.0, and see if it starts
         shell: pwsh
         run: |
-          $apps = @(
-            @{ kind = 'host'; setup = 'host/dist/OrbitDesk-Host-Setup-*.exe'; exe = 'OrbitDesk Host.exe' },
-            @{ kind = 'client'; setup = 'client-desktop/dist/OrbitDesk-Client-Setup-*.exe'; exe = 'OrbitDesk.exe' }
-          )
-          foreach ($app in $apps) {
-            Start-Process (Get-Item $app.setup).FullName -ArgumentList '/S' -Wait
-            $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter $app.exe | Select-Object -First 1
-            if (-not $exe) { throw "The setup file didn't install $($app.exe)." }
-            node scripts/check-app.mjs $app.kind $exe.FullName
-            if ($LASTEXITCODE) { exit 1 }
+          $programs = "$env:LOCALAPPDATA/Programs"
+          foreach ($old in 'Client', 'Host') {
+            Invoke-WebRequest "https://github.com/Destroyerved/orbitdesk/releases/download/v1.6.0/OrbitDesk-$old-Windows.exe" -OutFile "$env:RUNNER_TEMP/$old.exe"
+            Start-Process "$env:RUNNER_TEMP/$old.exe" -ArgumentList '/S' -Wait
           }
+          $before = @(Get-ChildItem $programs -Recurse -Include 'OrbitDesk.exe', 'OrbitDesk Host.exe')
+          if ($before.Count -ne 2) { throw "The two old apps are not both there: $before" }
+
+          Start-Process (Get-Item 'host/dist/OrbitDesk-Setup-*.exe').FullName -ArgumentList '/S' -Wait
+          $after = @(Get-ChildItem $programs -Recurse -Include 'OrbitDesk.exe', 'OrbitDesk Host.exe')
+          if ($after.Count -ne 1 -or $after[0].Name -ne 'OrbitDesk.exe') { throw "There should be one app now: $after" }
+          foreach ($place in 'Desktop', 'Programs') {
+            $links = @(Get-ChildItem ([Environment]::GetFolderPath($place)) -Recurse -Filter 'OrbitDesk*.lnk')
+            if ($links.Count -ne 1 -or $links[0].Name -ne 'OrbitDesk.lnk') { throw "There should be one shortcut in ${place}: $links" }
+            $target = (New-Object -ComObject WScript.Shell).CreateShortcut($links[0].FullName).TargetPath
+            if ($target -ne $after[0].FullName) { throw "The shortcut in $place leads to $target." }
+          }
+          node scripts/check-app.mjs $after[0].FullName
+          if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v7
         with:
           name: windows
-          path: |
-            host/dist/OrbitDesk-Host-Setup-*.exe
-            client-desktop/dist/OrbitDesk-Client-Setup-*.exe
+          path: host/dist/OrbitDesk-Setup-*.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -101,20 +107,24 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npm run build:host
-      - run: npm run build:client
       - run: npm run build:cli
-      - name: Install the .deb files, and see if they start
+      # Until 1.6.0 there were two apps. Whoever has one of them, or both, gets this one in their place.
+      - name: Install the .deb over the two of 1.6.0, and see if it starts
         run: |
+          for old in Client Host; do
+            curl -fsSL -o "$RUNNER_TEMP/$old.deb" "https://github.com/Destroyerved/orbitdesk/releases/download/v1.6.0/OrbitDesk-$old-Linux.deb"
+          done
           sudo apt-get update
-          sudo apt-get install -y ./host/dist/*.deb ./client-desktop/dist/*.deb
-          xvfb-run -a node scripts/check-app.mjs host "$(command -v orbitdesk-host)" --no-sandbox
-          xvfb-run -a node scripts/check-app.mjs client "$(command -v orbitdesk)" --no-sandbox
-      - name: See if the AppImages start
+          sudo apt-get install -y "$RUNNER_TEMP/Client.deb" "$RUNNER_TEMP/Host.deb"
+          sudo apt-get install -y --reinstall ./host/dist/*.deb # in a trial it can have the same version
+          dpkg-query -W -f '${Package} ${Version} ${Status}\n' 'orbitdesk*' | tee installed.txt
+          test "$(grep -c 'install ok installed' installed.txt)" = 1
+          grep -q "^orbitdesk $(node -p 'require("./package.json").version') " installed.txt
+          xvfb-run -a node scripts/check-app.mjs "$(command -v orbitdesk)" --no-sandbox
+      - name: See if the AppImage starts
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1' # GitHub's machines have no FUSE
-        run: |
-          xvfb-run -a node scripts/check-app.mjs host host/dist/*.AppImage --no-sandbox
-          xvfb-run -a node scripts/check-app.mjs client client-desktop/dist/*.AppImage --no-sandbox
+        run: xvfb-run -a node scripts/check-app.mjs host/dist/*.AppImage --no-sandbox
       - name: Install the orbit command, and see if it starts
         run: |
           npm install -g --prefix "$RUNNER_TEMP/orbit" ./cli/dist/*.tgz
@@ -126,8 +136,6 @@ jobs:
           path: |
             host/dist/*.deb
             host/dist/*.AppImage
-            client-desktop/dist/*.deb
-            client-desktop/dist/*.AppImage
             cli/dist/*.tgz
           if-no-files-found: error
           compression-level: 0

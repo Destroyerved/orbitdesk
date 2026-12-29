@@ -1,4 +1,4 @@
-// Tells the person at this PC that a newer OrbitDesk Host is out. They download it themselves.
+// Tells the person at this PC that a newer OrbitDesk is out. They download it themselves.
 const { EventEmitter } = require('node:events');
 
 const HOUR = 3600e3;
@@ -9,7 +9,7 @@ class Updates extends EventEmitter {
   constructor({ cfg, version, platform = process.platform, appImage = !!process.env.APPIMAGE, get }) {
     super();
     Object.assign(this, { cfg, version, get });
-    this.file = platform === 'win32' ? 'OrbitDesk-Host-Windows.exe' : `OrbitDesk-Host-Linux.${appImage ? 'AppImage' : 'deb'}`;
+    this.file = platform === 'win32' ? 'OrbitDesk-Windows.exe' : `OrbitDesk-Linux.${appImage ? 'AppImage' : 'deb'}`;
     this.found = null;
   }
 

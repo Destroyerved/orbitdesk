@@ -9,7 +9,7 @@ import { releaseNotes, section } from '../scripts/release-notes.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const FILES = ['package.json', 'package-lock.json', 'CHANGELOG.md', 'server/src/config.js',
-  ...['packages/protocol', 'server', 'host', 'client-desktop', 'cli'].map((p) => `${p}/package.json`)];
+  ...['packages/protocol', 'server', 'host', 'cli'].map((p) => `${p}/package.json`)];
 
 test('every part has the same version', () => {
   assert.deepEqual(check(root).wrong, []);

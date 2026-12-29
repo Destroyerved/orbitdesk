@@ -30,9 +30,9 @@ jobs:
       - name: Check the syntax of every file
         if: runner.os == 'Linux'
         run: |
-          find packages server host client-desktop cli web website scripts demo test -type f \( -name '*.js' -o -name '*.mjs' \) \
+          find packages server host cli web website scripts demo test -type f \( -name '*.js' -o -name '*.mjs' \) \
             -not -path '*/node_modules/*' -not -path '*/vendor/*' \
-            -not -path 'client-desktop/app/*' -not -path 'host/engine/protocol/*' -not -path 'web/lib/protocol/*' \
+            -not -path 'host/app/*' -not -path 'host/engine/protocol/*' -not -path 'web/lib/protocol/*' \
             -print0 | xargs -0 -n1 node --check
 
       # The mouse and keyboard tests need a screen, so Linux gets a virtual one.

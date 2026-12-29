@@ -20,8 +20,8 @@ test('it says so once, and shows it until it is hidden', async () => {
   await updates.look();
   assert.deepEqual(told, ['1.4.0'], 'one notification');
   assert.deepEqual(await updates.view(), {
-    version: '1.4.0', current: '1.3.2', file: 'OrbitDesk-Host-Windows.exe',
-    download: 'https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Host-Windows.exe',
+    version: '1.4.0', current: '1.3.2', file: 'OrbitDesk-Windows.exe',
+    download: 'https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Windows.exe',
     notes: 'https://github.com/Destroyerved/orbitdesk/releases/latest',
   });
   updates.hide();
@@ -46,7 +46,7 @@ test('switched off, it asks nobody and takes the notice away', async () => {
 
 test('each kind of installation gets its own file, and all of them are in the release', async () => {
   const names = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../scripts/release-files.mjs'), 'utf8');
-  for (const [platform, appImage, file] of [['win32', false, 'OrbitDesk-Host-Windows.exe'], ['linux', false, 'OrbitDesk-Host-Linux.deb'], ['linux', true, 'OrbitDesk-Host-Linux.AppImage']]) {
+  for (const [platform, appImage, file] of [['win32', false, 'OrbitDesk-Windows.exe'], ['linux', false, 'OrbitDesk-Linux.deb'], ['linux', true, 'OrbitDesk-Linux.AppImage']]) {
     const { updates } = rig({}, { platform, appImage });
     assert.equal(updates.file, file);
     assert.ok(names.includes(`'${file}'`));
