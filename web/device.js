@@ -1,5 +1,5 @@
 // What this device can do. The same pages run in a browser tab, on a phone's home screen,
-// in the desktop app (window.desktop, see client-desktop/preload.js) and in the Android app
+// in the desktop app (window.desktop, see host/connect/preload.js) and in the Android app
 // (window.phone, see android/app/src/main/java/dev/orbitdesk/app/Phone.java).
 const { phone, desktop } = window;
 
@@ -13,6 +13,7 @@ export const onAndroid = /Android/.test(agent);
 /** Used with fingers. A phone can report a mouse as well, so asking for its pointer is not enough. */
 export const onTouch = inAndroidApp || onIPhone || onAndroid || matchMedia('(pointer: coarse)').matches;
 document.documentElement.classList.toggle('touch', onTouch);
+document.documentElement.classList.toggle('framed', !!desktop?.isDesktop); // next to a sidebar, which is host/ui/shell.html
 export const onHomeScreen = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
 /** How this device appears to the computer it connects to. */
@@ -22,11 +23,8 @@ export const client = {
   kind: desktop?.isDesktop ? 'desktop' : 'web',
 };
 
-/** The app's version and the file that brings a newer one. In a browser the server brings the pages, so there is null. */
-export async function aboutApp() {
-  if (phone) return { version: phone.version(), file: 'OrbitDesk-Android.apk' };
-  return desktop?.about ? desktop.about() : null;
-}
+/** The phone app's version and the file that brings a newer one. The desktop app looks for updates by itself, and in a browser the server brings the pages. */
+export const aboutApp = () => (phone ? { version: phone.version(), file: 'OrbitDesk-Android.apk' } : null);
 
 export async function readClipboard() {
   if (phone) return phone.readClipboard();
@@ -100,7 +98,26 @@ export function inSession(on) {
   wantAwake = on;
   if (phone) phone.inSession(on);
   else if (on) holdLock();
-  else lock?.release();
+  else {
+    lock?.release();
+    if (onAndroid) try { screen.orientation.unlock(); } catch { /* it wasn't locked */ }
+  }
+}
+
+/** Turning the picture by hand, for people whose phone is locked to upright. iPhones don't let pages do it. */
+export const canRotate = inAndroidApp ? phone.canRotate() : onAndroid && !!screen.orientation?.lock;
+
+/** Upright to sideways, or back. It stays that way until the session ends. @param {Element} view what is shown */
+export async function rotate(view) {
+  if (phone) { phone.rotate(); return; }
+  const to = screen.orientation.type.startsWith('portrait') ? 'landscape' : 'portrait';
+  if (!document.fullscreenElement && !onHomeScreen) await view.requestFullscreen(); // browsers only turn a page that fills the screen
+  await screen.orientation.lock(to);
+}
+
+/** A short buzz: the finger was held long enough. */
+export function buzz() {
+  if (phone) phone.buzz(); else navigator.vibrate?.(15);
 }
 
 /**

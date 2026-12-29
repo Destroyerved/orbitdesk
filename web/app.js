@@ -4,8 +4,9 @@ import {
 } from './lib/protocol/index.js';
 import { Terminal } from './vendor/xterm.mjs';
 import { FitAddon } from './vendor/addon-fit.mjs';
-import { createTouchInput, textEdits } from './remote-input.js';
+import { createTouchInput, heldKeys, textEdits } from './remote-input.js';
 import { showPicture } from './remote-picture.js';
+import { createZoom } from './remote-zoom.js';
 import { createSound } from './remote-sound.js';
 import * as here from './device.js';
 
@@ -20,6 +21,7 @@ const state = {
   api: null,
   control: null,
   devices: [],
+  thisPc: null, // in the desktop app: the id of the computer it runs on, if others can reach it
   activeSession: null,
   connecting: null, // the connection attempt in progress, if any
   authMode: 'login', // 'login' | 'register' | 'setup'
@@ -34,6 +36,9 @@ const el = {
   userBadge: document.getElementById('userBadge'),
   userEmailText: document.getElementById('userEmailText'),
   btnSignOut: document.getElementById('btnSignOut'),
+  btnSignOutHere: document.getElementById('btnSignOutHere'),
+  accountEmailText: document.getElementById('accountEmailText'),
+  accountServerText: document.getElementById('accountServerText'),
 
   devicesList: document.getElementById('devicesList'),
 
@@ -41,6 +46,7 @@ const el = {
   authModalTitle: document.getElementById('authModalTitle'),
   authServerGroup: document.getElementById('authServerGroup'),
   authServerInput: document.getElementById('authServerInput'),
+  btnScan: document.getElementById('btnScan'),
   appHint: document.getElementById('appHint'),
   authNameGroup: document.getElementById('authNameGroup'),
   authNameInput: document.getElementById('authNameInput'),
@@ -115,6 +121,13 @@ const el = {
   touchHelp: document.getElementById('touchHelp'),
   btnDisconnectDesktop: document.getElementById('btnDisconnectDesktop'),
   desktopStage: document.getElementById('desktopStage'),
+  remotePicture: document.getElementById('remotePicture'),
+  holdRing: document.getElementById('holdRing'),
+  btnHideKeyboard: document.getElementById('btnHideKeyboard'),
+  btnZoom: document.getElementById('btnZoom'),
+  btnRotate: document.getElementById('btnRotate'),
+  btnScreenMenu: document.getElementById('btnScreenMenu'),
+  screenMenu: document.getElementById('screenMenu'),
   remoteVideo: document.getElementById('remoteVideo'),
   remoteCanvas: document.getElementById('remoteCanvas'),
 
@@ -262,6 +275,17 @@ document.querySelectorAll('.header-nav .nav-link').forEach((link) => {
 });
 
 document.getElementById('navBrand').addEventListener('click', () => switchView('devicesView'));
+window.desktop?.onNavigate(switchView); // its sidebar
+
+/** Shows a screen, terminal or file list over everything else. */
+function showSession(view) {
+  view.classList.add('active');
+  window.desktop?.inSession(true);
+}
+function hideSession(view) {
+  view.classList.remove('active');
+  window.desktop?.inSession(false);
+}
 
 // -------------------------------------------------------------
 // TOFU Host Key Store
@@ -353,24 +377,37 @@ async function connectDeviceWithTofu(opts) {
 // -------------------------------------------------------------
 // Authentication & Initialization
 // -------------------------------------------------------------
+/** The desktop app knows this PC, and signs people in here with the account they just set it up with. */
+async function askDesktop() {
+  const { server, email, thisPc, signIn } = await window.desktop.hello();
+  state.thisPc = thisPc;
+  if (!state.serverUrl) state.serverUrl = server;
+  if (!el.authEmailInput.value) el.authEmailInput.value = email;
+  if (signIn && !state.token) { state.serverUrl = signIn.server; state.token = signIn.token; }
+}
+window.desktop?.onSignIn(() => { if (!state.token) init(); });
+
+let listening = false;
 async function init() {
+  if (window.desktop) await askDesktop();
   el.authServerInput.value = state.serverUrl;
   el.authServerGroup.hidden = !here.inApp;
   el.authServerInput.required = here.inApp;
   state.api = new OrbitApi(state.serverUrl, state.token);
-  here.followKeyboard();
+  if (!listening) here.followKeyboard();
   const offered = new URLSearchParams(location.search).get('server');
   if (offered && here.inApp) offerServer(offered);
 
-  if (window.desktop?.isDesktop) {
+  if (window.desktop && !listening) {
     el.desktopTunnelsSection.hidden = false;
     document.getElementById('orbitCommand').open = false; // the form does the same
-    window.desktop.onTunnelEvent?.((ev) => {
+    window.desktop.onTunnelEvent((ev) => {
       if (ev?.type === 'log') showToast(ev.message, 'info');
       if (ev?.type === 'waiting') showToast(`Waiting for someone at ${ev.deviceName} to allow this…`, 'info');
       renderDesktopTunnels();
     });
   }
+  listening = true;
 
   if (!state.serverUrl) { showAuthModal(); return; }
   try {
@@ -406,18 +443,23 @@ function handleAuthSuccess(user, token) {
   localStorage.setItem('orbit_token', token);
   state.api = new OrbitApi(state.serverUrl, token);
 
-  el.userEmailText.textContent = user.email;
+  el.userEmailText.textContent = el.accountEmailText.textContent = user.email;
+  el.accountServerText.textContent = state.serverUrl.replace(/^https?:\/\//, 'on ');
   el.userBadge.hidden = false;
   el.tabAdmin.hidden = user.role !== 'admin';
 
-  if (window.desktop?.configureTunnels) {
-    window.desktop.configureTunnels({ serverUrl: state.serverUrl, token }).catch(() => {});
-  }
+  window.desktop?.configureTunnels({ serverUrl: state.serverUrl, token }).catch(() => {});
+  tellDesktop();
 
   el.tabTunnels.hidden = here.onTouch; // programs on a phone can't use them
   hideAuthModal();
   connectControlSocket();
   loadDevices();
+}
+
+/** What the desktop app's sidebar offers depends on who is signed in. */
+function tellDesktop() {
+  window.desktop?.tell({ signedIn: !!state.user, email: state.user?.email || '', admin: state.user?.role === 'admin' });
 }
 
 function connectControlSocket() {
@@ -448,7 +490,8 @@ function connectControlSocket() {
     localStorage.removeItem('orbit_token');
     state.token = null;
     state.user = null;
-    window.desktop?.configureTunnels?.({ serverUrl: null, token: null }).catch(() => {});
+    window.desktop?.configureTunnels({ serverUrl: null, token: null }).catch(() => {});
+    tellDesktop();
     setAuthModalMode('login');
     authMessage(err || 'You were signed out. Sign in again.');
     showAuthModal();
@@ -461,6 +504,7 @@ function connectControlSocket() {
 
 function showAuthModal() {
   el.authModal.classList.add('active');
+  if (here.inAndroidApp && !el.authServerInput.value) return; // they may want to scan it, and the phone's keyboard would be in the way
   if (here.inApp && !el.authServerInput.value) el.authServerInput.focus();
   else if (!el.authEmailInput.value) el.authEmailInput.focus();
 }
@@ -482,7 +526,7 @@ function setAuthModalMode(mode) {
   const setup = mode === 'setup';
   el.authModalTitle.textContent = setup ? 'Set up this server' : login ? 'Sign in to OrbitDesk' : 'Create your account';
   el.authIntro.textContent = setup ? 'The first account runs the server: it can invite people and change its settings.'
-    : login ? 'Use the email and password you chose in OrbitDesk Host when you set up your PC.' : 'You need an invite code from the person who runs this server.';
+    : login ? 'Use the email and password you chose when you set up your PC.' : 'You need an invite code from the person who runs this server.';
   el.authNameGroup.hidden = login;
   el.authInviteGroup.hidden = mode !== 'register';
   el.authTotpGroup.hidden = true;
@@ -494,16 +538,19 @@ function setAuthModalMode(mode) {
   authMessage();
 }
 
-el.btnSignOut.addEventListener('click', async () => {
+async function signOut() {
   try { await state.api?.post('/api/auth/logout', {}); } catch {}
   localStorage.removeItem('orbit_token');
   localStorage.removeItem('orbit_full_access');
   state.token = null;
   state.user = null;
   if (state.control) state.control.close();
-  await window.desktop?.configureTunnels?.({ serverUrl: null, token: null }).catch(() => {});
+  await window.desktop?.configureTunnels({ serverUrl: null, token: null }).catch(() => {});
+  tellDesktop();
   window.location.reload();
-});
+}
+el.btnSignOut.addEventListener('click', signOut);
+el.btnSignOutHere.addEventListener('click', signOut);
 
 el.btnToggleAuthMode.addEventListener('click', () => {
   setAuthModalMode(state.authMode === 'login' ? 'register' : 'login');
@@ -554,6 +601,22 @@ function offerServer(address) {
 }
 window.offerServer = offerServer; // the Android app calls it when it is already open
 
+// The QR code that OrbitDesk shows on the PC holds the address. Reading it needs the camera, which only the Android app asks for:
+// in a browser the address is known already, and there the phone's own camera app opens the code.
+let closeScanner = null;
+el.btnScan.hidden = !here.inAndroidApp;
+el.btnScan.addEventListener('click', async () => {
+  const { scanAddress } = await import('./scan.js');
+  const stop = new AbortController();
+  closeScanner = () => stop.abort();
+  const address = await scanAddress(stop.signal);
+  closeScanner = null;
+  if (!address) return;
+  here.buzz();
+  el.authServerInput.value = address;
+  (el.authEmailInput.value ? el.authPasswordInput : el.authEmailInput).focus();
+});
+
 // -------------------------------------------------------------
 // Computers
 // -------------------------------------------------------------
@@ -562,6 +625,7 @@ async function loadDevices() {
   try {
     const { devices = [] } = await state.api.get('/api/devices');
     state.devices = devices;
+    if (window.desktop) await askDesktop();
     renderDevices();
     populateTunnelDevices();
   } catch (err) {
@@ -581,7 +645,7 @@ function howLong(seconds) {
 /** One line about a computer: what it runs and how busy it is, or how long it has been gone. */
 function deviceFacts(d) {
   const info = d.info || {};
-  const parts = [];
+  const parts = d.id === state.thisPc ? ['The PC you\'re using'] : [];
   const system = String(info.os || '').replace(/\s*\(.*\)$/, '');
   if (system) parts.push(system);
   if (d.online) {
@@ -604,41 +668,45 @@ function deviceRow(d) {
       h('button', { onclick: act('rename') }, 'Rename'),
       h('button', { onclick: act('share') }, 'Share'),
       h('button', { class: 'btn-danger', onclick: act('delete') }, 'Remove')));
+  const canOpen = d.online && d.id !== state.thisPc; // its own screen inside its own screen helps nobody
   const row = h('article', { class: 'pc' },
     h('div', {},
-      h('button', { class: `tape${d.online ? '' : ' off'}`, disabled: !d.online, title: d.online ? `Open the screen of ${d.name}` : null, onclick: act('desktop') }, d.name),
+      h('button', { class: `tape${d.online ? '' : ' off'}`, disabled: !canOpen, title: canOpen ? `Open the screen of ${d.name}` : null, onclick: act('desktop') }, d.name),
       facts),
     h('div', { class: 'pc-actions' },
-      d.online && [
+      canOpen && [
         h('button', { class: 'btn btn-primary', onclick: act('desktop') }, 'Screen'),
         h('button', { class: 'btn', onclick: act('shell') }, 'Terminal'),
         h('button', { class: 'btn', onclick: act('files') }, 'Files'),
-      ],
-      more || h('span', { class: 'more-gap' })));
+      ]),
+    more);
   return { row, facts };
 }
 
 const asleepNote = h('p', { class: 'pcs-note quiet' }, 'A computer can be opened while it is on, awake and connected to the internet.');
+const onlyThisNote = h('p', { class: 'pcs-note quiet' }, 'This is the only computer here so far. To open it from your phone or another computer, look under ',
+  h('button', { class: 'link', onclick: () => window.desktop.showThisPc() }, 'This PC'), '.');
 
 function renderDevices() {
   if (!state.devices.length) {
     deviceRows.clear();
     el.devicesList.replaceChildren(h('div', { class: 'pcs-empty' },
       h('p', {}, h('strong', {}, 'No computers here yet.')),
-      h('p', { class: 'quiet' }, 'Install OrbitDesk Host on the computer you want to reach. Then press Add a computer here, and it tells you what to enter there.')));
+      h('p', { class: 'quiet' }, 'Install OrbitDesk on the computer you want to reach. Then press Add a computer here, and it tells you what to enter there.')));
     return;
   }
   // Status updates arrive every few seconds. Rebuild a row only when more than its
   // numbers changed, so an open menu or keyboard focus survives.
   const online = (d) => (d.online ? 0 : 1);
   const rows = [...state.devices].sort((a, b) => online(a) - online(b)).map((d) => {
-    const look = JSON.stringify([d.name, !!d.online, d.owner]);
+    const look = JSON.stringify([d.name, !!d.online, d.owner, d.id === state.thisPc]);
     let entry = deviceRows.get(d.id);
     if (entry?.look === look) entry.facts.textContent = deviceFacts(d);
     else { entry = { ...deviceRow(d), look }; deviceRows.set(d.id, entry); }
     return entry.row;
   });
-  if (!state.devices.some((d) => d.online)) rows.push(asleepNote);
+  if (state.devices.every((d) => d.id === state.thisPc)) rows.push(onlyThisNote);
+  else if (!state.devices.some((d) => d.online)) rows.push(asleepNote);
   const shown = [...el.devicesList.children];
   if (rows.length !== shown.length || rows.some((r, i) => r !== shown[i])) el.devicesList.replaceChildren(...rows);
 }
@@ -703,7 +771,7 @@ function promptHostPin(device, reason) {
 const closedText = (device, reason) => (reason && !/^(closed|disconnected|bye)$/i.test(reason) ? `${device.name}: ${reason}` : `Disconnected from ${device.name}.`);
 
 async function startDesktopSession(device) {
-  el.remoteDesktopView.classList.add('active');
+  showSession(el.remoteDesktopView);
   el.sessionDeviceName.textContent = device.name;
   el.sessionTransportPill.textContent = '';
   el.sessionViewOnlyBadge.hidden = true;
@@ -713,6 +781,7 @@ async function startDesktopSession(device) {
   el.btnSound.hidden = true;
   el.sessionStateText.textContent = 'Connecting…';
   resetScreen();
+  el.btnRotate.hidden = !here.canRotate;
 
   try {
     const mux = await connectForView({
@@ -738,6 +807,7 @@ async function startDesktopSession(device) {
       el.selectPowerAction.hidden = !p?.power;
       el.btnGetClipboard.hidden = el.btnSyncClipboard.hidden = !p?.clipboard;
       el.btnSound.hidden = !(mux.host?.sound && p?.control); // also there while it's turned off, to say where to turn it on
+      if (here.onTouch && !p?.control) showToast(`You can only watch ${device.name}.`); // the bar that says so is hidden sideways
     };
     updatePermsUi(perms);
     el.touchHelp.hidden = !here.onTouch || !!localStorage.getItem('orbit_touch_help');
@@ -777,9 +847,10 @@ async function startDesktopSession(device) {
 
     const sound = createSound({ mux, channels: CH, here: /^\w+:\/\/(localhost|127\.|\[::1\])/.test(state.serverUrl), onChange: (on) => el.btnSound.setAttribute('aria-pressed', on) });
     state.activeSession.sound = sound;
-    const picture = showPicture({ mux, video: el.remoteVideo, canvas: el.remoteCanvas, channels: CH, onVideo: sound.direct });
+    const zoom = setupZoom();
+    const picture = showPicture({ mux, video: el.remoteVideo, canvas: el.remoteCanvas, channels: CH, onVideo: sound.direct, onSize: zoom.picture });
     setupWebRtcViewer(mux, picture, sound);
-    setupInputHandlers(mux);
+    setupInputHandlers(mux, zoom);
   } catch (err) {
     if (el.remoteDesktopView.classList.contains('active')) showFailure(err);
     closeDesktopSession();
@@ -830,6 +901,32 @@ async function setupWebRtcViewer(mux, picture, sound) {
   }
 }
 
+/** Puts the picture in its place: all of it in view at first, and with fingers as large as they like. */
+function setupZoom() {
+  const stage = el.desktopStage;
+  const zoom = createZoom(({ x, y, width, height, zoom: by }) => {
+    const { style } = el.remotePicture;
+    style.width = `${width}px`;
+    style.height = `${height}px`;
+    style.transform = `translate(${x}px, ${y}px) scale(${by})`;
+    const into = by > 1.01;
+    el.btnZoom.setAttribute('aria-pressed', into);
+    el.btnZoom.lastElementChild.textContent = into ? 'Zoom out' : 'Zoom in';
+  });
+  let last = { x: 0.5, y: 0.5 }; // where they clicked last, which is where they are about to type
+  const typing = () => document.activeElement === el.remoteTextInput;
+  const watch = new ResizeObserver(() => { // the phone was turned, its keyboard opened, or the window changed
+    zoom.resize(stage.clientWidth, stage.clientHeight, typing());
+    if (typing()) zoom.show(last);
+  });
+  watch.observe(stage);
+  el.btnZoom.onclick = () => zoom.toggle(last);
+  return Object.assign(zoom, {
+    clicked(at) { last = at; },
+    stop() { watch.disconnect(); el.btnZoom.onclick = null; el.btnZoom.setAttribute('aria-pressed', false); el.btnZoom.lastElementChild.textContent = 'Zoom in'; },
+  });
+}
+
 /** Opens the phone's keyboard and types what it produces on the remote PC. */
 function setupRemoteTyping(sendEvent) {
   const box = el.remoteTextInput;
@@ -843,13 +940,28 @@ function setupRemoteTyping(sendEvent) {
     refill();
     box.focus();
   };
-  // Keep the box focused when its own button is pressed, so the click can close it.
-  el.btnRemoteKeyboard.onpointerdown = (e) => e.preventDefault();
-  box.onfocus = () => el.btnRemoteKeyboard.classList.add('active');
-  box.onblur = () => el.btnRemoteKeyboard.classList.remove('active');
+  el.btnHideKeyboard.onclick = () => box.blur();
+
+  const holdButtons = [...document.querySelectorAll('#screenKeys [data-hold]')];
+  const held = heldKeys((codes) => holdButtons.forEach((b) => b.setAttribute('aria-pressed', codes.has(b.dataset.hold))));
+  for (const b of holdButtons) b.onclick = () => held.toggle(b.dataset.hold);
+
+  // While typing, the keys that phones don't have take the place of the other buttons.
+  box.onfocus = () => el.remoteDesktopView.classList.add('keys-open');
+  box.onblur = () => { el.remoteDesktopView.classList.remove('keys-open'); held.clear(); };
+
+  // Android's Back button hides the keyboard and leaves the box as it was, so watch for the room it gives back.
+  const shown = window.visualViewport;
+  let least = null;
+  const onShown = () => {
+    if (document.activeElement !== box) { least = null; return; }
+    if (least?.width !== shown.width) least = { width: shown.width, height: shown.height }; // it was turned
+    else if (shown.height > least.height + 120) { least = null; box.blur(); } else least.height = Math.min(least.height, shown.height);
+  };
+  shown?.addEventListener('resize', onShown);
 
   box.oninput = (e) => {
-    const events = textEdits(last, box.value);
+    const events = held.apply(textEdits(last, box.value));
     if (events.length) sendEvent(events);
     last = box.value;
     // Not while a word is still being composed: that would cancel it.
@@ -861,16 +973,19 @@ function setupRemoteTyping(sendEvent) {
   box.onkeydown = (e) => { if (!isPlainText(e)) { e.preventDefault(); sendEvent(['kd', e.code]); } };
   box.onkeyup = (e) => { if (!isPlainText(e)) { e.preventDefault(); sendEvent(['ku', e.code]); } };
 
-  return () => {
-    box.blur();
-    for (const k of ['oninput', 'onfocus', 'onblur', 'onkeydown', 'onkeyup']) box[k] = null;
-    el.btnRemoteKeyboard.onclick = null;
-    el.btnRemoteKeyboard.onpointerdown = null;
-    el.btnRemoteKeyboard.classList.remove('active');
+  return {
+    held,
+    stop() {
+      box.blur();
+      shown?.removeEventListener('resize', onShown);
+      for (const k of ['oninput', 'onfocus', 'onblur', 'onkeydown', 'onkeyup']) box[k] = null;
+      for (const b of [el.btnRemoteKeyboard, el.btnHideKeyboard, ...holdButtons]) b.onclick = null;
+      el.remoteDesktopView.classList.remove('keys-open');
+    },
   };
 }
 
-function setupInputHandlers(mux) {
+function setupInputHandlers(mux, zoom) {
   const target = el.desktopStage;
   let lastMoveSent = 0;
 
@@ -920,8 +1035,20 @@ function setupInputHandlers(mux) {
   };
 
   // preventDefault() stops the browser from repeating every tap as a mouse click.
-  const touch = createTouchInput({ send: sendEvent, toRemote: getCoords });
-  target.ontouchstart = (e) => { e.preventDefault(); touch.start(e.touches); };
+  const inStage = (x, y) => { const r = target.getBoundingClientRect(); return [x - r.left, y - r.top]; };
+  const touch = createTouchInput({
+    send: sendEvent,
+    toRemote: (x, y) => { const at = getCoords(x, y); zoom.clicked(at); return at; },
+    zoom: { get zoomed() { return zoom.zoomed; }, pan: zoom.pan, pinch: (x, y, by) => zoom.pinch(...inStage(x, y), by) },
+    onHold(at) {
+      el.holdRing.hidden = !at;
+      if (!at) return;
+      const [x, y] = inStage(at.clientX, at.clientY);
+      Object.assign(el.holdRing.style, { left: `${x}px`, top: `${y}px` });
+      here.buzz();
+    },
+  });
+  target.ontouchstart = (e) => { e.preventDefault(); closeScreenMenu(); touch.start(e.touches); };
   target.ontouchmove = (e) => {
     e.preventDefault();
     const now = performance.now();
@@ -930,9 +1057,9 @@ function setupInputHandlers(mux) {
     touch.move(e.touches);
   };
   target.ontouchend = (e) => { e.preventDefault(); touch.end(e.touches.length, e.changedTouches[0]); };
-  target.ontouchcancel = (e) => touch.end(e.touches.length);
+  target.ontouchcancel = () => touch.cancel();
 
-  const stopTyping = setupRemoteTyping(sendEvent);
+  const typing = setupRemoteTyping(sendEvent);
 
   const onKeyDown = (e) => {
     if (!canControl() || state.activeSession.type !== 'desktop') return;
@@ -963,12 +1090,15 @@ function setupInputHandlers(mux) {
       target.ontouchmove = null;
       target.ontouchend = null;
       target.ontouchcancel = null;
-      stopTyping();
+      typing.stop();
+      zoom.stop();
+      el.holdRing.hidden = true;
       el.selectDisplaySource.onchange = null;
     };
   }
 
-  document.querySelectorAll('.vk-key').forEach((btn) => {
+  document.getElementById('screenKeys').onpointerdown = (e) => e.preventDefault(); // the phone's keyboard stays open
+  document.querySelectorAll('#screenKeys [data-vk]').forEach((btn) => {
     btn.onclick = () => {
       const vk = btn.getAttribute('data-vk');
       if (vk === 'cad') {
@@ -981,15 +1111,14 @@ function setupInputHandlers(mux) {
         const keyMap = {
           esc: 'Escape',
           tab: 'Tab',
-          enter: 'Enter',
-          backspace: 'Backspace',
+          delete: 'Delete',
           up: 'ArrowUp',
           down: 'ArrowDown',
           left: 'ArrowLeft',
           right: 'ArrowRight',
         };
         const code = keyMap[vk];
-        if (code) sendEvent([['kd', code], ['ku', code]]);
+        if (code) sendEvent(typing.held.press(code));
       }
     };
   });
@@ -1014,18 +1143,31 @@ function closeDesktopSession() {
   resetScreen();
   here.inSession(false);
   leaveFullScreen();
-  el.remoteDesktopView.classList.remove('active');
+  closeScreenMenu();
+  hideSession(el.remoteDesktopView);
 }
 
 el.btnDisconnectDesktop.addEventListener('click', closeDesktopSession);
+document.getElementById('btnLeaveScreen').addEventListener('click', closeDesktopSession);
+
+// On a phone, what isn't needed all the time is in a menu.
+function closeScreenMenu() {
+  el.remoteDesktopView.classList.remove('menu-open');
+  el.btnScreenMenu.setAttribute('aria-expanded', false);
+}
+el.btnScreenMenu.addEventListener('click', () => el.btnScreenMenu.setAttribute('aria-expanded', el.remoteDesktopView.classList.toggle('menu-open')));
+el.screenMenu.addEventListener('click', (e) => { if (e.target.closest('button')) closeScreenMenu(); });
+el.screenMenu.addEventListener('change', closeScreenMenu);
+document.getElementById('btnShowTouchHelp').addEventListener('click', () => { el.touchHelp.hidden = false; });
+el.btnRotate.addEventListener('click', () => here.rotate(el.remoteDesktopView).catch(() => showToast('This browser doesn\'t let a page turn. Turn off the rotation lock of your phone instead.', 'error')));
 
 // With fingers on a small screen the picture needs all of it, so the buttons go as well.
 // iPhones have no full screen for pages, so there it is only the buttons.
 el.btnToggleFullscreen.addEventListener('click', () => {
   const view = el.remoteDesktopView;
-  if (document.fullscreenElement) { document.exitFullscreen(); return; }
   if (here.onTouch || !view.requestFullscreen) view.classList.add('whole');
-  view.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  if (!document.fullscreenElement) view.requestFullscreen?.().catch(() => {});
 });
 function leaveFullScreen() {
   el.remoteDesktopView.classList.remove('whole');
@@ -1130,7 +1272,7 @@ function shellKeys(term, send) {
 }
 
 async function startTerminalSession(device) {
-  el.remoteTerminalView.classList.add('active');
+  showSession(el.remoteTerminalView);
   el.termDeviceName.textContent = device.name;
   el.terminalContainer.replaceChildren(h('p', { class: 'quiet' }, `Connecting to ${device.name}…`));
 
@@ -1236,7 +1378,7 @@ function closeTerminalSession() {
   s?.cleanupTerm?.();
   if (s?.mux) s.mux.close();
   here.inSession(false);
-  el.remoteTerminalView.classList.remove('active');
+  hideSession(el.remoteTerminalView);
 }
 
 el.btnDisconnectTerminal.addEventListener('click', closeTerminalSession);
@@ -1270,7 +1412,7 @@ function parentRemotePath(p) {
 const fileMessage = (text) => el.fileTableBody.replaceChildren(h('tr', {}, h('td', { colspan: 4 }, text)));
 
 async function startFilesSession(device) {
-  el.remoteFilesView.classList.add('active');
+  showSession(el.remoteFilesView);
   el.filesDeviceName.textContent = device.name;
   fileMessage(`Connecting to ${device.name}…`);
 
@@ -1349,14 +1491,18 @@ function fileRow(item) {
   const name = item.isDir
     ? h('button', { class: 'link', onclick: () => loadRemoteDirectory(item.path) }, item.name)
     : item.name;
-  return h('tr', { class: item.isDir ? 'folder' : null, onclick: (e) => { if (item.isDir && !e.target.closest('button')) loadRemoteDirectory(item.path); } },
-    h('td', {}, name),
+  const changed = item.mtime ? when(item.mtime) : '';
+  const actions = [
+    !item.isDir && h('button', { class: 'link', onclick: () => downloadRemoteFile(item.path, item.name) }, 'Download'),
+    h('button', { class: 'link', onclick: rename }, 'Rename'),
+    h('button', { class: 'link bad', onclick: remove }, 'Delete')];
+  return h('tr', { class: item.isDir ? 'folder' : null, onclick: (e) => { if (item.isDir && !e.target.closest('button, .more')) loadRemoteDirectory(item.path); } },
+    h('td', {}, name, h('span', { class: 'file-facts' }, [!item.isDir && formatBytes(item.size), changed].filter(Boolean).join(', '))),
     h('td', { class: 'num' }, item.isDir ? '' : formatBytes(item.size)),
-    h('td', {}, item.mtime ? when(item.mtime) : ''),
-    h('td', {},
-      !item.isDir && h('button', { class: 'link', onclick: () => downloadRemoteFile(item.path, item.name) }, 'Download'),
-      h('button', { class: 'link', onclick: rename }, 'Rename'),
-      h('button', { class: 'link bad', onclick: remove }, 'Delete')));
+    h('td', {}, changed),
+    h('td', {}, here.onTouch
+      ? h('details', { class: 'more' }, h('summary', { class: 'btn btn-small', 'aria-label': `More for ${item.name}` }, 'More'), h('div', {}, actions))
+      : actions));
 }
 
 async function downloadRemoteFile(remotePath, fileName) {
@@ -1482,7 +1628,7 @@ function closeFilesSession() {
   state.activeSession = null;
   state.connecting = null;
   if (s?.mux) s.mux.close();
-  el.remoteFilesView.classList.remove('active');
+  hideSession(el.remoteFilesView);
 }
 
 el.btnDisconnectFiles.addEventListener('click', closeFilesSession);
@@ -1505,7 +1651,7 @@ function populateTunnelDevices() {
 }
 
 async function renderDesktopTunnels() {
-  if (!window.desktop?.isDesktop) return;
+  if (!window.desktop) return;
   populateTunnelDevices();
   try {
     const list = await window.desktop.listTunnels();
@@ -1527,7 +1673,6 @@ el.tunnelProgramSelect.addEventListener('change', () => {
 
 el.tunnelForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!window.desktop?.startTunnel) return;
   const deviceId = el.tunnelDeviceSelect.value;
   const dev = state.devices.find((d) => d.id === deviceId);
   if (!dev) return showToast('Pick a computer that is online.', 'error');
@@ -1910,6 +2055,7 @@ function formatBytes(bytes) {
 window.goBack = () => {
   const open = (id) => document.getElementById(id).classList.contains('active');
   if (closeDialog) closeDialog(null);
+  else if (closeScanner) closeScanner();
   else if (open('pinModal')) el.btnCancelPin.click();
   else if (open('hostKeyModal')) el.btnAbortHostKey.click();
   else if (open('newKeyModal')) el.btnAbortNewKey.click();
@@ -1918,7 +2064,8 @@ window.goBack = () => {
   else if (open('remoteFilesView')) {
     if (state.activeSession && parentRemotePath(currentRemotePath) !== currentRemotePath) el.btnFileUp.click();
     else closeFilesSession();
-  } else if (el.remoteDesktopView.classList.contains('whole')) leaveFullScreen();
+  } else if (el.remoteDesktopView.classList.contains('menu-open')) closeScreenMenu();
+  else if (el.remoteDesktopView.classList.contains('whole')) leaveFullScreen();
   else if (open('remoteDesktopView')) leaveSession(closeDesktopSession);
   else if (open('remoteTerminalView')) leaveSession(closeTerminalSession);
   else if (open('authModal') || open('devicesView')) return false;
@@ -1945,9 +2092,9 @@ function showAppHint() {
 }
 showAppHint();
 
-/** In the desktop and Android apps: says when a newer one is out. */
+/** In the Android app: says when a newer one is out. */
 async function lookForUpdate() {
-  const about = await here.aboutApp();
+  const about = here.aboutApp();
   if (!about) return;
   const [box, panel] = [document.getElementById('checkUpdates'), document.getElementById('appPanel')];
   document.getElementById('appVersion').textContent = `Version ${about.version}`;
@@ -1965,11 +2112,7 @@ async function lookForUpdate() {
     if (!show) return;
     el.appHint.classList.add('news');
     el.appHint.replaceChildren(
-      h('span', {}, h('strong', {}, `OrbitDesk ${version} is out. `), about.file.endsWith('.deb')
-        ? 'Install the downloaded file like any other package, then open OrbitDesk again.'
-        : about.file.endsWith('.AppImage')
-          ? 'Close OrbitDesk, then open the downloaded file in place of the old one.'
-          : 'Open the downloaded file to update. You stay signed in.'),
+      h('span', {}, h('strong', {}, `OrbitDesk ${version} is out. `), 'Open the downloaded file to update. You stay signed in.'),
       h('span', { class: 'app-hint-actions' },
         h('a', { href: downloadLink(about.file), target: '_blank', rel: 'noopener' }, 'Download'),
         h('a', { href: NEWEST, target: '_blank', rel: 'noopener' }, "What's new"),
