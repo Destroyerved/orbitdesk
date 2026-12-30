@@ -13,7 +13,7 @@ function rig(t, state = {}, options = {}) {
   fs.writeFileSync(file, JSON.stringify(state));
   const tunnel = new QuickTunnel({
     dir: path.join(dir, 'own'), installed: () => [process.execPath, path.join(__dirname, 'fake-cloudflared.cjs'), file],
-    probe: async () => true, pause: 20, ...options,
+    probe: async () => 'open', pause: 20, every: 20, ...options,
   });
   t.after(async () => { tunnel.stop(); await new Promise((r) => setTimeout(r, 100)); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   const read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -78,10 +78,57 @@ test('Stop ends it for good, also while it is starting', async (t) => {
 
 test('keeps trying in the background until it works', async (t) => {
   let tries = 0;
-  const { tunnel } = rig(t, {}, { probe: async () => { if (++tries < 3) throw new Error('offline'); return true; } });
+  const { tunnel, read } = rig(t, { failFirst: 2 });
+  tunnel.on('address', () => tries++);
   await tunnel.keep(7443);
-  assert.equal(tries, 3);
+  assert.equal(tries, 1);
+  assert.equal(read().runs.length, 3);
   assert.match(tunnel.url, /^https:\/\/test-number-3\./);
+});
+
+/** Answers of the check in this order; the last one stays. */
+const answers = (...list) => async () => (list.length > 1 ? list.shift() : list[0]);
+
+test('an address nobody can open yet is not called ready, and is kept until it opens', async (t) => {
+  let state = 'closed';
+  const { tunnel, read } = rig(t, {}, { probe: async () => state });
+  const opened = [];
+  tunnel.on('open', (url) => opened.push(url));
+  const r = await tunnel.start(7443);
+  assert.equal(r.ready, false);
+  assert.equal(tunnel.open, false);
+  assert.deepEqual(opened, []);
+  const open = new Promise((resolve) => tunnel.once('open', resolve));
+  state = 'open';
+  assert.equal(await open, r.url);
+  assert.equal(tunnel.open, true);
+  assert.equal(read().runs.length, 1, 'waiting never costs the address');
+});
+
+test('an address that stops opening is replaced, though the program still runs', async (t) => {
+  const { tunnel } = rig(t, {}, { every: 2, probe: answers('open', 'closed', 'closed', 'closed', 'open') });
+  const seen = [];
+  const back = new Promise((resolve) => tunnel.on('address', (url) => { seen.push(url); if (seen.length === 3) resolve(); }));
+  assert.equal((await tunnel.start(7443)).ready, true);
+  await back;
+  assert.deepEqual(seen, ['https://test-number-1.trycloudflare.com', '', 'https://test-number-2.trycloudflare.com']);
+});
+
+test('a PC without internet keeps its address, and so does one bad moment', async (t) => {
+  const { tunnel, read } = rig(t, {}, { every: 1, probe: answers('open', 'unknown', 'unknown', 'unknown', 'unknown', 'closed', 'closed', 'open', 'closed', 'closed', 'open') });
+  const { url } = await tunnel.start(7443);
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(tunnel.url, url);
+  assert.equal(tunnel.open, true);
+  assert.equal(read().runs.length, 1);
+});
+
+test('a network that stops the usual connection gets the one over TCP', async (t) => {
+  const { tunnel, read } = rig(t, { onlyHttp2: true }, { connectSeconds: 1.5 });
+  const { url } = await tunnel.start(7443);
+  assert.equal(url, 'https://test-number-2.trycloudflare.com');
+  assert.doesNotMatch(read().runs[0], /--protocol/);
+  assert.match(read().runs[1], /--protocol http2 --url/);
 });
 
 test('downloads the program once, checked against the published checksum and signature', async (t) => {

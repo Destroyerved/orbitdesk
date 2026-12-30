@@ -53,8 +53,8 @@ section > h1 { margin-bottom: 4px; }
 .panel > summary { font-weight: 650; }
 .panel[open] > summary { margin-bottom: 14px; }
 
-.reach { display: grid; grid-template-columns: 1fr auto; gap: 20px; padding: 14px 0; border-top: 1px solid var(--line); }
-.reach:first-child { border-top: 0; padding-top: 0; }
+.reach { display: grid; grid-template-columns: 1fr auto; gap: 20px; padding-bottom: 14px; }
+.reach:not([hidden]) ~ .reach { padding-top: 14px; border-top: 1px solid var(--line); }
 .reach .hint { margin-top: 8px; }
 #reachSsh { grid-template-columns: 1fr; }
 .reach img { border: 6px solid #fff; border-radius: 3px; }

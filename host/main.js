@@ -327,6 +327,7 @@ const serverView = () => ({
   port: server.port,
   localUrl: server.running ? server.localUrl : null,
   publicUrl: cfg.get('embeddedServer').exposure === 'cloudflare' ? tunnel.url : cfg.get('embeddedServer').publicUrl || '',
+  opens: cfg.get('embeddedServer').exposure !== 'cloudflare' || tunnel.open, // false while Cloudflare hasn't published the address yet
 });
 
 uiHandle('ui:get', async () => ({
@@ -482,23 +483,27 @@ async function quickAddress() {
   if (!server.running) throw new Error('Start the server first.');
   startingTunnel = true;
   settingUp = (async () => {
-    const { url, ready } = await tunnel.start(server.port, (step, status, text) => toUi('anywhere', { step, status, text }));
+    const { ready } = await tunnel.start(server.port, (step, status, text) => toUi('anywhere', { step, status, text }));
     const es = cfg.get('embeddedServer');
     if (es.exposure === 'funnel') await anywhere.turnOff({ webPort: publicPort(), ssh: false });
     cfg.set({ embeddedServer: { ...es, exposure: 'cloudflare', publicUrl: '' } });
-    server.setPublicUrl(url);
-    return { url, ready, config: cfg.publicView(), server: serverView() };
-  })().finally(() => { settingUp = null; startingTunnel = false; });
+    server.setPublicUrl(ready ? tunnel.url : '');
+    return { config: cfg.publicView(), server: serverView() };
+  })().catch((err) => { tunnel.stop(); throw err; }).finally(() => { settingUp = null; startingTunnel = false; });
   return settingUp;
 }
 
-/** The tunnel got another address by itself: after a start of the PC, or after losing its connection. */
-tunnel.on('address', (url) => {
+/** The tunnel got another address by itself, after a start of the PC or after losing the old one. It isn't of use yet. */
+tunnel.on('address', () => {
+  if (startingTunnel || cfg.get('embeddedServer').exposure !== 'cloudflare') return;
+  server.setPublicUrl('');
+  toUi('server', serverView());
+});
+tunnel.on('open', (url) => {
   if (startingTunnel || cfg.get('embeddedServer').exposure !== 'cloudflare') return;
   server.setPublicUrl(url);
   toUi('server', serverView());
-  if (!url) return;
-  const note = new Notification({ title: 'OrbitDesk has a new web address', body: `${url}/app`, icon: ICON });
+  const note = new Notification({ title: 'Your web address is ready', body: `${url}/app`, icon: ICON });
   note.on('click', () => openWindow('pc'));
   note.show();
 });

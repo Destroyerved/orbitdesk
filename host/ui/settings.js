@@ -110,7 +110,7 @@ const exposure = () => config.embeddedServer?.exposure || 'none';
 const isPublic = () => exposure() !== 'none' && !!server.publicUrl;
 
 async function renderReach() {
-  const web = hasWeb() && isPublic();
+  const web = hasWeb() && isPublic() && server.opens;
   const quick = hasWeb() && exposure() === 'cloudflare';
   const on = web || quick || !!config.sshCommand;
   $('reachProgress').hidden = !busy;
@@ -122,23 +122,33 @@ async function renderReach() {
     : `The server at ${config.serverUrl} already lets you reach this PC in a browser. This adds SSH from outside, through Tailscale.`;
   $('reachWays').hidden = !hasWeb();
 
+  $('reachWaiting').hidden = !quick || web;
+  if (quick && !web) {
+    const made = !!server.publicUrl;
+    $('waitingTitle').textContent = made ? 'Your web address is on its way' : 'Getting a web address';
+    $('waitingText').textContent = made
+      ? 'Cloudflare needs a few minutes before a new address opens, and at busy times up to half an hour. OrbitDesk keeps checking and tells you when it works. You can close this window.'
+      : 'OrbitDesk is asking Cloudflare for one. This needs an internet connection.';
+    $('waitingUrl').hidden = !made;
+    $('waitingUrl').querySelector('code').textContent = made ? `${server.publicUrl}/app` : '';
+  }
   $('reachWeb').hidden = !web;
   if (web) {
     const url = `${server.publicUrl.replace(/\/$/, '')}/app`;
     if ($('webUrl').textContent !== url) { $('webUrl').textContent = url; $('qrImage').src = await host.qr(url); }
     $('ownerText').textContent = config.ownerEmail || 'your account';
   }
-  for (const el of $('reachOn').children) if (el.id !== 'reachWeb') el.hidden = busy;
+  for (const el of $('reachOn').children) if (!['reachWeb', 'reachWaiting'].includes(el.id)) el.hidden = busy;
   if (busy) return;
   $('reachSsh').hidden = !config.sshCommand;
   $('sshText').textContent = config.sshCommand || '';
   $('btnAddSsh').hidden = !!config.sshCommand || quick;
-  $('reachQuick').hidden = $('btnStay').hidden = !quick;
+  $('reachQuick').hidden = !quick || !web;
+  $('btnStay').hidden = !quick;
 
   const funnel = exposure() === 'funnel';
   const usesTailscale = funnel || !!config.sshCommand;
-  const problem = quick && !server.publicUrl ? 'Getting a new address from Cloudflare. This needs an internet connection.'
-    : !reach || !usesTailscale ? ''
+  const problem = !reach || !usesTailscale ? ''
     : !reach.installed ? 'Tailscale was removed from this PC, so these addresses no longer work.'
       : !reach.running ? 'Tailscale is not connected, so these addresses don’t work right now.'
         : funnel && !reach.web ? 'The web address was turned off in Tailscale.'
@@ -188,7 +198,8 @@ async function setUpReach(way, ssh = false) {
     if (plain(err) !== 'Stopped.') showError('reachError', plain(err));
   } finally {
     busy = false;
-    await refreshReach();
+    renderReach();
+    await refreshReach(); // asks Tailscale, which can take seconds
   }
 }
 

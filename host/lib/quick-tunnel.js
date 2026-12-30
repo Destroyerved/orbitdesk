@@ -2,10 +2,16 @@
 //
 // The address is new every time the tunnel starts, so this is for trying OrbitDesk out.
 // lib/anywhere.js makes one that stays.
+//
+// cloudflared says it is connected long before anybody can open the address: Cloudflare publishes
+// the name seconds, but often many minutes later (https://github.com/cloudflare/cloudflared/issues/1835).
+// It also keeps running when its tunnel is gone. So the address itself is what gets checked.
 const { spawn, execFile } = require('node:child_process');
 const { createHash } = require('node:crypto');
+const dns = require('node:dns').promises;
 const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
+const https = require('node:https');
 const path = require('node:path');
 
 const RELEASE = 'https://api.github.com/repos/cloudflare/cloudflared/releases/latest';
@@ -18,7 +24,8 @@ const FILES = {
   'linux-arm64': 'cloudflared-linux-arm64',
 };
 const MAX_AGE = 60 * 24 * 3600e3; // our own copy is renewed after this long
-const START_SECONDS = 45;
+const NEVER_OPENED = 720; // looks, so an hour. Waiting beats a new address, because that starts from the beginning.
+const NOT_OPEN_ANY_MORE = 3; // looks in a row, a minute apart
 
 // Its error messages mention api.trycloudflare.com, which is not an address for this PC.
 const ADDRESS = /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com(?=[\s|"]|$)/m;
@@ -34,34 +41,73 @@ function signer(file) {
   });
 }
 
-/**
- * Whether the address opens. The name is new, so it is first looked up at Cloudflare: asking
- * the PC's own DNS too early would make it remember for a while that there is no such name.
- */
-async function opens(url) {
-  const { hostname } = new URL(url);
-  for (let i = 0; i < 15; i++) {
-    try {
-      const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${hostname}&type=A`, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(5000) });
-      if ((await r.json()).Answer?.length) break;
-    } catch { /* try again */ }
-    await sleep(1500);
-  }
-  for (let i = 0; i < 5; i++) {
-    try { if ((await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(8000) })).ok) return true; } catch { /* not yet */ }
-    await sleep(1500);
-  }
-  return false;
+let nameServers; // Cloudflare's own ones for these addresses
+
+/** Asks one DNS server for the addresses of a name. [] means there is no such name, null that it didn't answer. */
+async function ask(resolver, name) {
+  const answers = await Promise.all([resolver.resolve4(name), resolver.resolve6(name)].map((p) => p.catch((err) => (/^(ENOTFOUND|ENODATA)$/.test(err.code) ? [] : null))));
+  const known = answers.filter(Boolean);
+  return known.length ? known.flat() : null;
 }
 
-/** Emits 'address' with the new address, or '' while there is none. */
+/** The same over HTTPS, for networks that let nobody ask other DNS servers. */
+async function askOverHttps(name) {
+  try {
+    const answers = await Promise.all(['A', 'AAAA'].map(async (type) => {
+      const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${name}&type=${type}`, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(5000) });
+      return (await r.json()).Answer || [];
+    }));
+    return answers.flat().filter((a) => a.type === 1 || a.type === 28).map((a) => a.data);
+  } catch { return null; }
+}
+
+/**
+ * Where a new name leads. Cloudflare's own name servers are asked first: every other DNS server,
+ * also this PC's, would remember for a while that the name doesn't exist, and keep saying so.
+ */
+async function lookUp(name) {
+  try {
+    if (!nameServers) {
+      const names = await dns.resolveNs('trycloudflare.com');
+      nameServers = (await Promise.all(names.map((n) => dns.resolve4(n)))).flat();
+    }
+    const resolver = new dns.Resolver({ timeout: 3000, tries: 1 });
+    resolver.setServers(nameServers);
+    const found = await ask(resolver, name);
+    if (found) return found;
+  } catch { /* offline, or not allowed here */ }
+  return askOverHttps(name);
+}
+
+/** @returns {Promise<'open'|'closed'|'unknown'>}  closed: the internet works, but nobody can open the address */
+async function look(url) {
+  const { hostname } = new URL(url);
+  const found = await lookUp(hostname);
+  if (!found) return 'unknown';
+  if (!found.length) return 'closed';
+  const all = found.map((address) => ({ address, family: address.includes(':') ? 6 : 4 }));
+  return new Promise((resolve) => {
+    const req = https.get(`${url}/healthz`, {
+      agent: false, timeout: 8000, lookup: (_name, o, done) => (o.all ? done(null, all) : done(null, all[0].address, all[0].family)),
+    }, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200 ? 'open' : res.statusCode === 530 ? 'closed' : 'unknown'); // 530: no tunnel behind the name
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve('unknown'));
+    req.on('close', () => resolve('unknown'));
+  });
+}
+
+/** Emits 'address' with a new address, or '' while there is none, and 'open' once it can be opened from anywhere. */
 class QuickTunnel extends EventEmitter {
   /** Everything that touches the system can be replaced, so tests need neither Cloudflare nor a network. */
-  constructor({ dir, installed, get = fetch, checkSigner = signer, probe = opens, platform = process.platform, arch = process.arch, pause = 5000 }) {
+  constructor({ dir, installed, get = fetch, checkSigner = signer, probe = look, platform = process.platform, arch = process.arch, pause = 5000, every = 5000, connectSeconds = 45 }) {
     super();
-    Object.assign(this, { dir, get, checkSigner, probe, platform, arch, pause });
+    Object.assign(this, { dir, get, checkSigner, probe, platform, arch, pause, every, connectSeconds });
     this.installed = installed || QuickTunnel.findInstalled;
     this.url = '';
+    this.open = false;
     this.proc = null;
     this.turn = 0; // goes up with every start and stop, so that older work notices it is out of date
   }
@@ -128,7 +174,7 @@ class QuickTunnel extends EventEmitter {
   /**
    * @param {number} port  port of the built-in server
    * @param {(step:'program'|'web', state:'working'|'done', text?:string)=>void} [onStep]
-   * @returns {Promise<{ url:string, ready:boolean }>}  ready: the address already opens
+   * @returns {Promise<{ url:string, ready:boolean }>}  ready: the address already opens. If not, 'open' follows.
    */
   async start(port, onStep = () => {}) {
     this.stop();
@@ -141,14 +187,19 @@ class QuickTunnel extends EventEmitter {
       if (stopped()) throw new Error('Stopped.');
       onStep('program', 'done');
       onStep('web', 'working', 'Getting a web address');
-      const url = await this.launch(exe, port);
-      onStep('web', 'working', 'Waiting for the address to open');
-      const ready = await this.probe(url);
-      if (stopped()) throw new Error('Stopped.');
+      const url = await this.launch(exe, port).catch((err) => {
+        if (stopped() || !err.blocked) throw err;
+        onStep('web', 'working', 'Trying another way through this network');
+        return this.launch(exe, port, ['--protocol', 'http2']); // over TCP, like any web page
+      });
       this.url = url;
       this.emit('address', url);
-      onStep('web', 'done', url);
-      return { url, ready };
+      onStep('web', 'working', 'Checking that it opens');
+      this.watch(port);
+      for (let i = 0; i < 4 && !this.open && !stopped(); i++) await sleep(this.every);
+      if (stopped()) throw new Error('Stopped.');
+      onStep('web', 'done');
+      return { url, ready: this.open };
     } catch (err) {
       if (stopped()) throw new Error('Stopped.');
       this.stop();
@@ -156,20 +207,55 @@ class QuickTunnel extends EventEmitter {
     }
   }
 
+  /** Looks at the address for as long as it is in use: until it opens, and then whether it still does. */
+  async watch(port) {
+    const turn = this.turn;
+    for (let closed = 0; ;) {
+      const state = await this.probe(this.url);
+      if (turn !== this.turn) return;
+      if (state === 'open') closed = 0;
+      if (state === 'closed') closed++;
+      if (state === 'open' && !this.open) {
+        this.open = true;
+        this.emit('open', this.url);
+      }
+      if (closed >= (this.open ? NOT_OPEN_ANY_MORE : NEVER_OPENED)) {
+        this.lost(port);
+        return;
+      }
+      await sleep(this.open ? this.every * 12 : this.every);
+      if (turn !== this.turn) return;
+    }
+  }
+
+  /** The address is gone for good. Cloudflare never gives the same one again, so this gets another. */
+  lost(port) {
+    this.url = '';
+    this.open = false;
+    this.emit('address', '');
+    this.keep(port);
+  }
+
   /** Runs cloudflared until it reports an address and a connection. */
-  launch(exe, port) {
+  launch(exe, port, options = []) {
     // Someone's own cloudflared settings would stop a quick tunnel from working.
     fs.mkdirSync(this.dir, { recursive: true });
     const settings = path.join(this.dir, 'quick.yml');
     fs.writeFileSync(settings, 'no-autoupdate: true\n');
     const turn = this.turn;
     const [cmd, ...before] = [].concat(exe);
-    const proc = spawn(cmd, [...before, 'tunnel', '--config', settings, '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn(cmd, [...before, 'tunnel', '--config', settings, '--no-autoupdate', ...options, '--url', `http://127.0.0.1:${port}`], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     this.proc = proc;
     return new Promise((resolve, reject) => {
       let text = '';
       let up = false;
-      const timer = setTimeout(() => { reject(new Error("Cloudflare didn't give an address in time. Check your internet connection and try again.")); proc.kill(); }, START_SECONDS * 1000);
+      const timer = setTimeout(() => {
+        const err = new Error("Cloudflare didn't answer in time. Check your internet connection and try again.");
+        err.blocked = ADDRESS.test(text); // it has an address but no connection, so this network stops the usual one
+        reject(err);
+        if (this.proc === proc) this.proc = null;
+        proc.kill();
+      }, this.connectSeconds * 1000);
       const read = (d) => {
         if (up) return;
         text += d;
@@ -187,10 +273,7 @@ class QuickTunnel extends EventEmitter {
         if (this.proc === proc) this.proc = null;
         if (turn !== this.turn) { reject(new Error('Stopped.')); return; }
         if (!up) { reject(new Error(why(text))); return; }
-        // It was working and ended by itself: get a new address.
-        this.url = '';
-        this.emit('address', '');
-        this.keep(port);
+        this.lost(port); // it was working and ended by itself
       });
     });
   }
@@ -215,6 +298,7 @@ class QuickTunnel extends EventEmitter {
     this.abort?.abort();
     this.abort = null;
     this.url = '';
+    this.open = false;
     const { proc } = this;
     this.proc = null;
     proc?.kill();
