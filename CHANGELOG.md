@@ -4,6 +4,8 @@ What changed in each version, newest first. The files are on the [releases page]
 
 ## Next version
 
+- **Changed:** when you set up a PC, **Set it up to stay** now comes first and is already chosen, because its address never changes. **Just try it** is right below it.
+- **Changed:** OrbitDesk only turns on SSH if you tick **Turn on SSH too**. That box used to be ticked.
 - **Fixed:** in the terminal on a phone, letters could arrive twice when you typed very fast, and Enter could overtake the letters before it.
 
 ## 1.7.0, 31 December 2026
