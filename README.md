@@ -54,6 +54,8 @@ There are three ways to reach it. All are free, and none needs a change on your 
 | **SSH from outside** | through the `orbit` command | with any SSH program | through the `orbit` command |
 | **Good for** | trying it, helping someone once | a PC you'll come back to | several PCs, or a team |
 
+With the first way, Cloudflare usually needs a few minutes before a new address opens, and sometimes half an hour. OrbitDesk shows the address once it works. When OrbitDesk or the PC restarts, you get a new one, and the old link stops working.
+
 On Windows, the second way installs Tailscale and the SSH server for you. On Linux, [install Tailscale](https://tailscale.com/download/linux) first. For the third way, see [Run your own server](docs/server.md).
 
 ## On your phone
