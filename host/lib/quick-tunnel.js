@@ -24,6 +24,7 @@ const FILES = {
   'linux-arm64': 'cloudflared-linux-arm64',
 };
 const MAX_AGE = 60 * 24 * 3600e3; // our own copy is renewed after this long
+const ADDRESS_SECONDS = 45;
 const NEVER_OPENED = 720; // looks, so an hour. Waiting beats a new address, because that starts from the beginning.
 const NOT_OPEN_ANY_MORE = 3; // looks in a row, a minute apart
 
@@ -102,7 +103,7 @@ async function look(url) {
 /** Emits 'address' with a new address, or '' while there is none, and 'open' once it can be opened from anywhere. */
 class QuickTunnel extends EventEmitter {
   /** Everything that touches the system can be replaced, so tests need neither Cloudflare nor a network. */
-  constructor({ dir, installed, get = fetch, checkSigner = signer, probe = look, platform = process.platform, arch = process.arch, pause = 5000, every = 5000, connectSeconds = 45 }) {
+  constructor({ dir, installed, get = fetch, checkSigner = signer, probe = look, platform = process.platform, arch = process.arch, pause = 5000, every = 5000, connectSeconds = 30 }) {
     super();
     Object.assign(this, { dir, get, checkSigner, probe, platform, arch, pause, every, connectSeconds });
     this.installed = installed || QuickTunnel.findInstalled;
@@ -249,17 +250,22 @@ class QuickTunnel extends EventEmitter {
     return new Promise((resolve, reject) => {
       let text = '';
       let up = false;
-      const timer = setTimeout(() => {
-        const err = new Error("Cloudflare didn't answer in time. Check your internet connection and try again.");
-        err.blocked = ADDRESS.test(text); // it has an address but no connection, so this network stops the usual one
-        reject(err);
+      let blocked = false; // it has an address but gets no connection, so this network stops the usual one
+      const late = () => {
+        reject(Object.assign(new Error("Cloudflare didn't answer in time. Check your internet connection and try again."), { blocked }));
         if (this.proc === proc) this.proc = null;
         proc.kill();
-      }, this.connectSeconds * 1000);
+      };
+      let timer = setTimeout(late, ADDRESS_SECONDS * 1000);
       const read = (d) => {
         if (up) return;
         text += d;
         const url = ADDRESS.exec(text)?.[0];
+        if (url && !blocked) {
+          blocked = true;
+          clearTimeout(timer);
+          timer = setTimeout(late, this.connectSeconds * 1000);
+        }
         if (!url || !/Registered tunnel connection/.test(text)) return;
         up = true;
         clearTimeout(timer);
