@@ -17,6 +17,13 @@ export class ApiError extends Error {
   constructor(status, message, data) { super(message); this.status = status; this.data = data; }
 }
 
+/** Addresses from Cloudflare's quick tunnels come and go, so an old one is the likely reason there. */
+function unreachable(server) {
+  const at = server || globalThis.location?.origin || '';
+  return `Cannot reach the OrbitDesk server at ${at || 'this address'}${/\.trycloudflare\.com$/i.test(at)
+    ? '. An address like this changes when OrbitDesk restarts on that PC, and a new one takes a few minutes to open. The PC shows the current one under This PC.' : ''}`;
+}
+
 export class OrbitApi {
   constructor(server, token = null) {
     this.server = (server || '').replace(/\/$/, '');
@@ -33,11 +40,14 @@ export class OrbitApi {
         method, headers, body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch {
-      throw new ApiError(0, 'Cannot reach the OrbitDesk server at ' + (this.server || 'this address'));
+      throw new ApiError(0, unreachable(this.server));
     }
     let data = null;
     const text = await res.text();
-    try { data = text ? JSON.parse(text) : null; } catch { data = { error: text }; }
+    try { data = text ? JSON.parse(text) : null; } catch {
+      if (res.status >= 500) throw new ApiError(res.status, unreachable(this.server)); // a page of whatever is in front of the server
+      data = { error: text };
+    }
     if (!res.ok) throw new ApiError(res.status, data?.error || res.statusText, data);
     return data;
   }
