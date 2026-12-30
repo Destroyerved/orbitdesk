@@ -7,6 +7,7 @@ import { FitAddon } from './vendor/addon-fit.mjs';
 import { createTouchInput, heldKeys, textEdits } from './remote-input.js';
 import { showPicture } from './remote-picture.js';
 import { createZoom } from './remote-zoom.js';
+import { typeFromPhone } from './remote-typing.js';
 import { createSound } from './remote-sound.js';
 import * as here from './device.js';
 
@@ -1296,6 +1297,7 @@ async function startTerminalSession(device) {
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el.terminalContainer);
+    typeFromPhone(term);
     fit.fit();
 
     const isWin = mux.host?.platform === 'win32';
