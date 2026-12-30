@@ -38,14 +38,14 @@
     <section class="split" id="setup">
       <h2>Ready in three steps</h2>
       <ol>
-        <li><h3>Install OrbitDesk Host on your PC</h3><p>For Windows and Linux. It waits in the tray and starts when you sign in.</p></li>
+        <li><h3>Install OrbitDesk on your PC</h3><p>For Windows and Linux. It waits in the tray and starts when you sign in.</p></li>
         <li><h3>Create your account and press “Set up this PC”</h3><p>You choose a password for your account and one for the PC. OrbitDesk does the rest, and nothing changes on your router.</p></li>
         <li><h3>Open the address it shows</h3><p>On any device, in any browser. On your phone, scan the code. Then press Screen.</p></li>
       </ol>
     </section>
 
     <figure class="shot">
-      <img src="assets/host.webp" width="1335" height="1368" loading="lazy" alt="OrbitDesk Host on the PC, asking for an email, a password and how to reach the PC.">
+      <img src="assets/host.webp" width="1335" height="1361" loading="lazy" alt="OrbitDesk on the PC, asking for an email, a password and how to reach the PC.">
     </figure>
 
     <section class="split" id="what">
@@ -65,7 +65,7 @@
     </section>
 
     <figure class="shot pair">
-      <img src="assets/computers.webp" width="1563" height="977" loading="lazy" alt="The list of computers. Each name is on a yellow label, with what the computer runs, how busy it is, and buttons for its screen, terminal and files.">
+      <img src="assets/computers.webp" width="1755" height="993" loading="lazy" alt="The list of computers in the desktop app. Each name is on a yellow label, with what the computer runs, how busy it is, and buttons for its screen, terminal and files.">
       <img src="assets/phone.webp" width="720" height="1600" loading="lazy" alt="The same kind of list in the Android app.">
     </figure>
 
@@ -75,11 +75,11 @@
         <dt>Any browser</dt>
         <dd>Nothing to install. A borrowed laptop is enough.</dd>
         <dt>Android</dt>
-        <dd>A small app. Tap to click, hold to right-click, use two fingers to scroll, and type with the phone's own keyboard. In the terminal it adds the keys a phone doesn't have, such as Ctrl and Tab.</dd>
+        <dd>A small app. Scan the code on your PC to sign in. Tap to click, hold to right-click, scroll or zoom with two fingers, turn the picture sideways, and type with the phone's own keyboard. In the terminal it adds the keys a phone doesn't have, such as Ctrl and Tab.</dd>
         <dt>iPhone and iPad</dt>
         <dd>Open your address in Safari, tap Share, then Add to Home Screen. It then opens like an app.</dd>
         <dt>Windows and Linux</dt>
-        <dd>An app of its own. It also connects Remote Desktop and other programs for you.</dd>
+        <dd>The same app you install to reach a PC. It also connects Remote Desktop and other programs for you.</dd>
         <dt>A terminal</dt>
         <dd>Type <code>orbit</code> and it fills the window: your computers and their files, all from the keyboard. Every action is also a plain command, for scripts.</dd>
       </dl>
@@ -93,7 +93,7 @@
       <h2>Three ways to reach it, all free</h2>
       <dl>
         <dt>Just try it</dt>
-        <dd>A web address in under a minute, without another account. It changes each time OrbitDesk starts, so it's good for a first look, or to get help once. Goes through Cloudflare.</dd>
+        <dd>A web address without another account. Cloudflare usually needs a few minutes before it opens, and OrbitDesk tells you when it does. It changes each time OrbitDesk starts, so it's good for a first look, or to get help once. Goes through Cloudflare.</dd>
         <dt>Set it up to stay</dt>
         <dd>A web address that never changes. Pick this for a PC you'll come back to. You sign in to Tailscale once, which is free, and on Windows OrbitDesk installs it for you.</dd>
         <dt>Your own server</dt>
@@ -124,19 +124,17 @@
     <section class="split" id="download">
       <h2>Download</h2>
       <div>
-        <h3>For the PC you want to reach</h3>
+        <h3>For a computer</h3>
+        <p>One app for both: it lets you reach that PC, and opens your other ones.</p>
         <div class="rows">
-          <div><span>OrbitDesk Host for Windows<small>Windows 10 and 11</small></span><a class="btn btn-primary" data-get="host.exe" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Host-Windows.exe" aria-label="Download OrbitDesk Host for Windows">Download</a></div>
-          <div><span>OrbitDesk Host for Ubuntu and Debian<small>.deb, 64-bit</small></span><a class="btn" data-get="host.deb" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Host-Linux.deb" aria-label="Download OrbitDesk Host for Ubuntu and Debian">Download</a></div>
-          <div><span>OrbitDesk Host for other Linux<small>AppImage, 64-bit</small></span><a class="btn" data-get="host.appimage" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Host-Linux.AppImage" aria-label="Download OrbitDesk Host for other Linux">Download</a></div>
+          <div><span>Windows<small>Windows 10 and 11</small></span><a class="btn btn-primary" data-get="host.exe" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Windows.exe" aria-label="Download OrbitDesk for Windows">Download</a></div>
+          <div><span>Ubuntu and Debian<small>.deb, 64-bit</small></span><a class="btn" data-get="host.deb" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Linux.deb" aria-label="Download OrbitDesk for Ubuntu and Debian">Download</a></div>
+          <div><span>Other Linux<small>AppImage, 64-bit</small></span><a class="btn" data-get="host.appimage" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Linux.AppImage" aria-label="Download OrbitDesk for other Linux">Download</a></div>
         </div>
-        <h3>To connect from</h3>
-        <p>A browser is enough. These are for when you'd rather have an app.</p>
+        <h3>For your phone</h3>
+        <p>To connect, any browser is enough too.</p>
         <div class="rows">
-          <div><span>OrbitDesk for Android<small>Android 10 and newer. Your phone asks you to allow installing from outside the Play Store.</small></span><a class="btn" data-get="android.apk" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Android.apk" aria-label="Download OrbitDesk for Android">Download</a></div>
-          <div><span>OrbitDesk for Windows</span><a class="btn" data-get="client.exe" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Client-Windows.exe" aria-label="Download OrbitDesk for Windows">Download</a></div>
-          <div><span>OrbitDesk for Ubuntu and Debian</span><a class="btn" data-get="client.deb" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Client-Linux.deb" aria-label="Download OrbitDesk for Ubuntu and Debian">Download</a></div>
-          <div><span>OrbitDesk for other Linux</span><a class="btn" data-get="client.appimage" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Client-Linux.AppImage" aria-label="Download OrbitDesk for other Linux">Download</a></div>
+          <div><span>Android<small>Android 10 and newer. Your phone asks you to allow installing from outside the Play Store.</small></span><a class="btn" data-get="android.apk" href="https://github.com/Destroyerved/orbitdesk/releases/latest/download/OrbitDesk-Android.apk" aria-label="Download OrbitDesk for Android">Download</a></div>
         </div>
         <h3>For the terminal</h3>
         <p>With <a href="https://nodejs.org">Node.js</a> 22.13 or newer, on Windows, Linux or a Mac:</p>

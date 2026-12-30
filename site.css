@@ -21,7 +21,7 @@ body { font-size: 18px; line-height: 1.55; }
 .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: 6px; }
 .pair { display: grid; grid-template-columns: 1fr 21.5%; gap: 24px; align-items: start; }
 
-.split { display: grid; grid-template-columns: 1fr 2fr; gap: 20px 64px; padding: 104px 0; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 20px 64px; padding: 104px 0; }
 .split h2 { font-size: 34px; letter-spacing: -0.02em; line-height: 1.1; }
 .split p + p { margin-top: 1em; }
 

@@ -247,9 +247,10 @@ export class DemoDesktop {
     else if (t === 'ku') this.held.delete(a);
     else if (t === 't') for (const part of String(a).split(/(\n)/)) { if (part === '\n') this.active?.app.key?.('Enter'); else if (part) this.typed(part); }
     else if (t === 'combo') {
-      if (a.includes('Delete')) this.state = 'locked';
+      if (a.includes('Delete') && a.length === 3) this.state = 'locked';
       else if (a.includes('Tab')) { const w = this.windows.find((o) => o.shown); if (w) this.raise(w); }
       else if (a.includes('MetaLeft')) this.menu = !this.menu;
+      else { a.forEach((code) => this.keyDown(code)); this.held.clear(); }
     }
   }
 

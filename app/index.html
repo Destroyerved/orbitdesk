@@ -22,10 +22,10 @@
   <header class="app-header">
     <button class="brand" id="navBrand"><img src="assets/icon.svg" alt="" width="26" height="26">OrbitDesk</button>
     <nav class="header-nav" aria-label="Main">
-      <button class="nav-link active" id="tabDevices" data-view="devicesView" aria-current="page">Computers</button>
-      <button class="nav-link" id="tabTunnels" data-view="tunnelsView">Other programs</button>
-      <button class="nav-link" id="tabAdmin" data-view="adminView" hidden>People</button>
-      <button class="nav-link" id="tabSettings" data-view="settingsView">Account</button>
+      <button class="nav-link active" id="tabDevices" data-view="devicesView" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg>Computers</button>
+      <button class="nav-link" id="tabTunnels" data-view="tunnelsView"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>Other programs</button>
+      <button class="nav-link" id="tabAdmin" data-view="adminView" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.5-6 6-6s6 2.5 6 6M16 5a3.5 3.5 0 0 1 0 6.5M17.5 14.5c2.2.8 3.5 2.9 3.5 5.5"/></svg>People</button>
+      <button class="nav-link" id="tabSettings" data-view="settingsView"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.5-4 3.5-6.5 7.5-6.5s7 2.5 7.5 6.5"/></svg>Account</button>
     </nav>
     <div class="header-user" id="userBadge" hidden>
       <span id="userEmailText"></span>
@@ -133,6 +133,10 @@
     <section id="settingsView" class="view">
       <div class="view-head"><h1>Account</h1></div>
       <div class="columns">
+        <div class="panel wide signed-in">
+          <p>Signed in as <strong id="accountEmailText"></strong><small id="accountServerText" class="quiet"></small></p>
+          <button class="btn" id="btnSignOutHere">Sign out</button>
+        </div>
         <div class="panel">
           <h2>Name</h2>
           <div class="field"><label for="inputProfileName">Shown to people you connect to</label><input type="text" id="inputProfileName" autocomplete="name"></div>
@@ -171,8 +175,8 @@
     <form class="signin-form" id="authForm">
       <img src="assets/icon.svg" alt="" width="52" height="52">
       <h1 id="authModalTitle">Sign in to OrbitDesk</h1>
-      <p id="authIntro" class="quiet">Use the email and password you chose in OrbitDesk Host when you set up your PC.</p>
-      <div id="authServerGroup" class="field" hidden><label for="authServerInput">Address</label><input type="text" id="authServerInput" class="mono" inputmode="url" autocomplete="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="desk.example.com"><small>OrbitDesk Host shows it on your PC, under This PC.</small></div>
+      <p id="authIntro" class="quiet">Use the email and password you chose when you set up your PC.</p>
+      <div id="authServerGroup" class="field" hidden><label for="authServerInput">Address</label><input type="text" id="authServerInput" class="mono" inputmode="url" autocomplete="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="desk.example.com"><button type="button" class="btn" id="btnScan" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h3v3H8zM13 8h3v3h-3zM8 13h3v3H8zM13 13h.01M16 16h.01M16 13h.01M13 16h.01"/></svg>Scan the QR code</button><small id="authServerHint">OrbitDesk shows it on your PC, under This PC.</small></div>
       <div id="authNameGroup" class="field" hidden><label for="authNameInput">Your name</label><input type="text" id="authNameInput" autocomplete="name"></div>
       <div class="field"><label for="authEmailInput">Email</label><input type="email" id="authEmailInput" autocomplete="username" required></div>
       <div class="field"><label for="authPasswordInput">Password</label><input type="password" id="authPasswordInput" autocomplete="current-password" required><small id="authPasswordHint" hidden>At least 10 characters, with capitals, small letters and digits.</small></div>
@@ -184,13 +188,21 @@
     </form>
   </div>
 
+  <!-- The camera, looking for the QR code on the PC -->
+  <div class="scanner dark" id="scanner" role="dialog" aria-modal="true" aria-label="Scan the QR code">
+    <video id="scanVideo" autoplay playsinline muted></video>
+    <div class="scan-frame" aria-hidden="true"></div>
+    <p id="scanText" role="status"></p>
+    <button class="btn" id="btnCancelScan">Cancel</button>
+  </div>
+
   <!-- Add a computer -->
   <div class="modal-overlay" id="linkDeviceModal">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="linkTitle">
       <h2 id="linkTitle">Add a computer</h2>
       <ol class="steps">
-        <li>On the computer you want to add, install and open <strong>OrbitDesk Host</strong>. <a id="linkHostDownloadLink" href="https://github.com/Destroyerved/orbitdesk/releases/latest" target="_blank" rel="noopener">Download it</a></li>
-        <li>There, press <strong>I already have an OrbitDesk account</strong> and enter this address:
+        <li>On the computer you want to add, install and open <strong>OrbitDesk</strong>. <a id="linkHostDownloadLink" href="https://github.com/Destroyerved/orbitdesk/releases/latest" target="_blank" rel="noopener">Download it</a></li>
+        <li>There, choose to reach it from your other devices, press <strong>I already have an OrbitDesk account</strong>, and enter this address:
           <div class="copyline"><code id="linkServerText"></code></div></li>
         <li>Enter this code there too:
           <div id="linkCodeWrapper" class="copyline"><code id="linkCodeDisplay" class="big-code">········</code><button class="btn" id="btnCopyLinkCode">Copy</button></div>
@@ -208,7 +220,7 @@
         <label for="shareEmailInput">Their email</label>
         <div class="copyline"><input type="email" id="shareEmailInput"><button class="btn btn-primary" id="btnConfirmShare">Share</button></div>
       </div>
-      <p class="hint" id="shareHint">They need an account here. What they can do on it is up to OrbitDesk Host on that computer, under Who gets in.</p>
+      <p class="hint" id="shareHint">They need an account here. What they can do is chosen on that computer, in OrbitDesk under Who gets in.</p>
       <div id="existingSharesList" class="rows"></div>
       <div class="modal-actions"><button class="btn" id="btnCancelShare">Close</button></div>
     </div>
@@ -219,7 +231,7 @@
     <form class="modal" id="pinForm" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
       <h2 id="pinTitle">Access password</h2>
       <p id="pinModalReason" class="quiet"></p>
-      <div class="field"><input type="password" id="pinInput" aria-labelledby="pinTitle" autocomplete="off"><small>The one chosen in OrbitDesk Host on that computer. It isn't your account's password.</small></div>
+      <div class="field"><input type="password" id="pinInput" aria-labelledby="pinTitle" autocomplete="off"><small>The one chosen on that computer, in OrbitDesk. It isn't your account's password.</small></div>
       <div class="modal-actions"><button type="button" class="btn" id="btnCancelPin">Cancel</button><button class="btn btn-primary" id="btnSubmitPin">Connect</button></div>
     </form>
   </div>
@@ -238,9 +250,9 @@
   <div class="modal-overlay" id="hostKeyModal">
     <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="hostKeyTitle">
       <h2 id="hostKeyTitle" class="bad">This may not be the same computer</h2>
-      <p>Its security code is different from last time. That's normal if OrbitDesk Host was reinstalled there. If it wasn't, someone may be sitting in between.</p>
+      <p>Its security code is different from last time. That's normal if OrbitDesk was reinstalled there. If it wasn't, someone may be sitting in between.</p>
       <dl class="fingerprints"><dt>Last time</dt><dd id="hkPinnedFp"></dd><dt>Now</dt><dd id="hkPresentedFp"></dd></dl>
-      <p class="quiet">OrbitDesk Host shows the right code on that computer, under This PC.</p>
+      <p class="quiet">OrbitDesk shows the right code on that computer, under This PC.</p>
       <div class="modal-actions"><button class="btn btn-danger" id="btnTrustNewHostKey">The new code is right</button><button class="btn btn-primary" id="btnAbortHostKey">Don't connect</button></div>
     </div>
   </div>
@@ -249,7 +261,7 @@
   <div class="modal-overlay" id="newKeyModal">
     <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="newKeyTitle">
       <h2 id="newKeyTitle">Is this the right computer?</h2>
-      <p>You're connecting to it from this device for the first time. OrbitDesk Host on that computer shows a security code, under <strong>This PC</strong>. It has to be this one:</p>
+      <p>You're connecting to it from this device for the first time. OrbitDesk on that computer shows a security code, under <strong>This PC</strong>. It has to be this one:</p>
       <p class="mono security-code" id="newKeyFp"></p>
       <p class="quiet">The same code means that nobody sits in between. You're only asked once. If you can't look at that computer now, connect when you're next to it.</p>
       <div class="modal-actions"><button class="btn" id="btnAbortNewKey">Don't connect</button><button class="btn btn-primary" id="btnTrustFirstKey">The codes match</button></div>
@@ -259,9 +271,8 @@
   <!-- Remote screen -->
   <div id="remoteDesktopView" class="session dark">
     <div class="session-bar">
-      <div class="session-who"><span class="tape" id="sessionDeviceName"></span><span id="sessionStateText" role="status"></span><span id="sessionTransportPill"></span><span id="sessionViewOnlyBadge" hidden>You can only watch</span></div>
-      <div class="session-controls">
-        <button class="btn" id="btnRemoteKeyboard" title="Type with this device's keyboard">Keyboard</button>
+      <div class="session-who"><span class="tape" id="sessionDeviceName"></span><span id="sessionTransportPill"></span><span id="sessionViewOnlyBadge" hidden>You can only watch</span></div>
+      <div class="session-controls" id="screenMenu">
         <button class="btn" id="btnToggleFullscreen">Full screen</button>
         <button class="btn" id="btnSound" title="Hear what that PC plays" aria-pressed="false" hidden>Sound</button>
         <button class="btn" id="btnGetClipboard" title="Take what was copied on that PC, to paste it here">Copy from PC</button>
@@ -274,32 +285,53 @@
           <option value="restart">Restart</option>
           <option value="shutdown">Shut down</option>
         </select>
+        <button class="btn" id="btnShowTouchHelp">How to use your fingers</button>
       </div>
       <button class="btn btn-danger" id="btnDisconnectDesktop">Disconnect</button>
     </div>
     <button class="btn btn-small" id="btnShowBars">Show buttons</button>
     <div class="session-stage" id="desktopStage">
-      <video id="remoteVideo" class="waiting" autoplay playsinline muted></video>
-      <canvas id="remoteCanvas" tabindex="0" style="display: none;"></canvas>
+      <div id="remotePicture">
+        <video id="remoteVideo" class="waiting" autoplay playsinline muted></video>
+        <canvas id="remoteCanvas" tabindex="0" style="display: none;"></canvas>
+      </div>
+      <p id="sessionStateText" role="status"></p>
+      <div id="holdRing" hidden></div>
       <textarea id="remoteTextInput" aria-label="Type on the remote PC" tabindex="-1" rows="1"
         autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
     </div>
     <div class="touch-help" id="touchHelp" hidden>
-      <p><strong>Tap</strong> to click. <strong>Hold</strong> to right-click. <strong>Two fingers</strong> scroll. <strong>Keyboard</strong> lets you type.</p>
+      <dl>
+        <dt>Tap</dt><dd>click</dd>
+        <dt>Hold</dt><dd>right-click</dd>
+        <dt>Move a finger</dt><dd>drag</dd>
+        <dt>Two fingers</dt><dd>scroll</dd>
+        <dt>Pinch</dt><dd>zoom in and out</dd>
+      </dl>
+      <p>While zoomed in, one finger moves the picture. To drag something then, hold it first.</p>
       <button class="btn btn-primary" id="btnTouchHelp">Got it</button>
     </div>
-    <div class="vk-bar" role="group" aria-label="Keys to send">
-      <button class="vk-key" data-vk="cad">Ctrl+Alt+Del</button>
-      <button class="vk-key" data-vk="win">Win</button>
-      <button class="vk-key" data-vk="alttab">Alt+Tab</button>
+    <div class="vk-bar" id="screenKeys" role="group" aria-label="Keys to send">
+      <button class="vk-key finger" id="btnHideKeyboard">Done</button>
+      <button class="vk-key finger" data-hold="ControlLeft" aria-pressed="false">Ctrl</button>
+      <button class="vk-key finger" data-hold="AltLeft" aria-pressed="false">Alt</button>
       <button class="vk-key" data-vk="esc">Esc</button>
       <button class="vk-key finger" data-vk="tab">Tab</button>
-      <button class="vk-key finger" data-vk="enter">Enter</button>
-      <button class="vk-key finger" data-vk="backspace">Backspace</button>
-      <button class="vk-key finger" data-vk="up" aria-label="Up">↑</button>
-      <button class="vk-key finger" data-vk="down" aria-label="Down">↓</button>
       <button class="vk-key finger" data-vk="left" aria-label="Left">←</button>
       <button class="vk-key finger" data-vk="right" aria-label="Right">→</button>
+      <button class="vk-key finger" data-vk="up" aria-label="Up">↑</button>
+      <button class="vk-key finger" data-vk="down" aria-label="Down">↓</button>
+      <button class="vk-key finger" data-vk="delete">Del</button>
+      <button class="vk-key" data-vk="win">Win</button>
+      <button class="vk-key" data-vk="alttab">Alt+Tab</button>
+      <button class="vk-key" data-vk="cad">Ctrl+Alt+Del</button>
+    </div>
+    <div class="tool-bar" id="screenTools" role="group" aria-label="Controls">
+      <button class="tool" id="btnRemoteKeyboard"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 6h19v12h-19zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>Keyboard</button>
+      <button class="tool" id="btnZoom"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6"/><path class="plus" d="M10.5 7.5v6"/></svg><span>Zoom in</span></button>
+      <button class="tool" id="btnRotate" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2.5h7a1.5 1.5 0 0 1 1.5 1.5v9"/><path d="M2.5 14v5a2 2 0 0 0 2 2H20a1.5 1.5 0 0 0 1.5-1.5v-5A1.5 1.5 0 0 0 20 13H4A1.5 1.5 0 0 0 2.5 14.5M18 5.5l2.5 2.5L23 5.5M20.5 8c0-3-1-4.5-2.5-5"/></svg>Rotate</button>
+      <button class="tool" id="btnScreenMenu" aria-expanded="false" aria-controls="screenMenu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>More</button>
+      <button class="tool bad" id="btnLeaveScreen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>Disconnect</button>
     </div>
   </div>
 
@@ -337,9 +369,9 @@
     </div>
     <div class="file-toolbar">
       <select id="selectDrive" aria-label="Drive"></select>
-      <button class="btn" id="btnFileUp">Up</button>
+      <button class="btn" id="btnFileUp" aria-label="Up one folder"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span>Up</span></button>
       <input type="text" id="filePathInput" class="mono" value="/" aria-label="Folder" spellcheck="false">
-      <button class="btn" id="btnFileRefresh">Refresh</button>
+      <button class="btn" id="btnFileRefresh" aria-label="Refresh"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v4.5h-4.5"/></svg><span>Refresh</span></button>
       <button class="btn" id="btnFileMkdir">New folder</button>
       <input type="file" id="fileUploadInput" multiple hidden>
       <button class="btn btn-primary" id="btnTriggerUpload">Upload</button>
