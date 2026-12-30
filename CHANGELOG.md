@@ -13,6 +13,10 @@ One app instead of two, and a phone app that is easier to use.
 - **New:** in the Android app, scan the QR code on your PC to sign in, instead of typing the address.
 - **Changed:** the phone app fits small screens. The pages are at the bottom, within reach of your thumb, the buttons for a PC's screen are in one bar, and the picture gets the whole width.
 - **Changed:** on a phone, hold and then drag to move a window or select text. Two taps in the same place are now a real double click.
+- **Fixed:** with **Just try it**, OrbitDesk showed the web address before anyone could open it. Since December, Cloudflare often needs several minutes for a new one, sometimes half an hour. OrbitDesk now waits until the address really opens, then shows it with its QR code and tells you.
+- **Fixed:** a Cloudflare address that had stopped working was still shown as if it worked. OrbitDesk now looks at it once a minute and gets a new one when it is gone.
+- **Fixed:** **Just try it** also works in networks that only let web traffic through, with older copies of Cloudflare's program too.
+- **Fixed:** if a Cloudflare address doesn't answer, the apps and the command line say that it may have changed, and where to find the current one.
 
 To update, install the new version over the one you have. It replaces OrbitDesk Host and keeps your account, address, access password and settings. The separate desktop app is removed, if you have it, and you may have to sign in once more under **Computers**. On other Linux systems, delete the old AppImage files yourself.
 
