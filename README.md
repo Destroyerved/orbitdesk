@@ -46,17 +46,19 @@ To add another computer, press **Add a computer** under **Computers**. It tells 
 
 There are three ways to reach it. All are free, and none needs a change on your router.
 
-| | Just try it | Set it up to stay | Your own server |
+| | Set it up to stay | Just try it | Your own server |
 | :--- | :--- | :--- | :--- |
-| **Goes through** | Cloudflare | [Tailscale](https://tailscale.com) | a Linux machine of yours |
-| **Account needed** | none | a free Tailscale account | none |
-| **Address** | changes each time OrbitDesk starts | always the same | your own domain |
-| **SSH from outside** | through the `orbit` command | with any SSH program | through the `orbit` command |
-| **Good for** | trying it, helping someone once | a PC you'll come back to | several PCs, or a team |
+| **Goes through** | [Tailscale](https://tailscale.com) | Cloudflare | a Linux machine of yours |
+| **Account needed** | a free Tailscale account | none | none |
+| **Address** | always the same | changes each time OrbitDesk starts | your own domain |
+| **SSH from outside** | with any SSH program | through the `orbit` command | through the `orbit` command |
+| **Good for** | a PC you'll come back to | trying it, helping someone once | several PCs, or a team |
 
-With the first way, Cloudflare usually needs a few minutes before a new address opens, and sometimes half an hour. OrbitDesk shows the address once it works. When OrbitDesk or the PC restarts, you get a new one, and the old link stops working.
+For the first way, OrbitDesk installs Tailscale for you on Windows, and the SSH server if you tick **Turn on SSH too**. On Linux, [install Tailscale](https://tailscale.com/download/linux) first.
 
-On Windows, the second way installs Tailscale and the SSH server for you. On Linux, [install Tailscale](https://tailscale.com/download/linux) first. For the third way, see [Run your own server](docs/server.md).
+With the second way, Cloudflare usually needs a few minutes before a new address opens, and sometimes half an hour. OrbitDesk shows the address once it works. When OrbitDesk or the PC restarts, you get a new one, and the old link stops working.
+
+For the third way, see [Run your own server](docs/server.md).
 
 ## On your phone
 
