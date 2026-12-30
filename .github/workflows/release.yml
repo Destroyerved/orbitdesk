@@ -219,6 +219,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: windows
+          path: host/dist # one file alone comes without its folders
       - uses: actions/download-artifact@v8
         with:
           name: linux
