@@ -1,7 +1,7 @@
 {
   "name": "@orbitdesk/host",
   "productName": "OrbitDesk Host",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "description": "Use your own computers from anywhere: their screens, terminals, files and ports.",
   "author": "Ved Sharma",
@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@lydell/node-pty": "1.2.0-beta.15",
-    "@orbitdesk/protocol": "1.6.0",
+    "@orbitdesk/protocol": "1.7.0",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {

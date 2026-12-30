@@ -2,7 +2,7 @@
 
 What changed in each version, newest first. The files are on the [releases page](https://github.com/Destroyerved/orbitdesk/releases).
 
-## Next version
+## 1.7.0, 31 December 2026
 
 One app instead of two, and a phone app that is easier to use.
 
